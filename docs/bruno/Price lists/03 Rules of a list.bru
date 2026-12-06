@@ -1,0 +1,42 @@
+meta {
+  name: Rules of a list
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Rules($priceListId: BigInt!, $filter: PriceListRuleFilter) {
+    priceListRules(priceListId: $priceListId, filter: $filter) {
+      id
+      minQty
+      fixedPriceUsd
+      adjustmentPct
+      product { id name priceUsd }
+      productCategory { id name slug }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "priceListId": "{{priceListId}}",
+    "filter": null
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # priceListRules
+
+  Rules of a list ordered by target and minimum quantity. Filter by `productId` or `productCategoryId`.
+}

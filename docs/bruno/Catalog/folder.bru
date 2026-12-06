@@ -1,0 +1,49 @@
+meta {
+  name: Catalog
+  seq: 4
+}
+
+docs {
+  # Catalog: categories, products and their links
+
+  Administration of the catalog with validation and business rules. It replaces the generated CRUD for `ProductCategory`, `Product`, `ProductAlternateCode`, `ProductEquivalence` and `ProductCompatibility` (their types and relation fields stay, e.g. `product { category { name } }`).
+
+  ## Access
+
+  Open without sign-in until role permissions exist. Operations that record their author need `Authorization: Bearer <accessToken>` (run Auth > Login first), because `created_by` / `verified_by` must name a real user:
+
+  - `createProductAlternateCode`, `createProductEquivalence` (author)
+  - `createProductCompatibility`, `updateProductCompatibility` (verifier)
+
+  ## Operations
+
+  | Entity | Queries | Mutations |
+  |---|---|---|
+  | Category | `productCategories(filter, skip, take)`, `productCategoriesCount`, `productCategory(id)` | `create/update/deleteProductCategory` |
+  | Product | `products(filter, skip, take)`, `productsCount`, `product(id)` | `create/update/deleteProduct` |
+  | Alternate code | `productAlternateCodes(productId)` | `create/update/deleteProductAlternateCode` |
+  | Equivalence | `productEquivalences(productId)` (either side) | `create/update/deleteProductEquivalence` |
+  | Compatibility | `productCompatibilities(productId, skip, take)` | `create/update/deleteProductCompatibility` |
+
+  Lists return 50 rows by default, 500 at most. On update, only the fields sent change and `null` clears an optional field.
+
+  ## Rules
+
+  - **Category**: name unique among its siblings (any case). `slug` is unique; when omitted it is built from the parent slug and the name (`motor/filtros/filtro-de-aceite`) and it does not change when the category moves. A category cannot be placed under itself or a subcategory. `sortOrder` and `warrantyCoverageDays` are not negative.
+  - **Product**: `oemCode` and `internalSku` are stored uppercased; `internalSku` is unique. `priceUsd` and `costUsd` have 2 decimals and are not negative. `technicalSpecs` is a JSON object. Category, unit and tax must exist. Stock quantities are not editable here. A product with compatibilities cannot become `UNIVERSAL`.
+  - **Alternate code**: stored uppercased, unique per product and brand, and different from the product's own OEM code (ignoring spaces and hyphens).
+  - **Equivalence**: between two different products. A pair cannot be repeated, and when either direction is bidirectional the reverse cannot be added.
+  - **Compatibility**: only for `SPECIFIC` products; exactly one of `carId` or `engineId`. `determinantVariableValue` is required when the product category defines a determinant variable (RN-01) and must be empty otherwise. To change the product or the vehicle, delete it and create another.
+  - Every link needs an **active** technical source (`technicalSourceId`, RN-02).
+  - Deleting a category or a product in use fails with `FOREIGN_KEY`: deactivate it (`isActive: false`) instead.
+
+  ## Errors
+
+  | Case | `extensions.code` | Extra |
+  |---|---|---|
+  | Missing or invalid field, or a reference that does not exist | `VAL-001` | `details: { field, reason: REQUIRED or INVALID }` |
+  | Unique value already used | `CONFLICT` | `details: { field }` |
+  | Author needed and no token sent | `UNAUTHENTICATED` | |
+  | Record to update or delete does not exist | `NOT_FOUND` | |
+  | Record in use | `FOREIGN_KEY` | |
+}

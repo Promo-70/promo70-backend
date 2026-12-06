@@ -1,0 +1,61 @@
+meta {
+  name: Create price list
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreatePriceList($data: PriceListCreateInput!) {
+    createPriceList(data: $data) {
+      id
+      code
+      name
+      defaultAdjustmentPct
+      customerCategory
+      validFrom
+      validTo
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "code": "TALLER",
+      "name": "Talleres y mecánicos",
+      "defaultAdjustmentPct": "-10",
+      "customerCategory": "WORKSHOP_MECHANIC",
+      "validFrom": "2027-01-01T00:00:00Z"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createPriceList;
+  if (data) bru.setEnvVar("priceListId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createPriceList
+
+  Requires a bearer token (author). Stores the new id in `priceListId`.
+
+  `updatePriceList(id, data)` takes the same fields and does not need a token; `null` clears `description`, `customerCategory`, `validFrom` or `validTo`. `deletePriceList(id)` deletes the list and its rules.
+
+  Errors: `VAL-001` (`code`, `name`, `defaultAdjustmentPct`, `validTo`), `CONFLICT` (`code`, `customerCategory`).
+}

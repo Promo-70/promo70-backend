@@ -1,0 +1,38 @@
+meta {
+  name: Auth
+  seq: 3
+}
+
+docs {
+  # Auth: sign-up, sign-in and tokens
+
+  Every GraphQL operation needs a bearer access token unless it is public. Public today: `register`, `login`, the Stock search, the generated CRUD (open on purpose until role permissions exist) and the REST probes.
+
+  ## Flow
+
+  1. `register` or `login` returns `accessToken`, `expiresIn` and `user`. The requests in this folder store the token in the environment.
+  2. Send `Authorization: Bearer <accessToken>` on protected operations (`me`).
+  3. The access token lasts 1 hour (`AUTH_ACCESS_TOKEN_TTL`). When it expires, sign in again.
+
+  There are no refresh tokens and no `logout` yet: they will come with Redis storage. Until then nothing about sessions is stored on the server, so signing out means discarding the token on the client; it stays valid until it expires. Deactivating the user (`isActive = false`) stops its token at once.
+
+  ## Rules
+
+  - Public sign-up creates a customer account with no roles. Email confirmation is not required yet (`emailVerified: false`).
+  - Username: 3 to 50 characters (letters, digits, `.`, `-`, `_`), stored lowercased. Email is stored lowercased. Password: 8 to 128 characters.
+  - Sign-in accepts the email or the username, in any case.
+  - 5 failed attempts lock the account for 15 minutes. The lock is only revealed (`ACCOUNT_LOCKED`) to someone who sends the right password.
+  - Roles are read from the database on every request, never from the token.
+
+  ## Errors
+
+  | Case | `extensions.code` | Extra |
+  |---|---|---|
+  | Missing or invalid field | `VAL-001` | `details: { field, reason: REQUIRED or INVALID }` |
+  | Email or username already registered | `CONFLICT` | `details: { field: "email" or "username" }` |
+  | Wrong credentials, unknown or inactive account | `UNAUTHENTICATED` | Same message in every case |
+  | Account locked | `ACCOUNT_LOCKED` | `lockedUntil` (ISO date) |
+  | Protected operation without a valid access token | `UNAUTHENTICATED` | |
+
+  Messages are in English by default; use `?lang=es`, `x-lang: es` or `Accept-Language: es` for Spanish.
+}

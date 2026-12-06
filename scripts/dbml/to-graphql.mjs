@@ -1,0 +1,236 @@
+// Generates the GraphQL layer (@nestjs/graphql code first) from the DBML:
+//   src/graphql/generated/enums.ts      registerEnumType for each Prisma enum
+//   src/graphql/generated/models.ts     @ObjectType per table (scalars only; relations are handled by the resolvers)
+//   src/graphql/generated/inputs.ts     <Model>CreateInput, <Model>UpdateInput, <Model>WhereInput
+//   src/graphql/generated/resolvers/*.resolver.ts  CRUD + relation fields
+//   src/graphql/generated/index.ts      list of resolvers
+// Usage: node scripts/dbml/to-graphql.mjs
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { lcfirst, loadModel, plural } from './parse.mjs';
+import { buildRelations } from './relations.mjs';
+
+// Credentials and session tokens never go through the generic CRUD: the auth module owns them.
+const HIDDEN_TABLES = new Set(['UserSecurity', 'UserToken']);
+// Tables whose queries and mutations belong to a hand-written module (validation and business rules).
+// They keep their GraphQL type and relation fields here; only the generic CRUD and its inputs are left out.
+const MODULE_OWNED = new Set([
+  'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
+  'PriceList', 'PriceListRule', // src/price-lists
+]);
+const fullModel = loadModel();
+const model = { ...fullModel, tables: fullModel.tables.filter((t) => !HIDDEN_TABLES.has(t.name)) };
+const relations = buildRelations(fullModel).filter((r) => !HIDDEN_TABLES.has(r.fromTable) && !HIDDEN_TABLES.has(r.toTable));
+const OUT = new URL('../../src/graphql/generated/', import.meta.url);
+const HEADER = `// GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml\n// Do not edit by hand: change the DBML and run pnpm db:generate\n`;
+
+const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').toLowerCase();
+const delegateOf = (name) => name.charAt(0).toLowerCase() + name.slice(1); // Prisma rule: POS -> pOS
+const str = (s) => JSON.stringify(s);
+
+function gqlType(f) {
+  if (f.isEnum) return { fn: f.typeName, ts: f.typeName };
+  switch (f.typeName) {
+    case 'bigint': return { fn: 'BigIntScalar', ts: 'bigint' };
+    case 'int': case 'integer': case 'smallint': return { fn: 'Int', ts: 'number' };
+    case 'varchar': case 'char': case 'text': case 'uuid': return { fn: 'String', ts: 'string' };
+    case 'bool': case 'boolean': return { fn: 'Boolean', ts: 'boolean' };
+    case 'timestamptz': case 'timestamp': case 'date': return { fn: 'GraphQLISODateTime', ts: 'Date' };
+    case 'decimal': case 'numeric': return { fn: 'DecimalScalar', ts: 'string' };
+    case 'jsonb': case 'json': return { fn: 'GraphQLJSON', ts: 'unknown' };
+    case 'vector': case 'tsvector': return null; // not exposed
+    default: throw new Error(`Unmapped type: ${f.rawType}`);
+  }
+}
+
+const enumImports = (fields) => [...new Set(fields.filter((f) => f.isEnum).map((f) => f.typeName))];
+const hasDefault = (f) => f.increment || !!f.default || (f.name === 'public_id' && f.typeName === 'uuid');
+const isAudit = (f) => (f.name === 'created_at' || f.name === 'updated_at') && f.default?.value === 'now()';
+const desc = (note) => (note ? `, description: ${str(note)}` : '');
+
+// ---------- enums ----------
+let enumsTs = HEADER + `import { registerEnumType } from '@nestjs/graphql';\nimport {\n${model.enums.map((e) => `  ${e.name},`).join('\n')}\n} from '../../generated/prisma/enums.js';\n\n`;
+for (const e of model.enums) enumsTs += `registerEnumType(${e.name}, { name: ${str(e.name)} });\n`;
+enumsTs += `\nexport {\n${model.enums.map((e) => `  ${e.name},`).join('\n')}\n};\n`;
+
+// ---------- models ----------
+const allEnums = model.enums.map((e) => e.name);
+let modelsTs = HEADER + `import { Field, GraphQLISODateTime, Int, ObjectType } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-scalars';
+import { BigIntScalar, DecimalScalar } from '../scalars.js';
+import {\n${allEnums.map((e) => `  ${e},`).join('\n')}\n} from './enums.js';\n`;
+
+for (const t of model.tables) {
+  modelsTs += `\n@ObjectType(${str(t.name)}${t.note ? `, { description: ${str(t.note)} }` : ''})\nexport class ${t.name} {\n`;
+  for (const f of t.fields) {
+    const g = gqlType(f);
+    if (!g) continue;
+    const nullable = !f.notNull ? ', nullable: true' : '';
+    modelsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}${nullable}${desc(f.note)} })\n  ${f.prop}${f.notNull ? '!' : '?'}: ${g.ts}${f.notNull ? '' : ' | null'};\n\n`;
+  }
+  modelsTs = modelsTs.trimEnd() + '\n}\n';
+}
+
+// ---------- inputs ----------
+let inputsTs = HEADER + `import { Field, GraphQLISODateTime, InputType, Int } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-scalars';
+import { BigIntScalar, DecimalScalar } from '../scalars.js';
+import {\n${allEnums.map((e) => `  ${e},`).join('\n')}\n} from './enums.js';\n`;
+
+const notCreatable = new Set();
+for (const t of model.tables.filter((t) => !MODULE_OWNED.has(t.name))) {
+  const writable = t.fields.filter((f) => gqlType(f) && !f.pk && !isAudit(f));
+  if (t.fields.some((f) => !gqlType(f) && f.notNull && !hasDefault(f))) notCreatable.add(t.name);
+
+  inputsTs += `\n@InputType(${str(`${t.name}CreateInput`)})\nexport class ${t.name}CreateInput {\n`;
+  for (const f of writable) {
+    const g = gqlType(f);
+    const optional = !f.notNull || hasDefault(f);
+    inputsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}${optional ? ', nullable: true' : ''}${desc(f.note)} })\n  ${f.prop}${optional ? '?' : '!'}: ${g.ts}${!f.notNull ? ' | null' : ''};\n\n`;
+  }
+  inputsTs = inputsTs.trimEnd() + '\n}\n';
+
+  inputsTs += `\n@InputType(${str(`${t.name}UpdateInput`)})\nexport class ${t.name}UpdateInput {\n`;
+  for (const f of writable.filter((f) => f.name !== 'public_id')) {
+    const g = gqlType(f);
+    inputsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}, nullable: true })\n  ${f.prop}?: ${g.ts}${!f.notNull ? ' | null' : ''};\n\n`;
+  }
+  inputsTs = inputsTs.trimEnd() + '\n}\n';
+
+  inputsTs += `\n@InputType(${str(`${t.name}WhereInput`)}, { description: 'Equality filter; the given fields are combined with AND' })\nexport class ${t.name}WhereInput {\n`;
+  for (const f of t.fields.filter((f) => gqlType(f) && !['jsonb', 'json'].includes(f.typeName))) {
+    const g = gqlType(f);
+    inputsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}, nullable: true })\n  ${f.prop}?: ${g.ts};\n\n`;
+  }
+  inputsTs = inputsTs.trimEnd() + '\n}\n';
+}
+
+// ---------- resolvers ----------
+const queryNames = new Set();
+const claim = (n) => {
+  if (queryNames.has(n)) throw new Error(`Duplicate GraphQL name: ${n}`);
+  queryNames.add(n);
+  return n;
+};
+
+rmSync(new URL('resolvers/', OUT), { recursive: true, force: true });
+mkdirSync(new URL('resolvers/', OUT), { recursive: true });
+const resolverIndex = [];
+
+for (const t of model.tables) {
+  const owned = MODULE_OWNED.has(t.name);
+  const one = lcfirst(t.name);
+  const many = plural(lcfirst(t.name));
+  const count = `${many}Count`;
+  if (!owned) [one, many, count].forEach(claim);
+  const del = delegateOf(t.name);
+  const touch = t.fields.some((f) => f.name === 'updated_at');
+  const outgoing = relations.filter((r) => r.fromTable === t.name);
+  const incoming = relations.filter((r) => r.toTable === t.name);
+  const related = [...new Set([t.name, ...outgoing.map((r) => r.toTable), ...incoming.map((r) => r.fromTable)])];
+  const propOf = (table, col) => model.tables.find((x) => x.name === table).fields.find((f) => f.name === col).prop;
+
+  let ts = HEADER + `import { Public } from '@nestjs/authentication';
+${owned
+    ? `import { ${incoming.some((r) => !r.oneToOne) ? 'Args, Int, ' : ''}Parent, ResolveField, Resolver } from '@nestjs/graphql';
+import { CrudService } from '../../crud.service.js';
+`
+    : `import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { CrudService } from '../../crud.service.js';
+import { BigIntScalar } from '../../scalars.js';
+`}${owned ? '' : `import { ${t.name}CreateInput, ${t.name}UpdateInput, ${t.name}WhereInput } from '../inputs.js';
+`}import { ${related.join(', ')} } from '../models.js';
+
+${owned ? '// Relation fields only: queries and mutations live in a hand-written module.' : '// Open on purpose until role permissions exist: no sign-in required.'}
+@Public()
+@Resolver(() => ${t.name})
+export class ${t.name}Resolver {
+  constructor(private readonly crud: CrudService) {}
+${owned ? '' : `
+  @Query(() => [${t.name}], { name: ${str(many)} })
+  ${many}(
+    @Args('where', { type: () => ${t.name}WhereInput, nullable: true }) where?: ${t.name}WhereInput,
+    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
+    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
+  ) {
+    return this.crud.findMany(${str(del)}, { where, skip, take });
+  }
+
+  @Query(() => Int, { name: ${str(count)} })
+  ${count}(@Args('where', { type: () => ${t.name}WhereInput, nullable: true }) where?: ${t.name}WhereInput) {
+    return this.crud.count(${str(del)}, where);
+  }
+
+  @Query(() => ${t.name}, { name: ${str(one)}, nullable: true })
+  ${one}(@Args('id', { type: () => BigIntScalar }) id: bigint) {
+    return this.crud.findById(${str(del)}, id);
+  }
+`}`;
+  if (!owned && !notCreatable.has(t.name)) {
+    ts += `
+  @Mutation(() => ${t.name}, { name: ${str(claim(`create${t.name}`))} })
+  create${t.name}(@Args('data', { type: () => ${t.name}CreateInput }) data: ${t.name}CreateInput) {
+    return this.crud.create(${str(del)}, data);
+  }
+`;
+  }
+  if (!owned) ts += `
+  @Mutation(() => ${t.name}, { name: ${str(claim(`update${t.name}`))} })
+  update${t.name}(
+    @Args('id', { type: () => BigIntScalar }) id: bigint,
+    @Args('data', { type: () => ${t.name}UpdateInput }) data: ${t.name}UpdateInput,
+  ) {
+    return this.crud.update(${str(del)}, id, data, ${touch});
+  }
+
+  @Mutation(() => ${t.name}, { name: ${str(claim(`delete${t.name}`))} })
+  delete${t.name}(@Args('id', { type: () => BigIntScalar }) id: bigint) {
+    return this.crud.delete(${str(del)}, id);
+  }
+`;
+
+  for (const r of outgoing) {
+    const fkProp = propOf(t.name, r.fk);
+    const nullable = !t.fields.find((f) => f.name === r.fk).notNull;
+    ts += `
+  @ResolveField(${str(r.forward)}, () => ${r.toTable}${nullable ? ', { nullable: true }' : ''})
+  ${r.forward}(@Parent() parent: ${t.name}) {
+    return parent.${fkProp} == null ? null : this.crud.findById(${str(delegateOf(r.toTable))}, parent.${fkProp});
+  }
+`;
+  }
+  for (const r of incoming) {
+    const fkProp = propOf(r.fromTable, r.fk);
+    if (r.oneToOne) {
+      ts += `
+  @ResolveField(${str(r.back)}, () => ${r.fromTable}, { nullable: true })
+  ${r.back}(@Parent() parent: ${t.name}) {
+    return this.crud.findFirst(${str(delegateOf(r.fromTable))}, { ${fkProp}: parent.id });
+  }
+`;
+    } else {
+      ts += `
+  @ResolveField(${str(r.back)}, () => [${r.fromTable}])
+  ${r.back}(
+    @Parent() parent: ${t.name},
+    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
+    @Args('take', { type: () => Int, nullable: true }) take?: number,
+  ) {
+    return this.crud.findMany(${str(delegateOf(r.fromTable))}, { where: { ${fkProp}: parent.id }, skip, take });
+  }
+`;
+    }
+  }
+  ts += '}\n';
+  const file = `${kebab(t.name)}.resolver`;
+  writeFileSync(new URL(`resolvers/${file}.ts`, OUT), ts);
+  resolverIndex.push({ name: `${t.name}Resolver`, file });
+}
+
+const indexTs = HEADER + resolverIndex.map((r) => `import { ${r.name} } from './resolvers/${r.file}.js';`).join('\n') +
+  `\n\nexport const GENERATED_RESOLVERS = [\n${resolverIndex.map((r) => `  ${r.name},`).join('\n')}\n];\n`;
+
+writeFileSync(new URL('enums.ts', OUT), enumsTs);
+writeFileSync(new URL('models.ts', OUT), modelsTs);
+writeFileSync(new URL('inputs.ts', OUT), inputsTs);
+writeFileSync(new URL('index.ts', OUT), indexTs);
+console.log(`GraphQL: ${model.tables.length} types, ${resolverIndex.length} resolvers, ${relations.length * 2} relation fields; without create: ${[...notCreatable].join(', ') || 'none'}`);

@@ -1,0 +1,75 @@
+meta {
+  name: Search by vehicle with engine
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByVehicleWithEngine($input: VehicleSearchInput!) {
+    searchByVehicle(input: $input) {
+      __typename
+      ... on VariantRequired {
+        kind
+        field
+        variable
+        options { value label }
+      }
+      ... on ProductSearchResult {
+        total
+        emptyMessage { code text }
+        items {
+          id
+          oemCode
+          name
+          availability
+          price { usd ves quoteRequired }
+          compatibility { level determinantValue sources { title version } }
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {{vehicleInput}}
+  }
+}
+
+script:pre-request {
+  const input = {
+    brandId: String(bru.getVar('brandId')),
+    modelId: String(bru.getVar('modelId')),
+    year: Number(bru.getVar('year')),
+  };
+  if (bru.getVar('carId')) input.carId = String(bru.getVar('carId'));
+  bru.setVar('vehicleInput', JSON.stringify(input));
+}
+
+script:post-response {
+  const r = res.body.data?.searchByVehicle;
+  if (r?.__typename === 'VariantRequired' && r.options.length) {
+    bru.setVar(r.field, r.options[0].value);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # searchByVehicle with engine
+
+  Second step when the previous search responded `VariantRequired` with `kind: VEHICLE`. Sends `carId` with one of the `options[].value`.
+
+  Uses the `carId` variable stored by **Search by vehicle**. If that search did not ask for an engine, it is omitted.
+
+  See **Search by vehicle** for fields and errors.
+}

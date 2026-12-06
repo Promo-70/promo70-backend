@@ -1,0 +1,44 @@
+meta {
+  name: Update product
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation UpdateProduct($id: BigInt!, $data: ProductUpdateInput!) {
+    updateProduct(id: $id, data: $data) {
+      id
+      name
+      priceUsd
+      isActive
+      updatedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{productId}}",
+    "data": {
+      "priceUsd": "4.90",
+      "description": null
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # updateProduct
+
+  Changes only the fields sent. `null` clears an optional field (`description`, `taxId`, `technicalSpecs`); on a required one it answers `VAL-001 REQUIRED`.
+}

@@ -1,0 +1,1373 @@
+// Modelo de datos — Ecosistema inteligente para la gestión de repuestos automotrices
+// Versión 2.0 (20/11/2026): MER de Backend del 17/11 con las correcciones del Manual del Sistema v2
+// Revisión 2.1 propuesta · Semana 7 · 26/11/2026
+// Versión 2.2 · Semana 7: restricciones del cuadro de contraste de flujos (C1-C5, F1-F3, D1-D5, N1-N7)
+// Versión 2.3 · 05/12/2026: catálogo vehicular y navegación por categorías
+//   - Productos universales: Product.fitment_type (SPECIFIC / UNIVERSAL)
+//   - Motorización normalizada: tablas CarModel y Engine; Car = modelo + rango de años + motor + transmisión + versión
+//     (cada motorización sigue siendo un vehículo independiente, como en RockAuto: Año > Marca > Modelo > Motor)
+//   - ProductCompatibility admite compatibilidad por vehículo (car_id) o solo por motor (engine_id)
+//   - ProductCategory: slug y sort_order para el menú de categorías tras filtrar por vehículo
+// Versión 2.4 · 06/12/2026: listas de precio
+//   - PriceList: lista con % general sobre Product.price_usd, vigencia y categoría de cliente por defecto
+//   - PriceListRule: excepciones por producto o categoría de producto, con precio fijo o %, y cantidad mínima
+//   - Partner.price_list_id: lista asignada a un cliente puntual (manda sobre la de su categoría)
+//   - Sale.price_list_id y SaleLine.price_list_rule_id: trazabilidad del precio aplicado
+// Versión 2.6 · 06/12/2026: se retiran RefreshTokenFamily y RefreshToken (v2.5); los refresh tokens irán en Redis
+// Las cláusulas NULLS NOT DISTINCT y los índices parciales no tienen sintaxis DBML; se indican en la nota del índice y están en modelo-postgresql.sql
+// Convenciones: sección 3.3 del Manual del Sistema
+
+// ===== ENUMS =====
+
+Enum ProductFitmentType {
+  SPECIFIC [note: 'Solo para los vehículos o motores registrados en ProductCompatibility']
+  UNIVERSAL [note: 'Sirve para cualquier vehículo (ej: aceite, bombillos, fusibles, aditivos, herramientas); no lleva filas en ProductCompatibility']
+}
+
+Enum EngineFuelType {
+  GASOLINE
+  DIESEL
+  GAS
+  HYBRID
+  ELECTRIC
+}
+
+Enum PartnerType {
+  CUSTOMER
+  SUPPLIER
+  BOTH
+}
+
+Enum CustomerCategory {
+  PARTICULAR
+  WORKSHOP_MECHANIC
+  FLEET
+}
+
+Enum SaleStatus {
+  QUOTATION
+  CONFIRMED
+  CANCELLED
+}
+
+Enum DeliveryType {
+  PICKUP
+  DELIVERY
+}
+
+Enum FulfillmentStatus {
+  RECEIVED
+  SENT
+  DELIVERED
+  CANCELLED
+}
+
+Enum PurchaseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+Enum StockLocationType {
+  INTERNAL
+  SUPPLIER
+  CUSTOMER
+  CUSTODY
+  DAMAGED
+  INVENTORY_LOSS
+}
+
+Enum ItemCondition {
+  AVAILABLE
+  DAMAGED
+  IN_CUSTODY
+}
+
+Enum PickingType {
+  INCOMING_PURCHASE
+  INCOMING_RETURN
+  OUTGOING_SALE
+  INTERNAL_TRANSFER
+  INVENTORY_ADJUSTMENT
+}
+
+Enum PickingStatus {
+  DRAFT
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+Enum InventoryCountStatus {
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+Enum InvoiceType {
+  FC // Factura / Comprobante de Orden
+  NC // Nota de Crédito (RN-13)
+  ND // Nota de Débito
+}
+
+Enum PaymentStatus {
+  REPORTED
+  VERIFIED
+  REJECTED
+}
+
+Enum WarrantyStatus {
+  UNDER_REVIEW
+  IN_CUSTODY
+  APPROVED
+  REJECTED
+  RESOLVED
+}
+
+Enum SyncOperationStatus {
+  PENDING
+  APPLIED
+  CONFLICT_DETECTED
+  RESOLVED_MANUALLY
+  DISCARDED
+}
+
+Enum POSSessionStatus {
+  OPEN
+  CLOSING_CONTROL
+  CLOSED_MATCHED
+  CLOSED_WITH_DIFFERENCE
+}
+
+Enum UnitMeasureType {
+  UP
+  DOWN
+  BASE
+}
+
+Enum SalesChannel {
+  COUNTER
+  WEB
+  MOBILE
+}
+
+Enum ReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
+}
+
+Enum UserTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+Enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+Enum NotificationType {
+  STOCK_ALERT
+  APPROVAL_PENDING
+}
+
+Enum AssistantQueryStatus {
+  ANSWER
+  CLARIFY
+  ABSTAIN
+}
+
+Enum ImportStatus {
+  VALIDATING
+  REJECTED
+  READY
+  APPROVED
+  IMPORTED
+}
+
+// ==========================================
+// 1. SEGURIDAD, USUARIOS, PARÁMETROS Y AUDITORÍA
+// ==========================================
+
+Table User {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  partner_id bigint [ref: > Partner.id, null, note: 'Vinculado si es un cliente/taller con acceso web/móvil']
+  username varchar(100) [unique, not null]
+  email varchar(150) [unique, not null]
+  full_name varchar(200) [not null]
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table UserSecurity {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: - User.id, unique, not null]
+  password_hash varchar(255) [not null]
+  last_login_at timestamptz
+  failed_attempts int [not null, default: 0]
+  locked_until timestamptz
+  password_updated_at timestamptz [not null, default: `now()`]
+  email_verified_at timestamptz [note: 'Confirmación de correo (RF-13.1)']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table UserToken {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, not null]
+  token_type UserTokenType [not null, note: 'Confirmación de correo (RF-13.1) o restablecimiento de contraseña (RF-13.3)']
+  token_hash varchar(255) [unique, not null, note: 'Solo se guarda el hash del token enviado por correo']
+  expires_at timestamptz [not null, note: '30 minutos para restablecimiento (RNF-03)']
+  used_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table Role {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(50) [unique, not null, note: 'Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE']
+  name varchar(100) [not null]
+  description text
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table Permission {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(100) [unique, not null, note: 'Ej: purchase.approve, stock.adjust, credit.override']
+  module varchar(50) [not null]
+  description text
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table RolePermission {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  role_id bigint [ref: > Role.id, not null]
+  permission_id bigint [ref: > Permission.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (role_id, permission_id) [unique]
+  }
+}
+
+Table UserRole {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, not null]
+  role_id bigint [ref: > Role.id, not null]
+  assigned_by bigint [ref: > User.id, null]
+  assigned_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, role_id) [unique]
+  }
+}
+
+Table SystemParameter {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  param_key varchar(100) [unique, not null, note: 'Ej: CASH_DIFF_TOLERANCE_USD, OFFLINE_MAX_TTL_HOURS, BUSINESS_CONTACT_INFO']
+  param_value text [not null]
+  data_type varchar(30) [not null, note: 'STRING, DECIMAL, INT, JSON, BOOL']
+  description text
+  updated_by bigint [ref: > User.id, null]
+  updated_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table AuditLog {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, null, note: 'Nulo solo en tareas automáticas del sistema']
+  action varchar(50) [not null, note: 'CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…']
+  entity_name varchar(80) [not null, note: 'Tabla afectada, ej: Sale, Rate, StockPicking']
+  entity_public_id uuid [not null]
+  old_values jsonb
+  new_values jsonb
+  reason text [note: 'Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)']
+  trace_id varchar(64) [not null, note: 'Identificador de traza de la solicitud']
+  created_at timestamptz [not null, default: `now()`]
+  note: 'Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at'
+}
+
+Table ImportBatch {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  import_type varchar(50) [not null, note: 'PRODUCTS, CARS, COMPATIBILITIES, PARTNERS, PRICES, INITIAL_STOCK']
+  file_url text [not null, note: 'Archivo CSV en Cloudflare R2']
+  status ImportStatus [not null, default: 'VALIDATING']
+  total_rows int [not null, default: 0]
+  error_rows int [not null, default: 0]
+  error_report jsonb [note: 'Errores por fila y campo']
+  uploaded_by bigint [ref: > User.id, not null]
+  approved_by bigint [ref: > User.id, null]
+  created_at timestamptz [not null, default: `now()`]
+  imported_at timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table UserDevice {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, not null]
+  fcm_token text [unique, not null, note: 'Token de registro de Firebase Cloud Messaging']
+  device_id varchar(100) [not null, note: 'Vinculable con SyncQueueLog']
+  platform DevicePlatform [not null]
+  app_version varchar(30)
+  is_active bool [not null, default: true, note: 'false si FCM informa token inválido']
+  last_active_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, device_id)
+  }
+}
+
+Table NotificationLog {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, not null, note: 'Solo personal del negocio']
+  notification_type NotificationType [not null]
+  title varchar(150) [not null]
+  body text [not null]
+  reference_entity varchar(50) [note: 'Product, Purchase, StockInventoryCount, Sale']
+  reference_id uuid [note: 'public_id del registro para abrirlo desde el aviso']
+  data_payload jsonb
+  is_read bool [not null, default: false]
+  sent_at timestamptz [not null, default: `now()`]
+  read_at timestamptz
+}
+
+Table SyncQueueLog {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7 generado en el dispositivo móvil offline']
+  user_id bigint [ref: > User.id, not null]
+  device_id varchar(100) [not null]
+  operation_type varchar(50) [not null, note: 'RECEIPT, INVENTORY_COUNT, QUICK_ORDER']
+  payload jsonb [not null]
+  status SyncOperationStatus [not null, default: 'PENDING']
+  conflict_reason text
+  reviewed_by bigint [ref: > User.id, null]
+  created_offline_at timestamptz [not null]
+  synced_at timestamptz [not null, default: `now()`]
+  resolved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+// ==========================================
+// 2. MONEDAS, TASAS Y CONDICIONES DE PAGO
+// ==========================================
+
+Table Currency {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code char(3) [unique, not null, note: 'USD (Principal), VES']
+  name varchar(50) [not null]
+  symbol varchar(10) [not null]
+  is_base bool [not null, default: false, note: 'true para USD según RN-05']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table Rate {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  from_currency_id bigint [ref: > Currency.id, not null, note: 'USD']
+  to_currency_id bigint [ref: > Currency.id, not null, note: 'VES']
+  rate_value decimal(18,6) [not null, note: 'Tasa oficial BCV (RN-05)']
+  effective_date timestamptz [not null]
+  registered_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+  note: 'Tabla PostgreSQL con índice por effective_date'
+}
+
+Table PaymentTerm {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  name varchar(100) [not null, note: 'Ej: Contado, Crédito 7 días, Crédito 15 días']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table PaymentTermLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  term_id bigint [ref: > PaymentTerm.id, not null]
+  percent decimal(5,2) [not null]
+  days_due int [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table PaymentMethod {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  currency_id bigint [ref: > Currency.id, not null, note: 'Moneda nativa del medio (USD o VES) para RN-20']
+  code varchar(50) [unique, not null, note: 'CASH_USD, CASH_VES, ZELLE, PAGO_MOVIL, TRANSFER_VES, POS_CARD']
+  name varchar(100) [not null]
+  requires_reference bool [not null, default: false, note: 'true para pagos electrónicos según RN-06']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table Tax {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(20) [unique, not null]
+  name varchar(100) [not null]
+  percentage decimal(5,2) [not null]
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  note: 'Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)'
+}
+
+// ==========================================
+// 3. SOCIOS COMERCIALES Y VEHÍCULOS
+// ==========================================
+
+Table Partner {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  tax_id varchar(30) [unique, not null, note: 'RIF o Cédula']
+  name varchar(200) [not null]
+  partner_type PartnerType [not null, note: 'customers (1) and suppliers (2)']
+  customer_category CustomerCategory [default: 'PARTICULAR', note: 'Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)']
+  price_list_id bigint [ref: > PriceList.id, null, note: 'v2.4: lista asignada a este cliente; si es nula se usa la lista de su customer_category']
+  email varchar(150)
+  phone varchar(50)
+  address text
+  credit_limit_usd decimal(18,2) [not null, default: 0.00]
+  current_balance_usd decimal(18,2) [not null, default: 0.00, note: 'Saldo deudor acumulado']
+  payment_term_id bigint [ref: > PaymentTerm.id, null]
+  supplier_lead_time_days int
+  supplier_conditions text
+  accepts_marketing_contact bool [not null, default: false]
+  marketing_consent_updated_at timestamptz
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  note: 'customers (1) and suppliers (2)'
+}
+
+Table CarBrand {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  name varchar(100) [unique, not null, note: 'Ej: Toyota, Chevrolet, Ford, Mazda']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table CarModel {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  car_brand_id bigint [ref: > CarBrand.id, not null]
+  name varchar(100) [not null, note: 'Ej: Corolla, Aveo, Fiesta']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (car_brand_id, name) [unique, name: 'modelo_unico']
+  }
+
+  note: 'v2.3: modelo comercial de una marca. Evita duplicar el nombre del modelo en cada motorización y alimenta el filtro Marca > Modelo'
+}
+
+Table Engine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(50) [not null, note: 'Código del fabricante ej: 1ZZ-FE, F16D3, Z-TEC']
+  manufacturer varchar(100) [note: 'Fabricante del motor si difiere de la marca del vehículo']
+  displacement_l decimal(4,1) [not null, note: 'Cilindrada en litros ej: 1.8']
+  cylinders smallint [note: 'Ej: 4, 6, 8']
+  valve_train varchar(20) [note: 'Ej: SOHC, DOHC']
+  fuel_type EngineFuelType [not null, default: 'GASOLINE']
+  aspiration varchar(30) [note: 'Atmosférico, Turbo']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `displacement_l > 0` [name: 'motor_cilindrada']
+    `cylinders IS NULL OR cylinders > 0` [name: 'motor_cilindros']
+  }
+
+  indexes {
+    (code, displacement_l, fuel_type) [unique, name: 'motor_unico']
+  }
+
+  note: 'v2.3: motorización como entidad propia (RF-01.2). Un mismo motor se comparte entre modelos (ej: 1ZZ-FE en Corolla y Celica), así las piezas de motor se asocian una sola vez'
+}
+
+Table Car {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  car_model_id bigint [ref: > CarModel.id, not null, note: 'v2.3: reemplaza car_brand_id + model (la marca se obtiene por CarModel)']
+  year_from int [not null]
+  year_to int
+  engine_id bigint [ref: > Engine.id, not null, note: 'v2.3: reemplaza engine varchar. Motorización (RF-01.2)']
+  transmission varchar(50) [note: 'Automático, Sincrónico']
+  version_trim varchar(100) [note: 'Versión o serie']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `year_to IS NULL OR year_to >= year_from` [name: 'car_anios']
+  }
+
+  indexes {
+    (car_model_id, year_from, engine_id, transmission, version_trim) [unique, name: 'car_unico', note: 'UNIQUE NULLS NOT DISTINCT (C3)']
+    (car_model_id, year_from, year_to) [name: 'car_busqueda_anio', note: 'Filtro Año > Marca > Modelo: year_from <= :anio AND (year_to IS NULL OR year_to >= :anio)']
+  }
+
+  note: 'Aplicación vehicular: cada combinación modelo + años + motor + transmisión + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes'
+}
+
+Table ClientCar {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  partner_id bigint [ref: > Partner.id, not null]
+  car_id bigint [ref: > Car.id, not null]
+  license_plate varchar(20)
+  vin varchar(50)
+  alias varchar(100) [note: 'Ej: Camioneta del taller, Corolla Blanco']
+  notes text
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+// ==========================================
+// 4. CATÁLOGO TÉCNICO Y COMPATIBILIDAD
+// ==========================================
+
+Table CategoryUnitMeasure {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  name varchar(20) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table UnitMeasure {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  category_id bigint [ref: > CategoryUnitMeasure.id, not null]
+  code varchar(20) [unique, not null, note: 'UND, PAR, KIT, LT, JGO']
+  name varchar(50) [not null]
+  allow_decimals bool [not null, default: false]
+  type UnitMeasureType [not null]
+  equivalent decimal(16,4)
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table ProductCategory {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  parent_id bigint [ref: > ProductCategory.id, null]
+  name varchar(150) [not null, note: 'Ej: Frenos, Suspensión, Motor, Eléctrico']
+  slug varchar(150) [unique, not null, note: 'v2.3: identificador para URL y filtros ej: motor/filtros/filtro-de-aceite']
+  sort_order int [not null, default: 0, note: 'v2.3: orden en el menú de categorías']
+  warranty_coverage_days int [not null, default: 30, note: 'Plazo de cobertura por categoría según RN-11']
+  determinant_variable_name varchar(150) [note: 'Variable técnica exigida en búsquedas ambiguas (RN-01) ej: Diámetro disco / Nro Dientes']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `parent_id IS NULL OR parent_id <> id` [name: 'categoria_no_es_su_padre']
+  }
+
+  indexes {
+    (parent_id, name) [unique, name: 'categoria_nombre_unico', note: 'UNIQUE NULLS NOT DISTINCT: no repetir nombre entre hermanas']
+    (parent_id, sort_order) [name: 'categoria_menu']
+  }
+
+  note: 'Árbol estilo RockAuto: sistema (Motor, Tren delantero, Combustible, Frenos) > grupo > tipo de pieza (ej: Combustible > Tanque de gasolina). Tras filtrar por vehículo, el menú muestra solo las ramas con productos compatibles o universales'
+}
+
+Table Product {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  category_id bigint [ref: > ProductCategory.id, not null]
+  unit_measure_id bigint [ref: > UnitMeasure.id, not null]
+  tax_id bigint [ref: > Tax.id, null]
+  oem_code varchar(100) [not null, note: 'Código original OEM (RF-01.1)']
+  internal_sku varchar(100) [unique, not null, note: 'Código interno / código de barras en almacén']
+  name varchar(250) [not null]
+  description text
+  manufacturer_brand varchar(100) [not null, note: 'Marca del fabricante de la pieza ej: Denso, Gabriel, Moog']
+  fitment_type ProductFitmentType [not null, default: 'SPECIFIC', note: 'UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)']
+  technical_specs jsonb [note: 'Atributos técnicos clave-valor para validar RN-01. En universales guarda la especificación que define el uso (ej: {"viscosidad":"15W40"}, {"tipo_bombillo":"H4"})']
+  embedding vector(768) [note: 'Vector de la descripción para la búsqueda asistida']
+  price_usd decimal(18,2) [not null, note: 'Precio de lista en USD']
+  cost_usd decimal(18,2) [not null, default: 0.00, note: 'Oculto al público (RN-19)']
+  qty_available decimal(18,3) [not null, default: 0, note: 'Copia de lectura rápida; la fuente de verdad es StockQuant y se recalcula en la misma transacción']
+  qty_reserved decimal(18,3) [not null, default: 0, note: 'Reservado en pedidos en curso']
+  qty_in_custody decimal(18,3) [not null, default: 0, note: 'Excluido de la venta por garantía/devolución']
+  qty_damaged decimal(18,3) [not null, default: 0, note: 'Excluido de la venta por daño']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table TechnicalSource {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  title varchar(250) [not null, note: 'Ej: Catálogo Denso 2026, Manual Equivalencias Gabriel']
+  source_type varchar(50) [not null, note: 'SUPPLIER_CATALOG, OEM_MANUAL, INTERNAL_VERIFIED_CASE']
+  version varchar(50) [not null]
+  file_url text [note: 'Ruta al documento PDF/corpus cargado']
+  replaces_source_id bigint [ref: - TechnicalSource.id, null, unique, note: 'Trazabilidad de versión reemplazada (SE-04)']
+  control_queries_passed bool [not null, default: false, note: 'Resultado de ControlQueryRun: 90 % de aciertos en los tres primeros (RN-25)']
+  published_by bigint [ref: > User.id, null, note: 'Responsable que activa la fuente (RN-25)']
+  published_at timestamptz
+  retired_at timestamptz [note: 'Retiro al ser reemplazada']
+  is_active bool [not null, default: false, note: 'Se activa solo publicada y con control aprobado (F2)']
+  uploaded_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `replaces_source_id <> id` [name: 'fuente_no_se_reemplaza']
+    `NOT is_active OR (control_queries_passed AND published_by IS NOT NULL AND published_at IS NOT NULL)` [name: 'fuente_activa_publicada']
+  }
+
+  indexes {
+    (title, version) [unique, name: 'fuente_version_unica']
+  }
+}
+
+Table ProductAlternateCode {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  alternate_code varchar(100) [not null]
+  brand_reference varchar(100)
+  technical_source_id bigint [ref: > TechnicalSource.id, not null, note: 'Fuente obligatoria según RN-02']
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, alternate_code, brand_reference) [unique, name: 'alt_code_unico', note: 'UNIQUE NULLS NOT DISTINCT (C5)']
+  }
+}
+
+Table ProductEquivalence {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  equivalent_product_id bigint [ref: > Product.id, not null]
+  technical_source_id bigint [ref: > TechnicalSource.id, not null, note: 'Fuente obligatoria (RN-02)']
+  notes text
+  is_bidirectional bool [not null, default: true]
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, equivalent_product_id) [unique]
+    (`LEAST(product_id, equivalent_product_id)`, `GREATEST(product_id, equivalent_product_id)`) [unique, name: 'equiv_par_unico', note: 'Índice parcial WHERE is_bidirectional (C4)']
+  }
+
+  checks {
+    `product_id <> equivalent_product_id` [name: 'equiv_distinta']
+  }
+}
+
+Table ProductCompatibility {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null, note: 'Solo productos con fitment_type = SPECIFIC (validación en backend / trigger)']
+  car_id bigint [ref: > Car.id, null, note: 'Compatibilidad con un vehículo concreto']
+  engine_id bigint [ref: > Engine.id, null, note: 'v2.3: compatibilidad con todo vehículo que lleve este motor (filtros, correas, bujías, empacaduras)']
+  technical_source_id bigint [ref: > TechnicalSource.id, not null, note: 'Fuente técnica obligatoria (RN-02)']
+  determinant_variable_value varchar(150) [note: 'Valor de la variable que define ProductCategory.determinant_variable_name (una por categoría). Obligatorio si la categoría define variable; nulo si no (validación en backend). Ej: Delantero Derecho, 90A']
+  notes text
+  verified_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `(car_id IS NULL) <> (engine_id IS NULL)` [name: 'compat_vehiculo_o_motor']
+  }
+
+  indexes {
+    (product_id, car_id, determinant_variable_value) [unique, name: 'compat_unica', note: 'UNIQUE NULLS NOT DISTINCT (C1), índice parcial WHERE car_id IS NOT NULL']
+    (product_id, engine_id, determinant_variable_value) [unique, name: 'compat_motor_unica', note: 'v2.3: UNIQUE NULLS NOT DISTINCT, índice parcial WHERE engine_id IS NOT NULL']
+    car_id [name: 'compat_por_vehiculo']
+    engine_id [name: 'compat_por_motor']
+  }
+
+  note: 'Búsqueda por vehículo X (v2.3): productos con car_id = X, más los de engine_id = X.engine_id, más los UNIVERSAL de la categoría elegida'
+}
+
+// ==========================================
+// 5. ASISTENTE INTELIGENTE
+// ==========================================
+
+Table KnowledgeChunk {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  technical_source_id bigint [ref: > TechnicalSource.id, null]
+  procedure_document_id bigint [ref: > ProcedureDocument.id, null, note: 'Exactamente uno de los dos orígenes']
+  page int
+  section varchar(250)
+  content text [not null, note: 'Fragmento de ~400 tokens en Markdown']
+  metadata jsonb [note: 'Marca, categoría y códigos mencionados']
+  content_tsv tsvector [note: 'Texto completo en español']
+  embedding vector(768) [not null, note: 'EmbeddingGemma; índice HNSW']
+  is_active bool [not null, default: true, note: 'false al retirarse la versión de su fuente']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table ControlQuery {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  technical_source_id bigint [ref: > TechnicalSource.id, not null]
+  question text [not null]
+  expected_product_id bigint [ref: > Product.id, null]
+  expected_reference varchar(250) [note: 'Página o código que debe recuperarse']
+  category_id bigint [ref: > ProductCategory.id, null, note: 'Permite estratificar las consultas por categoría']
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table ControlQueryRun {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  control_query_id bigint [ref: > ControlQuery.id, not null]
+  technical_source_id bigint [ref: > TechnicalSource.id, not null, note: 'Revisión de la fuente evaluada (F3)']
+  run_batch_id uuid [not null, note: 'Agrupa las 20 consultas de una corrida (F3)']
+  embedding_model varchar(100) [not null, note: 'Nombre y versión del modelo de embeddings; valor pendiente de confirmación del Líder IA (F3)']
+  hit_rank int [note: 'Posición del primer resultado correcto; nulo si no aparece']
+  passed bool [not null, note: 'true si hit_rank <= 3']
+  executed_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `passed = COALESCE(hit_rank <= 3, false)` [name: 'corrida_passed_coherente']
+    `hit_rank IS NULL OR hit_rank >= 1` [name: 'corrida_rank_valido']
+  }
+}
+
+Table AssistantQuery {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  user_id bigint [ref: > User.id, null, note: 'Nulo para visitantes']
+  channel SalesChannel [not null]
+  input_type varchar(10) [not null, note: 'TEXT, VOICE, IMAGE']
+  input_text text [note: 'Texto escrito o transcrito']
+  interpretation jsonb [note: 'Datos extraídos de la consulta']
+  status AssistantQueryStatus [not null]
+  candidates jsonb [note: 'Candidatos con confianza y fuentes citadas']
+  chosen_product_id bigint [ref: > Product.id, null, note: 'Decisión humana: candidato confirmado']
+  trace_id varchar(64) [not null]
+  response_ms int
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+// ==========================================
+// 6. ALMACÉN E INVENTARIO
+// ==========================================
+
+Table Warehouse {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(20) [unique, not null]
+  name varchar(150) [not null]
+  address text
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table StockLocation {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  warehouse_id bigint [ref: > Warehouse.id, not null]
+  parent_id bigint [ref: > StockLocation.id, null]
+  code varchar(50) [unique, not null, note: 'Ej: PASILLO-A-EST-01, CUSTODIA-GARANTIA']
+  name varchar(150) [not null]
+  location_type StockLocationType [not null]
+  is_sellable bool [not null, default: true, note: 'false para ubicaciones de custodia o dañados (RF-03.5)']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `NOT is_sellable OR location_type = 'INTERNAL'` [name: 'ubicacion_vendible_interna']
+  }
+}
+
+Table Lot {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  lot_number varchar(100) [not null]
+  expiration_date date
+  qty decimal(18,3) [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table StockQuant {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  location_id bigint [ref: > StockLocation.id, not null]
+  lot_id bigint [ref: > Lot.id, null]
+  condition ItemCondition [not null, default: 'AVAILABLE']
+  qty_on_hand decimal(18,3) [not null, default: 0]
+  qty_reserved decimal(18,3) [not null, default: 0]
+  updated_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `qty_on_hand >= 0 AND qty_reserved >= 0 AND qty_reserved <= qty_on_hand` [name: 'quant_cantidades']
+  }
+
+  indexes {
+    (product_id, location_id, lot_id, condition) [unique, name: 'quant_unico', note: 'UNIQUE NULLS NOT DISTINCT (D1)']
+  }
+}
+
+Table StockReservation {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  sale_id bigint [ref: > Sale.id, not null]
+  sale_line_id bigint [ref: > SaleLine.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  location_id bigint [ref: > StockLocation.id, not null]
+  qty decimal(18,3) [not null]
+  status ReservationStatus [not null, default: 'ACTIVE']
+  expires_at timestamptz [not null, note: 'Plazo configurable (RN-21, RF-03.6)']
+  release_reason varchar(50) [note: 'PAYMENT_REJECTED, ORDER_CANCELLED, EXPIRED']
+  consumed_move_id bigint [ref: > StockMove.id, null, note: 'Salida que consumió la reserva (D5)']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `qty > 0` [name: 'reserva_qty']
+    `(status = 'CONSUMED') = (consumed_move_id IS NOT NULL) AND ((status = 'RELEASED') = (release_reason IS NOT NULL))` [name: 'reserva_estado']
+  }
+}
+
+Table RepositionRule {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  warehouse_id bigint [ref: > Warehouse.id, not null]
+  preferred_supplier_id bigint [ref: > Partner.id, null]
+  min_qty decimal(18,3) [not null, note: 'Punto de pedido (SE-05)']
+  max_qty decimal(18,3) [not null]
+  rotation_index decimal(10,4) [default: 0, note: 'Índice de rotación calculado (RF-02.2)']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table ReasonStockMove {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(50) [unique, not null, note: 'PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF']
+  name varchar(150) [not null]
+  requires_approval bool [not null, default: false, note: 'true para ajustes y mermas según RN-10']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table StockPicking {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7 generado por el cliente; clave de idempotencia']
+  picking_number varchar(50) [unique, not null]
+  picking_type PickingType [not null]
+  status PickingStatus [not null, default: 'DRAFT']
+  source_location_id bigint [ref: > StockLocation.id, not null, note: 'Origen de la mercancía']
+  dest_location_id bigint [ref: > StockLocation.id, not null, note: 'Destino de la mercancía']
+  purchase_id bigint [ref: > Purchase.id, null, note: 'Obligatorio en recepciones de compra (RN-09)']
+  sale_id bigint [ref: > Sale.id, null, note: 'Salida única al confirmar venta (RN-14)']
+  warranty_claim_id bigint [ref: > WarrantyClaim.id, null, note: 'Obligatorio en entradas por reclamo (RN-09)']
+  inventory_count_id bigint [ref: > StockInventoryCount.id, null, note: 'Vínculo cuando proviene de ajuste aprobado (RN-10)']
+  reason_id bigint [ref: > ReasonStockMove.id, not null]
+  created_by bigint [ref: > User.id, not null]
+  approved_by bigint [ref: > User.id, null, note: 'Supervisor que aprueba en caso de ajuste/merma (SE-08)']
+  approval_reason text
+  created_at timestamptz [not null, default: `now()`]
+  completed_at timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL)` [name: 'picking_documento_origen']
+  }
+
+  indexes {
+    sale_id [unique, name: 'picking_salida_unica', note: 'Índice parcial WHERE picking_type = OUTGOING_SALE AND status <> CANCELLED (N2)']
+  }
+}
+
+Table StockMove {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  picking_id bigint [ref: > StockPicking.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  source_location_id bigint [ref: > StockLocation.id, not null]
+  dest_location_id bigint [ref: > StockLocation.id, not null]
+  expected_qty decimal(18,3) [not null, note: 'Cantidad ordenada o esperada (SE-07)']
+  done_qty decimal(18,3) [not null, default: 0, note: 'Cantidad física real recibida/movida']
+  unit_cost_usd decimal(18,2) [not null, default: 0.00]
+  purchase_line_id bigint [ref: > PurchaseLine.id, null, note: 'Línea de compra que atiende (D4)']
+  sale_line_id bigint [ref: > SaleLine.id, null, note: 'Línea de venta que atiende (D4)']
+  reverses_move_id bigint [ref: - StockMove.id, null, unique, note: 'Movimiento que revierte (D4)']
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `expected_qty >= 0 AND done_qty >= 0` [name: 'move_qty']
+    `NOT (purchase_line_id IS NOT NULL AND sale_line_id IS NOT NULL)` [name: 'move_una_linea']
+  }
+}
+
+Table StockMoveLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  stock_move_id bigint [ref: > StockMove.id, not null]
+  lot_id bigint [ref: > Lot.id, null]
+  source_location_id bigint [ref: > StockLocation.id, not null]
+  dest_location_id bigint [ref: > StockLocation.id, not null]
+  condition ItemCondition [not null, default: 'AVAILABLE', note: 'Disponible, dañada o en custodia (RF-03.2)']
+  qty decimal(18,3) [not null]
+  scanned_by_camera bool [not null, default: false, note: 'Trazabilidad de lectura móvil (SE-07)']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table StockInventoryCount {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  warehouse_id bigint [ref: > Warehouse.id, not null]
+  location_id bigint [ref: > StockLocation.id, not null]
+  status InventoryCountStatus [not null, default: 'IN_PROGRESS']
+  counted_by bigint [ref: > User.id, not null]
+  reviewed_by bigint [ref: > User.id, null, note: 'Gerente/Supervisor que aprueba el ajuste (RN-10)']
+  investigation_cause text [note: 'Causa documentada obligatoria para aprobar diferencias (RF-03.4)']
+  counted_at timestamptz [not null, default: `now()`]
+  reviewed_at timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `status <> 'APPROVED' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)` [name: 'conteo_aprobado']
+  }
+}
+
+Table StockInventoryCountLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  inventory_count_id bigint [ref: > StockInventoryCount.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  lot_id bigint [ref: > Lot.id, null]
+  system_qty decimal(18,3) [not null, note: 'Existencia en sistema al momento del conteo']
+  counted_qty decimal(18,3) [not null, note: 'Cantidad contada físicamente']
+  difference_qty decimal(18,3) [not null, note: 'counted_qty - system_qty']
+  reason_id bigint [ref: > ReasonStockMove.id, null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table StockLayer {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  product_id bigint [ref: > Product.id, not null]
+  stock_move_id bigint [ref: > StockMove.id, not null]
+  initial_qty decimal(18,3) [not null]
+  remaining_qty decimal(18,3) [not null]
+  unit_cost_usd decimal(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ==========================================
+// 7. COMPRAS Y ABASTECIMIENTO
+// ==========================================
+
+Table Purchase {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  order_number varchar(50) [unique, not null]
+  supplier_id bigint [ref: > Partner.id, not null]
+  currency_id bigint [ref: > Currency.id, not null]
+  rate_id bigint [ref: > Rate.id, null]
+  exchange_rate_value decimal(18,6) [not null, default: 1.000000]
+  status PurchaseStatus [not null, default: 'DRAFT']
+  justification text [note: 'Justificación de reposición (SE-06)']
+  subtotal_usd decimal(18,2) [not null]
+  tax_total_usd decimal(18,2) [not null, default: 0.00]
+  total_usd decimal(18,2) [not null]
+  created_by bigint [ref: > User.id, not null]
+  reviewed_by bigint [ref: > User.id, null, note: 'Gerente que aprueba o rechaza (RF-02.4)']
+  review_reason text [note: 'Motivo obligatorio en caso de rechazo (SE-06)']
+  reviewed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table PurchaseLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  purchase_id bigint [ref: > Purchase.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  ordered_qty decimal(18,3) [not null]
+  received_qty decimal(18,3) [not null, default: 0]
+  unit_cost_usd decimal(18,2) [not null]
+  subtotal_with_tax_usd decimal(18,2) [not null]
+  subtotal_usd decimal(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `ordered_qty > 0 AND received_qty >= 0` [name: 'linea_compra_qty']
+  }
+}
+
+// ==========================================
+// 8. VENTAS, PEDIDOS Y PROMOCIONES
+// ==========================================
+
+Table PriceList {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(30) [unique, not null, note: 'Ej: PUBLICO, TALLER, FLOTA, MAYORISTA']
+  name varchar(150) [not null]
+  description text
+  default_adjustment_pct decimal(6,2) [not null, default: 0, note: 'Ajuste general sobre Product.price_usd: -10 = 10 % de descuento, 15 = 15 % de recargo']
+  customer_category CustomerCategory [unique, null, note: 'Si se indica, es la lista por defecto de esa categoría de cliente (una lista por categoría)']
+  valid_from timestamptz [note: 'Inicio de vigencia; nulo = desde siempre']
+  valid_to timestamptz [note: 'Fin de vigencia; nulo = sin vencimiento']
+  is_active bool [not null, default: true]
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `valid_from IS NULL OR valid_to IS NULL OR valid_to > valid_from` [name: 'lista_vigencia']
+    `default_adjustment_pct > -100` [name: 'lista_ajuste_valido']
+  }
+
+  note: '''v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
+1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+2. Regla del producto con el mayor min_qty <= cantidad.
+3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
+4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
+El precio resultante se congela en SaleLine.unit_price_usd.'''
+}
+
+Table PriceListRule {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  price_list_id bigint [not null, note: 'Ref con delete: cascade al final de la tabla']
+  product_id bigint [null, note: 'Excepción para un producto']
+  product_category_id bigint [null, note: 'Excepción para una categoría y sus subcategorías']
+  min_qty decimal(18,3) [not null, default: 1, note: 'Cantidad mínima para aplicar la regla (precios por volumen)']
+  fixed_price_usd decimal(18,2) [note: 'Precio exacto en USD']
+  adjustment_pct decimal(6,2) [note: 'Ajuste sobre Product.price_usd; reemplaza al default_adjustment_pct de la lista']
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `(product_id IS NULL) <> (product_category_id IS NULL)` [name: 'regla_producto_o_categoria']
+    `(fixed_price_usd IS NULL) <> (adjustment_pct IS NULL)` [name: 'regla_precio_o_ajuste']
+    `min_qty > 0` [name: 'regla_min_qty']
+    `fixed_price_usd IS NULL OR fixed_price_usd >= 0` [name: 'regla_precio_no_negativo']
+    `adjustment_pct IS NULL OR adjustment_pct > -100` [name: 'regla_ajuste_valido']
+  }
+
+  indexes {
+    (price_list_id, product_id, min_qty) [unique, name: 'regla_producto_unica', note: 'Índice parcial WHERE product_id IS NOT NULL']
+    (price_list_id, product_category_id, min_qty) [unique, name: 'regla_categoria_unica', note: 'Índice parcial WHERE product_category_id IS NOT NULL']
+    product_id [name: 'regla_por_producto']
+    product_category_id [name: 'regla_por_categoria']
+  }
+
+  note: 'v2.4: excepción de una lista. Exactamente un destino (producto o categoría) y exactamente un precio (fijo o %)'
+}
+
+// Al borrar la lista, el producto o la categoría, la excepción deja de tener sentido y se borra con ellos
+Ref: PriceListRule.price_list_id > PriceList.id [delete: cascade]
+Ref: PriceListRule.product_id > Product.id [delete: cascade]
+Ref: PriceListRule.product_category_id > ProductCategory.id [delete: cascade]
+
+Table Promotion {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  name varchar(150) [not null]
+  description text
+  start_date timestamptz [not null]
+  end_date timestamptz [not null]
+  is_active bool [not null, default: true, note: 'Destacada en catálogo web (RF-10.6, SC-03)']
+  created_by bigint [ref: > User.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table PromotionLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  promotion_id bigint [ref: > Promotion.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  promotional_price_usd decimal(18,2) [not null]
+  discount_percentage decimal(5,2)
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table Sale {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7 generado por el cliente; también es la clave de idempotencia']
+  order_number varchar(50) [unique, not null]
+  customer_id bigint [ref: > Partner.id, not null]
+  seller_id bigint [ref: > User.id, null, note: 'Vendedor en mostrador o piso']
+  pos_session_id bigint [ref: > POSSession.id, null, note: 'Si es venta presencial de mostrador']
+  channel SalesChannel [not null]
+  status SaleStatus [not null, default: 'QUOTATION']
+  is_credit_sale bool [not null, default: false]
+  payment_term_id bigint [ref: > PaymentTerm.id, null]
+  currency_id bigint [ref: > Currency.id, not null]
+  rate_id bigint [ref: > Rate.id, not null]
+  price_list_id bigint [ref: > PriceList.id, null, note: 'v2.4: lista con la que se calcularon los precios; nula = precio base']
+  exchange_rate_ves decimal(18,6) [not null, note: 'Tasa BCV congelada al confirmar operación (RN-04)']
+  subtotal_usd decimal(18,2) [not null]
+  discount_usd decimal(18,2) [not null, default: 0.00]
+  tax_total_usd decimal(18,2) [not null, default: 0.00]
+  total_usd decimal(18,2) [not null]
+  total_ves decimal(18,2) [not null]
+  balance_due_usd decimal(18,2) [not null, default: 0.00, note: 'Saldo pendiente en órdenes a crédito (RF-07.2)']
+  valid_until timestamptz [note: 'Fecha límite si está en estado QUOTATION']
+  credit_override_by bigint [ref: > User.id, null]
+  credit_override_reason text
+  cancelled_by bigint [ref: > User.id, null, note: 'Supervisor que autoriza la anulación (RN-22)']
+  cancel_reason text [note: 'Motivo obligatorio de anulación o cancelación (RN-22, RN-23)']
+  cancelled_at timestamptz
+  delivery_type DeliveryType [not null, default: 'PICKUP']
+  fulfillment_status FulfillmentStatus [not null, default: 'RECEIVED']
+  delivery_address text [note: 'Obligatorio si delivery_type = DELIVERY (GC-05)']
+  authorized_receiver varchar(150) [note: 'Receptor autorizado (GC-05)']
+  sent_at timestamptz
+  sent_by bigint [ref: > User.id, null]
+  delivered_at timestamptz [note: 'Fecha de recepción del cliente; inicia cálculo de vencimiento (GC-07)']
+  delivered_by bigint [ref: > User.id, null]
+  due_date date [note: 'Fecha de vencimiento del crédito']
+  created_at timestamptz [not null, default: `now()`]
+  confirmed_at timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table SaleLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  sale_id bigint [ref: > Sale.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  promotion_line_id bigint [ref: > PromotionLine.id, null]
+  price_list_rule_id bigint [ref: > PriceListRule.id, null, note: 'v2.4: regla de lista aplicada; nula si se usó el % general de la lista o el precio base']
+  qty decimal(18,3) [not null]
+  unit_price_usd decimal(18,2) [not null, note: 'Precio unitario USD congelado']
+  unit_price_ves decimal(18,2) [not null, note: 'Precio unitario VES congelado']
+  subtotal_usd decimal(18,2) [not null]
+  subtotal_ves decimal(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ==========================================
+// 9. DOCUMENTOS INTERNOS, PAGOS Y CAJA
+// ==========================================
+
+Table Invoice {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  type InvoiceType [not null, note: 'FC (Comprobante Orden), NC (Nota de Crédito RN-13), ND']
+  document_number varchar(50) [unique, not null]
+  parent_id bigint [ref: > Invoice.id, null, note: 'Referencia al documento original en NC/ND']
+  sale_id bigint [ref: > Sale.id, null]
+  purchase_id bigint [ref: > Purchase.id, null]
+  warranty_claim_id bigint [ref: > WarrantyClaim.id, null, note: 'Vínculo en NC por devolución (RF-10.3)']
+  partner_id bigint [ref: > Partner.id, not null]
+  issue_date date [not null]
+  rate_id bigint [ref: > Rate.id, not null]
+  rate decimal(18,6) [not null, note: 'Conserva la tasa de la venta original en NC (RN-13)']
+  total_usd decimal(18,2) [not null]
+  total_ves decimal(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `type = 'FC' OR parent_id IS NOT NULL` [name: 'nota_con_original']
+  }
+}
+
+Table InvoiceLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  invoice_id bigint [ref: > Invoice.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  tax_id bigint [ref: > Tax.id, null]
+  qty decimal(18,3) [not null]
+  unit_price_usd decimal(18,2) [not null]
+  subtotal_usd decimal(18,2) [not null]
+  tax_amount_usd decimal(18,2) [not null, default: 0.00]
+  total_usd decimal(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table Payment {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7 generado por el cliente; clave de idempotencia']
+  partner_id bigint [ref: > Partner.id, not null]
+  payment_method_id bigint [ref: > PaymentMethod.id, not null]
+  pos_session_id bigint [ref: > POSSession.id, null, note: 'Caja donde se cobró o concilió']
+  currency_id bigint [ref: > Currency.id, not null, note: 'Moneda real en que se efectuó el pago']
+  rate_id bigint [ref: > Rate.id, not null]
+  exchange_rate_ves decimal(18,6) [not null, note: 'Tasa oficial de la fecha del pago (AF-03)']
+  amount_original decimal(18,2) [not null, note: 'Monto en la moneda pagada']
+  amount_usd_equivalent decimal(18,2) [not null, note: 'Equivalente exacto en USD para imputar a orden']
+  reference_number varchar(100) [note: 'Obligatorio en pagos electrónicos (RN-06)']
+  description text [note: 'Descripción reportada por el cliente (RF-07.3)']
+  receipt_image_url text [note: 'Comprobante adjunto (RF-05.2, AF-04)']
+  ai_extraction jsonb [note: 'Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)']
+  status PaymentStatus [not null, default: 'REPORTED']
+  payment_date timestamptz [not null]
+  reported_by bigint [ref: > User.id, null]
+  verified_by bigint [ref: > User.id, null, note: 'Responsable que verifica el ingreso (AF-03)']
+  rejection_reason text
+  verified_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `(status <> 'VERIFIED' OR (verified_by IS NOT NULL AND verified_at IS NOT NULL)) AND (status <> 'REJECTED' OR rejection_reason IS NOT NULL)` [name: 'pago_estado']
+  }
+}
+
+Table PaymentPartial {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  payment_id bigint [ref: > Payment.id, not null]
+  sale_id bigint [ref: > Sale.id, not null, note: 'Orden de venta a la que se imputa el pago (RF-07.4)']
+  invoice_id bigint [ref: > Invoice.id, null]
+  amount_applied_usd decimal(18,2) [not null]
+  applied_at timestamptz [not null, default: `now()`]
+}
+
+Table POS {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(30) [unique, not null, note: 'CAJA-01, CAJA-02']
+  name varchar(100) [not null]
+  warehouse_id bigint [ref: > Warehouse.id, not null]
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table POSSession {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  pos_id bigint [ref: > POS.id, not null]
+  cashier_id bigint [ref: > User.id, not null]
+  status POSSessionStatus [not null, default: 'OPEN']
+  opened_at timestamptz [not null, default: `now()`]
+  closed_at timestamptz
+  difference_authorized_by bigint [ref: > User.id, null]
+  difference_authorization_reason text
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table POSSessionLine {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  pos_session_id bigint [ref: > POSSession.id, not null]
+  payment_method_id bigint [ref: > PaymentMethod.id, not null]
+  currency_id bigint [ref: > Currency.id, not null, note: 'USD y VES separados estrictamente (RN-20)']
+  expected_amount decimal(18,2) [not null, note: 'Monto cobrado según sistema']
+  counted_amount decimal(18,2) [not null, note: 'Monto físico declarado por el cajero']
+  difference_amount decimal(18,2) [not null, note: 'counted_amount - expected_amount']
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `difference_amount = counted_amount - expected_amount` [name: 'arqueo_diferencia']
+  }
+}
+
+// ==========================================
+// 10. POSTVENTA Y GARANTÍAS
+// ==========================================
+
+Table WarrantyClaim {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  claim_number varchar(50) [unique, not null]
+  sale_id bigint [ref: > Sale.id, not null, note: 'Vínculo obligatorio a la venta original (RN-11)']
+  sale_line_id bigint [ref: > SaleLine.id, not null]
+  customer_id bigint [ref: > Partner.id, not null]
+  product_id bigint [ref: > Product.id, not null]
+  claimed_qty decimal(18,3) [not null, note: 'No mayor a la cantidad comprada (RN-11)']
+  status WarrantyStatus [not null, default: 'UNDER_REVIEW']
+  customer_declared_reason text [not null, note: 'Motivo declarado por el cliente al abrir el reclamo']
+  evidence_urls jsonb [note: 'Fotos/evidencias subidas por el cliente (SC-01)']
+  verified_technical_cause text [note: 'Causa comprobada por el encargado de postventa (RN-12)']
+  resolution_type varchar(50) [note: 'CREDIT_NOTE, REPLACEMENT, REJECTED']
+  resolution_notes text [note: 'Fundamento de la decisión visible al cliente (SC-02)']
+  evaluated_by bigint [ref: > User.id, null]
+  created_at timestamptz [not null, default: `now()`]
+  resolved_at timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `claimed_qty > 0` [name: 'reclamo_qty']
+  }
+}
+
+// ==========================================
+// 11. TALENTO HUMANO Y CAPACITACIÓN
+// ==========================================
+
+Table ProcedureDocument {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  code varchar(50) [not null]
+  title varchar(200) [not null]
+  doc_type varchar(50) [not null, note: 'OPERATIONAL_PROCEDURE, TECHNICAL_CASE, TRAINING_MATERIAL']
+  content_markdown text [not null]
+  version varchar(30) [not null]
+  replaces_document_id bigint [ref: > ProcedureDocument.id, null, note: 'Historial de versiones (TH-02)']
+  is_current bool [not null, default: true]
+  published_by bigint [ref: > User.id, not null]
+  published_at timestamptz [not null, default: `now()`]
+}
+
+Table ProcedureRoleAccess {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  procedure_document_id bigint [ref: > ProcedureDocument.id, not null]
+  role_id bigint [ref: > Role.id, not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table SupervisedPractice {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  trainee_user_id bigint [ref: > User.id, not null, note: 'Personal en formación']
+  supervisor_user_id bigint [ref: > User.id, not null, note: 'Supervisor evaluador']
+  procedure_document_id bigint [ref: > ProcedureDocument.id, not null]
+  result varchar(50) [not null, note: 'APPROVED, NEEDS_REINFORCEMENT']
+  observations text
+  practiced_at timestamptz [not null, default: `now()`]
+}

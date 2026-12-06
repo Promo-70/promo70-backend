@@ -1,0 +1,64 @@
+meta {
+  name: Register
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation Register($input: RegisterInput!) {
+    register(input: $input) {
+      accessToken
+      expiresIn
+      user { id username email fullName emailVerified roles }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "username": "{{username}}",
+      "email": "{{email}}",
+      "fullName": "Taller de Prueba",
+      "password": "{{password}}"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.register;
+  if (data) {
+    bru.setEnvVar("accessToken", data.accessToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.register.user.roles: isArray
+}
+
+docs {
+  # register
+
+  Creates a customer account (no roles) and signs it in. Change `username` and `email` in the environment to register another account: a second run with the same values answers `CONFLICT`.
+
+  ## Input: `RegisterInput!`
+
+  | Field | Rule |
+  |---|---|
+  | `username` | 3 to 50 characters: letters, digits, `.`, `-`, `_`. Stored lowercased |
+  | `email` | Valid email, at most 150 characters. Stored lowercased |
+  | `fullName` | Required, at most 200 characters |
+  | `password` | 8 to 128 characters |
+
+  ## Response: `AuthPayload!`
+
+  `accessToken`, `expiresIn` (seconds) and `user` (`Me`). The script stores the token in the environment.
+}

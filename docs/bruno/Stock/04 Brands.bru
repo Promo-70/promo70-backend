@@ -1,0 +1,43 @@
+meta {
+  name: Brands
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Brands {
+    vehicleBrands {
+      id
+      name
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.vehicleBrands: isArray
+}
+
+script:post-response {
+  const brands = res.body.data?.vehicleBrands ?? [];
+  if (brands.length) bru.setVar('brandId', brands[0].id);
+}
+
+docs {
+  # vehicleBrands
+
+  Active brands that have at least one model with active vehicles. Sorted by name.
+
+  ## Response: `[VehicleOption!]!`
+
+  - `id` (`BigInt`): send as `brandId` in `vehicleModels` and `searchByVehicle`.
+  - `name`: display name.
+
+  Stores the first `id` in the `brandId` variable.
+}

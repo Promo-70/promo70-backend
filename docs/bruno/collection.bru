@@ -1,0 +1,62 @@
+docs {
+  # Karsys API (GraphQL)
+
+  All operations go through `POST {{baseUrl}}/graphql`. Select the **Local** environment (`http://localhost:3000`) or create another one with the server URL.
+
+  Outside production, `GET {{baseUrl}}/graphql` in the browser opens Apollo Sandbox to explore the schema.
+
+  ## Errors
+
+  Errors follow the PL-04 contract and arrive in `errors[]` with HTTP 200:
+
+  ```json
+  {
+    "message": "This field is required.",
+    "extensions": {
+      "code": "VAL-001",
+      "details": { "field": "brandId", "reason": "REQUIRED" },
+      "traceId": "0b6c2a1e-..."
+    }
+  }
+  ```
+
+  - `reason`: `REQUIRED` (the value is missing) or `INVALID` (the value is not valid or does not match).
+  - `traceId`: present in every error; use it to trace the case.
+
+  ## Localization
+
+  User-facing messages (error `message`, `emptyMessage.text`, `VariantRequired.variable`) are translated. Supported locales: `en` (default) and `es`.
+
+  The locale is resolved in this order:
+
+  1. Query parameter `?lang=es`.
+  2. Header `x-lang: es`.
+  3. Header `Accept-Language`.
+
+  A missing or unsupported locale falls back to `en`. Codes (`extensions.code`, `details.reason`, `emptyMessage.code`) do not change with the locale.
+
+  | Message | `en` | `es` |
+  |---|---|---|
+  | `VAL-001` `REQUIRED` | "This field is required." | "Este campo es obligatorio." |
+  | `VAL-001` `INVALID` | "The value is not valid." | "El valor indicado no es válido." |
+  | `search.empty` | "The search returned no matches. You can contact an advisor." | "La búsqueda finalizó con cero coincidencias. Puede contactar a un asesor." |
+  | `VariantRequired.variable` (`kind: VEHICLE`) | "Engine" | "Motorización" |
+
+  Values that come from the database (category names, technical variables such as `Posición`, option values such as `Delantero`, engine labels) are returned as stored and are not translated.
+
+  ## Scalars
+
+  - `BigInt`: ids, sent and received as text (`"12"`).
+  - `Decimal`: amounts as text (`"25.50"`).
+  - `DateTime`: ISO 8601.
+
+  ## Folders
+
+  - **Stock**: public parts search (SE-01) for Web. No authentication; returns only publicly visible fields (RN-19).
+  - **Health**: REST probes for infrastructure (`GET /health`, `GET /ready`).
+  - **Auth**: sign-up and sign-in with JWT access tokens (1 hour, no refresh tokens yet). Run Register or Login first: they store the token in the environment, and protected operations send `Authorization: Bearer {{accessToken}}`.
+  - **Catalog**: categories, products, alternate codes, equivalences and compatibilities, with validation and business rules. Open; creating links needs a token (author).
+  - **Price lists**: lists in USD and their rules by product or category. Open; creating a list or a rule needs a token (author).
+
+  The other tables keep the generated CRUD (`<entity>`, `<entities>`, `<entities>Count`, `create/update/delete<Entity>`), open until role permissions exist.
+}

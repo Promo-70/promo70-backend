@@ -1,0 +1,59 @@
+meta {
+  name: Search by code with no matches
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByCodeNoMatches($code: String) {
+    searchByCode(code: $code) {
+      total
+      items { id }
+      emptyMessage { code text }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "code": "NO-EXISTE-0000"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.searchByCode.total: eq 0
+  res.body.data.searchByCode.emptyMessage.code: eq search.empty
+}
+
+docs {
+  # searchByCode with no matches
+
+  A search with no results is not an error. It responds HTTP 200, without `errors`:
+
+  ```json
+  {
+    "data": {
+      "searchByCode": {
+        "total": 0,
+        "items": [],
+        "emptyMessage": {
+          "code": "search.empty",
+          "text": "The search returned no matches. You can contact an advisor."
+        }
+      }
+    }
+  }
+  ```
+
+  With `Accept-Language: es`, `text` is "La búsqueda finalizó con cero coincidencias. Puede contactar a un asesor." (see **Search by code with no matches (es)**). `code` does not change.
+
+  Web shows `emptyMessage.text` and the option to contact an advisor.
+}

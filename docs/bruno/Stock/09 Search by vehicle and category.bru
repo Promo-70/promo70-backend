@@ -1,0 +1,94 @@
+meta {
+  name: Search by vehicle and category
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByVehicleAndCategory($input: VehicleSearchInput!) {
+    searchByVehicle(input: $input) {
+      __typename
+      ... on VariantRequired {
+        kind
+        field
+        variable
+        options { value label }
+      }
+      ... on ProductSearchResult {
+        total
+        emptyMessage { code text }
+        items {
+          id
+          oemCode
+          name
+          category { name slug }
+          availability
+          price { usd ves quoteRequired }
+          compatibility { level determinantValue sources { title version } }
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {{vehicleInput}}
+  }
+}
+
+script:pre-request {
+  const input = {
+    brandId: String(bru.getVar('brandId')),
+    modelId: String(bru.getVar('modelId')),
+    year: Number(bru.getVar('year')),
+  };
+  if (bru.getVar('carId')) input.carId = String(bru.getVar('carId'));
+  const categoryId = bru.getVar('categoryId') || bru.getEnvVar('categoryId');
+  if (categoryId) input.categoryId = String(categoryId);
+  if (bru.getVar('determinantValue')) input.determinantValue = bru.getVar('determinantValue');
+  bru.setVar('vehicleInput', JSON.stringify(input));
+}
+
+script:post-response {
+  const r = res.body.data?.searchByVehicle;
+  if (r?.__typename === 'VariantRequired' && r.options.length) {
+    bru.setVar(r.field, r.options[0].value);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # searchByVehicle by category
+
+  Filters by part category (includes subcategories). Takes `categoryId` from the environment variable of the same name: fill it in **Local** before running.
+
+  If the category defines a determinant variable (e.g. `Posición` for brake pads) and the candidates have more than one value, it responds as below. `variable` and the option values are example database values, returned as stored and not translated:
+
+  ```json
+  {
+    "__typename": "VariantRequired",
+    "kind": "TECHNICAL",
+    "field": "determinantValue",
+    "variable": "Posición",
+    "options": [
+      { "value": "Delantero", "label": "Delantero" },
+      { "value": "Trasero", "label": "Trasero" }
+    ]
+  }
+  ```
+
+  The request stores the first option in `determinantValue`. Run it again to get the candidates for that position; compatibilities with no value (they apply to all) are also included.
+
+  The category's universal products appear with `compatibility.level = UNIVERSAL`.
+}

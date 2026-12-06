@@ -1,0 +1,51 @@
+meta {
+  name: Categories
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Categories($filter: ProductCategoryFilter) {
+    productCategoriesCount(filter: $filter)
+    productCategories(filter: $filter, take: 50) {
+      id
+      name
+      slug
+      sortOrder
+      warrantyCoverageDays
+      determinantVariableName
+      isActive
+      parentId
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": { "rootsOnly": true }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # productCategories
+
+  Categories ordered by menu order and name.
+
+  | Filter | Description |
+  |---|---|
+  | `rootsOnly` | Only root (system) categories |
+  | `parentId` | Children of that category (not together with `rootsOnly`) |
+  | `isActive` | Active or inactive |
+  | `search` | Part of the name or the slug, any case |
+}

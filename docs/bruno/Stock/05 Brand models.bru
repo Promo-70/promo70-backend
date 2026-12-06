@@ -1,0 +1,58 @@
+meta {
+  name: Brand models
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Models($brandId: BigInt) {
+    vehicleModels(brandId: $brandId) {
+      id
+      name
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "brandId": "{{brandId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.vehicleModels: isArray
+}
+
+script:post-response {
+  const models = res.body.data?.vehicleModels ?? [];
+  if (models.length) bru.setVar('modelId', models[0].id);
+}
+
+docs {
+  # vehicleModels
+
+  Active models of the brand that have active vehicles. Sorted by name.
+
+  ## Arguments
+
+  | Name | Type | Description |
+  |---|---|---|
+  | `brandId` | `BigInt` | Id from `vehicleBrands`. |
+
+  ## Response: `[VehicleOption!]!`
+
+  Stores the first `id` in the `modelId` variable.
+
+  ## Errors
+
+  | Case | `extensions.code` | `details` |
+  |---|---|---|
+  | `brandId` missing | `VAL-001` | `{ field: "brandId", reason: "REQUIRED" }` |
+}

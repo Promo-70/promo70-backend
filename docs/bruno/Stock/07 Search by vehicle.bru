@@ -1,0 +1,119 @@
+meta {
+  name: Search by vehicle
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByVehicle($input: VehicleSearchInput!) {
+    searchByVehicle(input: $input) {
+      __typename
+      ... on VariantRequired {
+        kind
+        field
+        variable
+        options { value label }
+      }
+      ... on ProductSearchResult {
+        total
+        emptyMessage { code text }
+        items {
+          id
+          oemCode
+          name
+          manufacturerBrand
+          category { name slug }
+          availability
+          price { usd ves rateDate quoteRequired }
+          compatibility {
+            level
+            determinantValue
+            sources { title version }
+          }
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {{vehicleInput}}
+  }
+}
+
+script:pre-request {
+  // Brand, model and year only: the service decides whether it needs the engine.
+  bru.setVar('carId', '');
+  bru.setVar('determinantValue', '');
+  bru.setVar('vehicleInput', JSON.stringify({
+    brandId: String(bru.getVar('brandId')),
+    modelId: String(bru.getVar('modelId')),
+    year: Number(bru.getVar('year')),
+  }));
+}
+
+script:post-response {
+  const r = res.body.data?.searchByVehicle;
+  if (r?.__typename === 'VariantRequired' && r.options.length) {
+    bru.setVar(r.field, r.options[0].value);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.searchByVehicle.__typename: isString
+}
+
+docs {
+  # searchByVehicle
+
+  Searches parts compatible with a vehicle. Returns a union:
+
+  - `ProductSearchResult`: confirmed candidates.
+  - `VariantRequired`: a variant must be chosen before candidates can be confirmed (SE-01 AC2, RN-01).
+
+  Request `__typename` to tell them apart.
+
+  ## Argument `input: VehicleSearchInput!`
+
+  | Field | Type | Required | Description |
+  |---|---|---|---|
+  | `brandId` | `BigInt` | yes | From `vehicleBrands`. |
+  | `modelId` | `BigInt` | yes | From `vehicleModels`. |
+  | `year` | `Int` | yes | Between 1900 and the current year + 1. |
+  | `carId` | `BigInt` | if there are several engines | Value from `VariantRequired.options` when `kind = VEHICLE`. |
+  | `categoryId` | `BigInt` | no | Part category; includes its subcategories. |
+  | `determinantValue` | `String` | if the category requires it | Value from `VariantRequired.options` when `kind = TECHNICAL`. Case-insensitive. |
+
+  In the schema every field is optional so that the service can respond `VAL-001` with the exact missing field.
+
+  ## When it asks for a variant
+
+  1. **Engine** (`kind: VEHICLE`, `field: "carId"`, `variable: "Engine"`): the model year has more than one engine and no `carId` was sent. With `Accept-Language: es`, `variable` is "Motorización". Example label (database value, not translated): `1.6L 4A-FE · Sincrónico · GLi`.
+  2. **Technical variable** (`kind: TECHNICAL`, `field: "determinantValue"`): the category defines a determinant variable (e.g. the database value `Posición`), the candidates have more than one value and no `determinantValue` was sent. Options sorted alphabetically.
+
+  To continue, repeat the query with the `field` field set to one of `options[].value`. This request stores the first option in the matching variable.
+
+  ## Result
+
+  - `compatibility.level`: `VEHICLE` (compatible with that variant), `ENGINE` (with its engine) or `UNIVERSAL` (fits any vehicle in the category).
+  - `compatibility.sources`: technical sources backing the compatibility.
+  - No vehicles or no compatible parts: `total: 0` with `emptyMessage` `search.empty`.
+
+  ## Errors
+
+  | Case | `extensions.code` | `details` |
+  |---|---|---|
+  | `brandId`, `modelId` or `year` missing | `VAL-001` | `{ field, reason: "REQUIRED" }` |
+  | `year` out of range | `VAL-001` | `{ field: "year", reason: "INVALID" }` |
+  | `categoryId` nonexistent or inactive | `VAL-001` | `{ field: "categoryId", reason: "INVALID" }` |
+  | `carId` that does not match the brand, model and year | `VAL-001` | `{ field: "carId", reason: "INVALID" }` |
+}

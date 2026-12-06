@@ -1,0 +1,30 @@
+meta {
+  name: Liveness
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/health
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ok
+}
+
+docs {
+  # GET /health
+
+  Liveness probe. Answers as long as the process can handle HTTP requests. Does not check the database or any other dependency.
+
+  ## Response
+
+  `200 OK`
+
+  ```json
+  { "status": "ok" }
+  ```
+}

@@ -1,0 +1,51 @@
+meta {
+  name: Login
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation Login($input: LoginInput!) {
+    login(input: $input) {
+      accessToken
+      expiresIn
+      user { id username email fullName emailVerified roles }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "login": "{{email}}",
+      "password": "{{password}}"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.login;
+  if (data) {
+    bru.setEnvVar("accessToken", data.accessToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # login
+
+  Signs in with the email or the username (any case) and the password. Each sign-in returns a new access token.
+
+  - Wrong password, unknown account and inactive account all answer the same `UNAUTHENTICATED` message.
+  - After 5 failed attempts the account is locked for 15 minutes; with the right password the answer is then `ACCOUNT_LOCKED` with `lockedUntil`.
+}

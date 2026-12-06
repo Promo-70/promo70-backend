@@ -1,0 +1,58 @@
+meta {
+  name: Search by empty code (VAL-001)
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByEmptyCode($code: String) {
+    searchByCode(code: $code) {
+      total
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "code": " - "
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq code
+  res.body.errors[0].extensions.details.reason: eq REQUIRED
+  res.body.errors[0].extensions.traceId: isString
+}
+
+docs {
+  # searchByCode with an empty code
+
+  A missing or empty code, or one made only of spaces and hyphens, returns `VAL-001`:
+
+  ```json
+  {
+    "errors": [{
+      "message": "This field is required.",
+      "path": ["searchByCode"],
+      "extensions": {
+        "code": "VAL-001",
+        "details": { "field": "code", "reason": "REQUIRED" },
+        "traceId": "0b6c2a1e-..."
+      }
+    }],
+    "data": null
+  }
+  ```
+
+  With `Accept-Language: es`, `message` is "Este campo es obligatorio."; `extensions` does not change with the locale.
+
+  Web marks the field named in `details.field` with the `message`.
+}

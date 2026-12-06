@@ -1,0 +1,56 @@
+meta {
+  name: Products
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Products($filter: ProductFilter) {
+    productsCount(filter: $filter)
+    products(filter: $filter, take: 20) {
+      id
+      oemCode
+      internalSku
+      name
+      manufacturerBrand
+      fitmentType
+      priceUsd
+      qtyAvailable
+      isActive
+      category { id name slug }
+      unitMeasure { code }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": { "search": "freno", "isActive": true }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # products
+
+  Products ordered by name. `product(id)` returns one, with the same fields.
+
+  | Filter | Description |
+  |---|---|
+  | `categoryId` | Products of that category (not of its subcategories) |
+  | `isActive` | Active or inactive |
+  | `fitmentType` | `SPECIFIC` or `UNIVERSAL` |
+  | `search` | Part of the name, OEM code, internal SKU or brand, any case |
+
+  Relation fields are available on each product: `category`, `unitMeasure`, `tax`, `productAlternateCodes`, `productCompatibilities`, and more.
+}

@@ -1,0 +1,82 @@
+meta {
+  name: Search by code
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query SearchByCode($code: String) {
+    searchByCode(code: $code) {
+      total
+      emptyMessage { code text }
+      items {
+        id
+        oemCode
+        name
+        manufacturerBrand
+        description
+        category { name slug }
+        alternateCodes
+        technicalSpecs
+        availability
+        price { usd ves rateDate quoteRequired }
+        equivalents {
+          id
+          oemCode
+          name
+          manufacturerBrand
+          availability
+          price { usd ves rateDate quoteRequired }
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "code": "{{code}}"
+  }
+}
+
+vars:pre-request {
+  code: 04465-02220
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.searchByCode.total: isNumber
+}
+
+docs {
+  # searchByCode
+
+  Searches active parts by original code (OEM) or by alternate code.
+
+  ## Arguments
+
+  | Name | Type | Description |
+  |---|---|---|
+  | `code` | `String` | Code to search. It is normalized: uppercase, no spaces or hyphens. `"gdb 3425"`, `"GDB-3425"` and `"gdb3425"` find the same parts. |
+
+  ## Response: `ProductSearchResult!`
+
+  - `total`: number of parts found.
+  - `items`: `PublicProduct[]` (see the Stock folder). `compatibility` is always `null` in this search.
+  - `emptyMessage`: `search.empty` when `total = 0`; `null` when there are results.
+
+  If the code matches an alternate code, it returns the original part with its `alternateCodes` and its `equivalents`.
+
+  ## Errors
+
+  | Case | `extensions.code` | `details` |
+  |---|---|---|
+  | `code` missing, empty or only spaces and hyphens | `VAL-001` | `{ field: "code", reason: "REQUIRED" }` |
+}

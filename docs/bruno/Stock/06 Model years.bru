@@ -1,0 +1,55 @@
+meta {
+  name: Model years
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Years($modelId: BigInt) {
+    vehicleYears(modelId: $modelId)
+  }
+}
+
+body:graphql:vars {
+  {
+    "modelId": "{{modelId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.vehicleYears: isArray
+}
+
+script:post-response {
+  const years = res.body.data?.vehicleYears ?? [];
+  if (years.length) bru.setVar('year', years[years.length - 1]);
+}
+
+docs {
+  # vehicleYears
+
+  Years in which at least one active vehicle of the model exists, from newest to oldest. A range with no end year counts up to the current year + 1.
+
+  ## Arguments
+
+  | Name | Type | Description |
+  |---|---|---|
+  | `modelId` | `BigInt` | Id from `vehicleModels`. |
+
+  ## Response: `[Int!]!`
+
+  Example: `[2027, 2026, ..., 2000]`. Stores the oldest year in the `year` variable.
+
+  ## Errors
+
+  | Case | `extensions.code` | `details` |
+  |---|---|---|
+  | `modelId` missing | `VAL-001` | `{ field: "modelId", reason: "REQUIRED" }` |
+}

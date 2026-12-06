@@ -1,0 +1,40 @@
+meta {
+  name: Price lists
+  seq: 5
+}
+
+docs {
+  # Price lists
+
+  Price lists in USD (base currency, RN-05) and their exceptions by product or category. It replaces the generated CRUD for `PriceList` and `PriceListRule` (their types and relation fields stay). The price calculation for a customer comes later, with sales.
+
+  ## Access
+
+  Open without sign-in until role permissions exist. `createPriceList` and `createPriceListRule` need `Authorization: Bearer <accessToken>`, because `created_by` must name a real user.
+
+  ## Operations
+
+  | Entity | Queries | Mutations |
+  |---|---|---|
+  | List | `priceLists(filter, skip, take)`, `priceListsCount`, `priceList(id)` | `create/update/deletePriceList` |
+  | Rule | `priceListRules(priceListId, filter, skip, take)`, `priceListRule(id)` | `create/update/deletePriceListRule` |
+
+  ## Rules
+
+  - **List**: `code` is unique, up to 30 characters (letters, digits, `_`, `-`), stored uppercased. `defaultAdjustmentPct` has 2 decimals and is above -100 (`-10` = 10 % off, `15` = 15 % surcharge; default 0). `customerCategory` makes it the default list of that customer category, one list per category. `validTo` must be after `validFrom`; empty means no limit.
+  - **Rule**: exactly one target (`productId` or `productCategoryId`, which covers its subcategories) and exactly one price (`fixedPriceUsd`, not negative, or `adjustmentPct`, above -100, which replaces the list adjustment). `minQty` is above 0 (default 1) for volume prices. A list cannot have two rules with the same target and `minQty`.
+  - Updating a rule with `fixedPriceUsd` or `adjustmentPct` switches it to that kind of price and clears the other. To change the target, delete the rule and create another.
+  - Deleting a list deletes its rules; it fails with `FOREIGN_KEY` while customers or sales point to it (deactivate it instead).
+
+  How a price will be chosen (DBML v2.4): the customer's list, else the active list of its customer category, else `Product.priceUsd`; then the product rule with the highest `minQty` reached, else the nearest category rule, else the list adjustment.
+
+  ## Errors
+
+  | Case | `extensions.code` | Extra |
+  |---|---|---|
+  | Missing or invalid field, or a reference that does not exist | `VAL-001` | `details: { field, reason: REQUIRED or INVALID }` |
+  | Code, customer category or rule already used | `CONFLICT` | `details: { field: code, customerCategory or minQty }` |
+  | Author needed and no token sent | `UNAUTHENTICATED` | |
+  | Record to update or delete does not exist | `NOT_FOUND` | |
+  | List in use | `FOREIGN_KEY` | |
+}

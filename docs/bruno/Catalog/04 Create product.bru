@@ -1,0 +1,74 @@
+meta {
+  name: Create product
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation CreateProduct($data: ProductCreateInput!) {
+    createProduct(data: $data) {
+      id
+      oemCode
+      internalSku
+      name
+      fitmentType
+      priceUsd
+      costUsd
+      technicalSpecs
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "categoryId": "{{categoryId}}",
+      "unitMeasureId": "{{unitMeasureId}}",
+      "oemCode": "90981-13046",
+      "internalSku": "ILU-H4-001",
+      "name": "Bombillo H4 12V 60/55W",
+      "manufacturerBrand": "Philips",
+      "fitmentType": "UNIVERSAL",
+      "technicalSpecs": { "tipo_bombillo": "H4", "voltaje": "12V" },
+      "priceUsd": "4.50",
+      "costUsd": "2.10"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createProduct;
+  if (data) bru.setEnvVar("productId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createProduct
+
+  Creates a product and stores its id in `productId`. Set `categoryId` and `unitMeasureId` in the environment first (Categories, or the generated `unitMeasures` query).
+
+  | Field | Rule |
+  |---|---|
+  | `categoryId`, `unitMeasureId` | Required, must exist |
+  | `taxId` | Optional, must exist |
+  | `oemCode` | Required, up to 100, stored uppercased |
+  | `internalSku` | Required, up to 100, stored uppercased, unique |
+  | `name` | Required, up to 250 |
+  | `manufacturerBrand` | Required, up to 100 |
+  | `fitmentType` | `SPECIFIC` (default) or `UNIVERSAL` |
+  | `technicalSpecs` | JSON object |
+  | `priceUsd` | Required, 2 decimals, not negative |
+  | `costUsd` | 2 decimals, not negative, default 0 |
+
+  `updateProduct(id, data)` takes the same fields; only those sent change. Turning a product with compatibilities `UNIVERSAL` answers `CONFLICT` on `fitmentType`. `deleteProduct(id)` fails once the product has history: deactivate it.
+}

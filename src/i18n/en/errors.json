@@ -1,0 +1,38 @@
+{
+  "validation": {
+    "required": "This field is required.",
+    "invalid": "The value is not valid."
+  },
+  "database": {
+    "notFound": "The record does not exist.",
+    "conflict": "A record with those unique values already exists.",
+    "foreignKey": "The reference points to a record that does not exist, or the record is in use.",
+    "constraint": "The record violates a model constraint.",
+    "checkConstraint": "The record violates the constraint {constraint}.",
+    "missingField": "A required field is missing.",
+    "invalidData": "Invalid data for the operation.",
+    "unknown": "Database error."
+  },
+  "auth": {
+    "invalidCredentials": "Incorrect username or password.",
+    "accountLocked": "The account is locked after too many failed attempts. Try again later.",
+    "emailTaken": "An account with that email already exists.",
+    "usernameTaken": "That username is already taken.",
+    "signInRequired": "Sign in to perform this operation: it records who made the change."
+  },
+  "catalog": {
+    "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",
+    "codeTaken": "Another product already uses that internal SKU.",
+    "nameTaken": "A sibling category already has that name.",
+    "slugTaken": "Another category already uses that slug.",
+    "alternateCodeTaken": "The product already has that alternate code for that brand.",
+    "equivalenceExists": "The equivalence between those products already exists.",
+    "compatibilityExists": "That compatibility already exists for the product.",
+    "universalWithCompatibilities": "A product with compatibilities cannot be universal. Delete its compatibilities first."
+  },
+  "priceList": {
+    "codeTaken": "Another price list already uses that code.",
+    "customerCategoryTaken": "Another price list is already the default for that customer category.",
+    "ruleExists": "The list already has a rule for that target and minimum quantity."
+  }
+}

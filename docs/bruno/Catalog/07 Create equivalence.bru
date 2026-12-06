@@ -1,0 +1,51 @@
+meta {
+  name: Create equivalence
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateEquivalence($data: ProductEquivalenceCreateInput!) {
+    createProductEquivalence(data: $data) {
+      id
+      productId
+      equivalentProductId
+      isBidirectional
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "productId": "{{productId}}",
+      "equivalentProductId": "{{equivalentProductId}}",
+      "technicalSourceId": "{{technicalSourceId}}",
+      "isBidirectional": true,
+      "notes": "Misma rosca y potencia"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createProductEquivalence
+
+  Requires a bearer token (author). Both products must exist and be different. A pair cannot be repeated; when either direction is bidirectional the reverse cannot be added (`CONFLICT` on `equivalentProductId`).
+
+  `productEquivalences(productId)` lists those where the product is on either side. `updateProductEquivalence(id, data)` changes `technicalSourceId`, `notes` or `isBidirectional`.
+}

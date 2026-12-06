@@ -1,0 +1,44 @@
+meta {
+  name: Health
+  seq: 2
+}
+
+docs {
+  # Health: infrastructure probes
+
+  Plain REST endpoints (not GraphQL) for load balancers, orchestrators and uptime monitors. No authentication.
+
+  | Endpoint | Purpose | Checks | Healthy | Unhealthy |
+  |---|---|---|---|---|
+  | `GET /health` | Liveness: the process is up | Nothing external | `200 {"status":"ok"}` | No answer (process down or hung) |
+  | `GET /ready` | Readiness: the service can take traffic | Database ping (`SELECT 1`, 1.5 s timeout) | `200`, `status: "ok"` | `503`, `status: "error"` or `"shutting_down"` |
+
+  ## How to wire them
+
+  - **Liveness probe → `/health`.** Restart the container only when this fails. It never touches the database, so a database outage does not cause a restart loop.
+  - **Readiness probe / load balancer health check → `/ready`.** Take the instance out of rotation on 503 and put it back on 200.
+  - Suggested settings: period 10 s, timeout 3 s, failure threshold 3.
+
+  Kubernetes example:
+
+  ```yaml
+  livenessProbe:
+    httpGet: { path: /health, port: 3000 }
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readinessProbe:
+    httpGet: { path: /ready, port: 3000 }
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  ```
+
+  ## Graceful shutdown
+
+  On `SIGTERM`, `/ready` answers `503` with `"status": "shutting_down"` for 2 seconds before the app closes its connections, so the load balancer stops sending traffic first. Allow at least 10 s of termination grace period.
+
+  ## Security
+
+  When the database is down, `/ready` only reports `"message": "Database unreachable"`. The real error, which can include host names, is written to the service log, never to the response.
+}

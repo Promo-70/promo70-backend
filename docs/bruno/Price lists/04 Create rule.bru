@@ -1,0 +1,61 @@
+meta {
+  name: Create rule
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateRule($data: PriceListRuleCreateInput!) {
+    createPriceListRule(data: $data) {
+      id
+      productId
+      productCategoryId
+      minQty
+      fixedPriceUsd
+      adjustmentPct
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "priceListId": "{{priceListId}}",
+      "productId": "{{productId}}",
+      "minQty": "10",
+      "fixedPriceUsd": "3.99"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createPriceListRule;
+  if (data) bru.setEnvVar("priceListRuleId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createPriceListRule
+
+  Requires a bearer token (author). Stores the new id in `priceListRuleId`.
+
+  - Exactly one target: `productId` or `productCategoryId` (covers its subcategories).
+  - Exactly one price: `fixedPriceUsd` (2 decimals, not negative) or `adjustmentPct` (2 decimals, above -100).
+  - `minQty`: above 0, 3 decimals, default 1. The list cannot have another rule for the same target and `minQty` (`CONFLICT` on `minQty`).
+
+  Example for a category: `{ "priceListId": "1", "productCategoryId": "4", "adjustmentPct": "-15" }`.
+}

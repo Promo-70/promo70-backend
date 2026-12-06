@@ -1,0 +1,50 @@
+meta {
+  name: Create alternate code
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateAlternateCode($data: ProductAlternateCodeCreateInput!) {
+    createProductAlternateCode(data: $data) {
+      id
+      alternateCode
+      brandReference
+      createdBy
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "productId": "{{productId}}",
+      "alternateCode": "12342",
+      "brandReference": "Philips",
+      "technicalSourceId": "{{technicalSourceId}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createProductAlternateCode
+
+  Requires a bearer token (the user is recorded as author). The code is stored uppercased; it must differ from the product's OEM code (ignoring spaces and hyphens) and be unique for the product and brand. `technicalSourceId` must be an active technical source.
+
+  `productAlternateCodes(productId)` lists them; `updateProductAlternateCode(id, data)` changes `alternateCode`, `brandReference` or `technicalSourceId`; `deleteProductAlternateCode(id)` removes it.
+}

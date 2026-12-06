@@ -1,0 +1,5935 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+type AssistantQuery {
+  """Candidatos con confianza y fuentes citadas"""
+  candidates: JSON
+  channel: SalesChannel!
+  chosenProduct: Product
+
+  """Decisión humana: candidato confirmado"""
+  chosenProductId: BigInt
+  createdAt: DateTime!
+  id: BigInt!
+
+  """Texto escrito o transcrito"""
+  inputText: String
+
+  """TEXT, VOICE, IMAGE"""
+  inputType: String!
+
+  """Datos extraídos de la consulta"""
+  interpretation: JSON
+
+  """UUIDv7"""
+  publicId: String!
+  responseMs: Int
+  status: AssistantQueryStatus!
+  traceId: String!
+  updatedAt: DateTime!
+  user: User
+
+  """Nulo para visitantes"""
+  userId: BigInt
+}
+
+input AssistantQueryCreateInput {
+  """Candidatos con confianza y fuentes citadas"""
+  candidates: JSON
+  channel: SalesChannel!
+
+  """Decisión humana: candidato confirmado"""
+  chosenProductId: BigInt
+
+  """Texto escrito o transcrito"""
+  inputText: String
+
+  """TEXT, VOICE, IMAGE"""
+  inputType: String!
+
+  """Datos extraídos de la consulta"""
+  interpretation: JSON
+
+  """UUIDv7"""
+  publicId: String
+  responseMs: Int
+  status: AssistantQueryStatus!
+  traceId: String!
+
+  """Nulo para visitantes"""
+  userId: BigInt
+}
+
+enum AssistantQueryStatus {
+  ABSTAIN
+  ANSWER
+  CLARIFY
+}
+
+input AssistantQueryUpdateInput {
+  candidates: JSON
+  channel: SalesChannel
+  chosenProductId: BigInt
+  inputText: String
+  inputType: String
+  interpretation: JSON
+  responseMs: Int
+  status: AssistantQueryStatus
+  traceId: String
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input AssistantQueryWhereInput {
+  channel: SalesChannel
+  chosenProductId: BigInt
+  createdAt: DateTime
+  id: BigInt
+  inputText: String
+  inputType: String
+  publicId: String
+  responseMs: Int
+  status: AssistantQueryStatus
+  traceId: String
+  updatedAt: DateTime
+  userId: BigInt
+}
+
+"""
+Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at
+"""
+type AuditLog {
+  """CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…"""
+  action: String!
+  createdAt: DateTime!
+
+  """Tabla afectada, ej: Sale, Rate, StockPicking"""
+  entityName: String!
+  entityPublicId: String!
+  id: BigInt!
+  newValues: JSON
+  oldValues: JSON
+
+  """UUIDv7"""
+  publicId: String!
+
+  """Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)"""
+  reason: String
+
+  """Identificador de traza de la solicitud"""
+  traceId: String!
+  user: User
+
+  """Nulo solo en tareas automáticas del sistema"""
+  userId: BigInt
+}
+
+input AuditLogCreateInput {
+  """CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…"""
+  action: String!
+
+  """Tabla afectada, ej: Sale, Rate, StockPicking"""
+  entityName: String!
+  entityPublicId: String!
+  newValues: JSON
+  oldValues: JSON
+
+  """UUIDv7"""
+  publicId: String
+
+  """Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)"""
+  reason: String
+
+  """Identificador de traza de la solicitud"""
+  traceId: String!
+
+  """Nulo solo en tareas automáticas del sistema"""
+  userId: BigInt
+}
+
+input AuditLogUpdateInput {
+  action: String
+  entityName: String
+  entityPublicId: String
+  newValues: JSON
+  oldValues: JSON
+  reason: String
+  traceId: String
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input AuditLogWhereInput {
+  action: String
+  createdAt: DateTime
+  entityName: String
+  entityPublicId: String
+  id: BigInt
+  publicId: String
+  reason: String
+  traceId: String
+  userId: BigInt
+}
+
+"""
+Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again
+"""
+type AuthPayload {
+  accessToken: String!
+
+  """Seconds until the access token expires"""
+  expiresIn: Int!
+  user: Me!
+}
+
+"""In stock or out of stock; the quantity is not exposed"""
+enum Availability {
+  AVAILABLE
+  OUT_OF_STOCK
+}
+
+"""64-bit integer. Sent as a string, e.g. "42"."""
+scalar BigInt
+
+"""
+Aplicación vehicular: cada combinación modelo + años + motor + transmisión + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
+"""
+type Car {
+  carModel: CarModel!
+
+  """
+  v2.3: reemplaza car_brand_id + model (la marca se obtiene por CarModel)
+  """
+  carModelId: BigInt!
+  clientCars(skip: Int, take: Int): [ClientCar!]!
+  createdAt: DateTime!
+  engine: Engine!
+
+  """v2.3: reemplaza engine varchar. Motorización (RF-01.2)"""
+  engineId: BigInt!
+  id: BigInt!
+  isActive: Boolean!
+  productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """Automático, Sincrónico"""
+  transmission: String
+  updatedAt: DateTime!
+
+  """Versión o serie"""
+  versionTrim: String
+  yearFrom: Int!
+  yearTo: Int
+}
+
+type CarBrand {
+  carModels(skip: Int, take: Int): [CarModel!]!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Ej: Toyota, Chevrolet, Ford, Mazda"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+}
+
+input CarBrandCreateInput {
+  isActive: Boolean
+
+  """Ej: Toyota, Chevrolet, Ford, Mazda"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input CarBrandUpdateInput {
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input CarBrandWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
+input CarCreateInput {
+  """
+  v2.3: reemplaza car_brand_id + model (la marca se obtiene por CarModel)
+  """
+  carModelId: BigInt!
+
+  """v2.3: reemplaza engine varchar. Motorización (RF-01.2)"""
+  engineId: BigInt!
+  isActive: Boolean
+
+  """UUIDv7"""
+  publicId: String
+
+  """Automático, Sincrónico"""
+  transmission: String
+
+  """Versión o serie"""
+  versionTrim: String
+  yearFrom: Int!
+  yearTo: Int
+}
+
+"""
+v2.3: modelo comercial de una marca. Evita duplicar el nombre del modelo en cada motorización y alimenta el filtro Marca > Modelo
+"""
+type CarModel {
+  carBrand: CarBrand!
+  carBrandId: BigInt!
+  cars(skip: Int, take: Int): [Car!]!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Ej: Corolla, Aveo, Fiesta"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+}
+
+input CarModelCreateInput {
+  carBrandId: BigInt!
+  isActive: Boolean
+
+  """Ej: Corolla, Aveo, Fiesta"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input CarModelUpdateInput {
+  carBrandId: BigInt
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input CarModelWhereInput {
+  carBrandId: BigInt
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
+input CarUpdateInput {
+  carModelId: BigInt
+  engineId: BigInt
+  isActive: Boolean
+  transmission: String
+  versionTrim: String
+  yearFrom: Int
+  yearTo: Int
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input CarWhereInput {
+  carModelId: BigInt
+  createdAt: DateTime
+  engineId: BigInt
+  id: BigInt
+  isActive: Boolean
+  publicId: String
+  transmission: String
+  updatedAt: DateTime
+  versionTrim: String
+  yearFrom: Int
+  yearTo: Int
+}
+
+type CategoryUnitMeasure {
+  createdAt: DateTime!
+  id: BigInt!
+  name: String!
+
+  """UUIDv7"""
+  publicId: String!
+  unitMeasures(skip: Int, take: Int): [UnitMeasure!]!
+}
+
+input CategoryUnitMeasureCreateInput {
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input CategoryUnitMeasureUpdateInput {
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input CategoryUnitMeasureWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  name: String
+  publicId: String
+}
+
+type ClientCar {
+  """Ej: Camioneta del taller, Corolla Blanco"""
+  alias: String
+  car: Car!
+  carId: BigInt!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+  licensePlate: String
+  notes: String
+  partner: Partner!
+  partnerId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+  vin: String
+}
+
+input ClientCarCreateInput {
+  """Ej: Camioneta del taller, Corolla Blanco"""
+  alias: String
+  carId: BigInt!
+  isActive: Boolean
+  licensePlate: String
+  notes: String
+  partnerId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  vin: String
+}
+
+input ClientCarUpdateInput {
+  alias: String
+  carId: BigInt
+  isActive: Boolean
+  licensePlate: String
+  notes: String
+  partnerId: BigInt
+  vin: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ClientCarWhereInput {
+  alias: String
+  carId: BigInt
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  licensePlate: String
+  notes: String
+  partnerId: BigInt
+  publicId: String
+  updatedAt: DateTime
+  vin: String
+}
+
+"""
+VEHICLE: fits that variant; ENGINE: fits its engine; UNIVERSAL: fits any vehicle
+"""
+enum CompatibilityLevel {
+  ENGINE
+  UNIVERSAL
+  VEHICLE
+}
+
+type ControlQuery {
+  category: ProductCategory
+
+  """Permite estratificar las consultas por categoría"""
+  categoryId: BigInt
+  controlQueryRuns(skip: Int, take: Int): [ControlQueryRun!]!
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  expectedProduct: Product
+  expectedProductId: BigInt
+
+  """Página o código que debe recuperarse"""
+  expectedReference: String
+  id: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  question: String!
+  technicalSource: TechnicalSource!
+  technicalSourceId: BigInt!
+}
+
+input ControlQueryCreateInput {
+  """Permite estratificar las consultas por categoría"""
+  categoryId: BigInt
+  createdBy: BigInt!
+  expectedProductId: BigInt
+
+  """Página o código que debe recuperarse"""
+  expectedReference: String
+
+  """UUIDv7"""
+  publicId: String
+  question: String!
+  technicalSourceId: BigInt!
+}
+
+type ControlQueryRun {
+  controlQuery: ControlQuery!
+  controlQueryId: BigInt!
+
+  """
+  Nombre y versión del modelo de embeddings; valor pendiente de confirmación del Líder IA (F3)
+  """
+  embeddingModel: String!
+  executedAt: DateTime!
+
+  """Posición del primer resultado correcto; nulo si no aparece"""
+  hitRank: Int
+  id: BigInt!
+
+  """true si hit_rank <= 3"""
+  passed: Boolean!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """Agrupa las 20 consultas de una corrida (F3)"""
+  runBatchId: String!
+  technicalSource: TechnicalSource!
+
+  """Revisión de la fuente evaluada (F3)"""
+  technicalSourceId: BigInt!
+}
+
+input ControlQueryRunCreateInput {
+  controlQueryId: BigInt!
+
+  """
+  Nombre y versión del modelo de embeddings; valor pendiente de confirmación del Líder IA (F3)
+  """
+  embeddingModel: String!
+  executedAt: DateTime
+
+  """Posición del primer resultado correcto; nulo si no aparece"""
+  hitRank: Int
+
+  """true si hit_rank <= 3"""
+  passed: Boolean!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Agrupa las 20 consultas de una corrida (F3)"""
+  runBatchId: String!
+
+  """Revisión de la fuente evaluada (F3)"""
+  technicalSourceId: BigInt!
+}
+
+input ControlQueryRunUpdateInput {
+  controlQueryId: BigInt
+  embeddingModel: String
+  executedAt: DateTime
+  hitRank: Int
+  passed: Boolean
+  runBatchId: String
+  technicalSourceId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ControlQueryRunWhereInput {
+  controlQueryId: BigInt
+  embeddingModel: String
+  executedAt: DateTime
+  hitRank: Int
+  id: BigInt
+  passed: Boolean
+  publicId: String
+  runBatchId: String
+  technicalSourceId: BigInt
+}
+
+input ControlQueryUpdateInput {
+  categoryId: BigInt
+  createdBy: BigInt
+  expectedProductId: BigInt
+  expectedReference: String
+  question: String
+  technicalSourceId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ControlQueryWhereInput {
+  categoryId: BigInt
+  createdAt: DateTime
+  createdBy: BigInt
+  expectedProductId: BigInt
+  expectedReference: String
+  id: BigInt
+  publicId: String
+  question: String
+  technicalSourceId: BigInt
+}
+
+type Currency {
+  """USD (Principal), VES"""
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """true para USD según RN-05"""
+  isBase: Boolean!
+  name: String!
+  paymentMethods(skip: Int, take: Int): [PaymentMethod!]!
+  payments(skip: Int, take: Int): [Payment!]!
+  posSessionLines(skip: Int, take: Int): [POSSessionLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+  purchases(skip: Int, take: Int): [Purchase!]!
+  ratesAsFromCurrency(skip: Int, take: Int): [Rate!]!
+  ratesAsToCurrency(skip: Int, take: Int): [Rate!]!
+  sales(skip: Int, take: Int): [Sale!]!
+  symbol: String!
+  updatedAt: DateTime!
+}
+
+input CurrencyCreateInput {
+  """USD (Principal), VES"""
+  code: String!
+  isActive: Boolean
+
+  """true para USD según RN-05"""
+  isBase: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+  symbol: String!
+}
+
+input CurrencyUpdateInput {
+  code: String
+  isActive: Boolean
+  isBase: Boolean
+  name: String
+  symbol: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input CurrencyWhereInput {
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  isBase: Boolean
+  name: String
+  publicId: String
+  symbol: String
+  updatedAt: DateTime
+}
+
+enum CustomerCategory {
+  FLEET
+  PARTICULAR
+  WORKSHOP_MECHANIC
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+"""Exact decimal number, sent as a string, e.g. "1250.50"."""
+scalar Decimal
+
+enum DeliveryType {
+  DELIVERY
+  PICKUP
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+"""
+v2.3: motorización como entidad propia (RF-01.2). Un mismo motor se comparte entre modelos (ej: 1ZZ-FE en Corolla y Celica), así las piezas de motor se asocian una sola vez
+"""
+type Engine {
+  """Atmosférico, Turbo"""
+  aspiration: String
+  cars(skip: Int, take: Int): [Car!]!
+
+  """Código del fabricante ej: 1ZZ-FE, F16D3, Z-TEC"""
+  code: String!
+  createdAt: DateTime!
+
+  """Ej: 4, 6, 8"""
+  cylinders: Int
+
+  """Cilindrada en litros ej: 1.8"""
+  displacementL: Decimal!
+  fuelType: EngineFuelType!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Fabricante del motor si difiere de la marca del vehículo"""
+  manufacturer: String
+  productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+
+  """Ej: SOHC, DOHC"""
+  valveTrain: String
+}
+
+input EngineCreateInput {
+  """Atmosférico, Turbo"""
+  aspiration: String
+
+  """Código del fabricante ej: 1ZZ-FE, F16D3, Z-TEC"""
+  code: String!
+
+  """Ej: 4, 6, 8"""
+  cylinders: Int
+
+  """Cilindrada en litros ej: 1.8"""
+  displacementL: Decimal!
+  fuelType: EngineFuelType
+  isActive: Boolean
+
+  """Fabricante del motor si difiere de la marca del vehículo"""
+  manufacturer: String
+
+  """UUIDv7"""
+  publicId: String
+
+  """Ej: SOHC, DOHC"""
+  valveTrain: String
+}
+
+enum EngineFuelType {
+  DIESEL
+  ELECTRIC
+  GAS
+  GASOLINE
+  HYBRID
+}
+
+input EngineUpdateInput {
+  aspiration: String
+  code: String
+  cylinders: Int
+  displacementL: Decimal
+  fuelType: EngineFuelType
+  isActive: Boolean
+  manufacturer: String
+  valveTrain: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input EngineWhereInput {
+  aspiration: String
+  code: String
+  createdAt: DateTime
+  cylinders: Int
+  displacementL: Decimal
+  fuelType: EngineFuelType
+  id: BigInt
+  isActive: Boolean
+  manufacturer: String
+  publicId: String
+  updatedAt: DateTime
+  valveTrain: String
+}
+
+enum FulfillmentStatus {
+  CANCELLED
+  DELIVERED
+  RECEIVED
+  SENT
+}
+
+type ImportBatch {
+  approvedBy: BigInt
+  approvedByUser: User
+  createdAt: DateTime!
+
+  """Errores por fila y campo"""
+  errorReport: JSON
+  errorRows: Int!
+
+  """Archivo CSV en Cloudflare R2"""
+  fileUrl: String!
+  id: BigInt!
+
+  """PRODUCTS, CARS, COMPATIBILITIES, PARTNERS, PRICES, INITIAL_STOCK"""
+  importType: String!
+  importedAt: DateTime
+
+  """UUIDv7"""
+  publicId: String!
+  status: ImportStatus!
+  totalRows: Int!
+  updatedAt: DateTime!
+  uploadedBy: BigInt!
+  uploadedByUser: User!
+}
+
+input ImportBatchCreateInput {
+  approvedBy: BigInt
+
+  """Errores por fila y campo"""
+  errorReport: JSON
+  errorRows: Int
+
+  """Archivo CSV en Cloudflare R2"""
+  fileUrl: String!
+
+  """PRODUCTS, CARS, COMPATIBILITIES, PARTNERS, PRICES, INITIAL_STOCK"""
+  importType: String!
+  importedAt: DateTime
+
+  """UUIDv7"""
+  publicId: String
+  status: ImportStatus
+  totalRows: Int
+  uploadedBy: BigInt!
+}
+
+input ImportBatchUpdateInput {
+  approvedBy: BigInt
+  errorReport: JSON
+  errorRows: Int
+  fileUrl: String
+  importType: String
+  importedAt: DateTime
+  status: ImportStatus
+  totalRows: Int
+  uploadedBy: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ImportBatchWhereInput {
+  approvedBy: BigInt
+  createdAt: DateTime
+  errorRows: Int
+  fileUrl: String
+  id: BigInt
+  importType: String
+  importedAt: DateTime
+  publicId: String
+  status: ImportStatus
+  totalRows: Int
+  updatedAt: DateTime
+  uploadedBy: BigInt
+}
+
+enum ImportStatus {
+  APPROVED
+  IMPORTED
+  READY
+  REJECTED
+  VALIDATING
+}
+
+enum InventoryCountStatus {
+  APPROVED
+  IN_PROGRESS
+  PENDING_APPROVAL
+  REJECTED
+}
+
+type Invoice {
+  createdAt: DateTime!
+  documentNumber: String!
+  id: BigInt!
+  invoiceLines(skip: Int, take: Int): [InvoiceLine!]!
+  invoicesAsParent(skip: Int, take: Int): [Invoice!]!
+  issueDate: DateTime!
+  parent: Invoice
+
+  """Referencia al documento original en NC/ND"""
+  parentId: BigInt
+  partner: Partner!
+  partnerId: BigInt!
+  paymentPartials(skip: Int, take: Int): [PaymentPartial!]!
+
+  """UUIDv7"""
+  publicId: String!
+  purchase: Purchase
+  purchaseId: BigInt
+
+  """Conserva la tasa de la venta original en NC (RN-13)"""
+  rate: Decimal!
+  rateId: BigInt!
+  rateRate: Rate!
+  sale: Sale
+  saleId: BigInt
+  totalUsd: Decimal!
+  totalVes: Decimal!
+
+  """FC (Comprobante Orden), NC (Nota de Crédito RN-13), ND"""
+  type: InvoiceType!
+  warrantyClaim: WarrantyClaim
+
+  """Vínculo en NC por devolución (RF-10.3)"""
+  warrantyClaimId: BigInt
+}
+
+input InvoiceCreateInput {
+  documentNumber: String!
+  issueDate: DateTime!
+
+  """Referencia al documento original en NC/ND"""
+  parentId: BigInt
+  partnerId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  purchaseId: BigInt
+
+  """Conserva la tasa de la venta original en NC (RN-13)"""
+  rate: Decimal!
+  rateId: BigInt!
+  saleId: BigInt
+  totalUsd: Decimal!
+  totalVes: Decimal!
+
+  """FC (Comprobante Orden), NC (Nota de Crédito RN-13), ND"""
+  type: InvoiceType!
+
+  """Vínculo en NC por devolución (RF-10.3)"""
+  warrantyClaimId: BigInt
+}
+
+type InvoiceLine {
+  createdAt: DateTime!
+  id: BigInt!
+  invoice: Invoice!
+  invoiceId: BigInt!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  qty: Decimal!
+  subtotalUsd: Decimal!
+  tax: Tax
+  taxAmountUsd: Decimal!
+  taxId: BigInt
+  totalUsd: Decimal!
+  unitPriceUsd: Decimal!
+}
+
+input InvoiceLineCreateInput {
+  invoiceId: BigInt!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  qty: Decimal!
+  subtotalUsd: Decimal!
+  taxAmountUsd: Decimal
+  taxId: BigInt
+  totalUsd: Decimal!
+  unitPriceUsd: Decimal!
+}
+
+input InvoiceLineUpdateInput {
+  invoiceId: BigInt
+  productId: BigInt
+  qty: Decimal
+  subtotalUsd: Decimal
+  taxAmountUsd: Decimal
+  taxId: BigInt
+  totalUsd: Decimal
+  unitPriceUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input InvoiceLineWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  invoiceId: BigInt
+  productId: BigInt
+  publicId: String
+  qty: Decimal
+  subtotalUsd: Decimal
+  taxAmountUsd: Decimal
+  taxId: BigInt
+  totalUsd: Decimal
+  unitPriceUsd: Decimal
+}
+
+enum InvoiceType {
+  FC
+  NC
+  ND
+}
+
+input InvoiceUpdateInput {
+  documentNumber: String
+  issueDate: DateTime
+  parentId: BigInt
+  partnerId: BigInt
+  purchaseId: BigInt
+  rate: Decimal
+  rateId: BigInt
+  saleId: BigInt
+  totalUsd: Decimal
+  totalVes: Decimal
+  type: InvoiceType
+  warrantyClaimId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input InvoiceWhereInput {
+  createdAt: DateTime
+  documentNumber: String
+  id: BigInt
+  issueDate: DateTime
+  parentId: BigInt
+  partnerId: BigInt
+  publicId: String
+  purchaseId: BigInt
+  rate: Decimal
+  rateId: BigInt
+  saleId: BigInt
+  totalUsd: Decimal
+  totalVes: Decimal
+  type: InvoiceType
+  warrantyClaimId: BigInt
+}
+
+enum ItemCondition {
+  AVAILABLE
+  DAMAGED
+  IN_CUSTODY
+}
+
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
+scalar JSON @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
+
+type KnowledgeChunk {
+  """Fragmento de ~400 tokens en Markdown"""
+  content: String!
+  createdAt: DateTime!
+  id: BigInt!
+
+  """false al retirarse la versión de su fuente"""
+  isActive: Boolean!
+
+  """Marca, categoría y códigos mencionados"""
+  metadata: JSON
+  page: Int
+  procedureDocument: ProcedureDocument
+
+  """Exactamente uno de los dos orígenes"""
+  procedureDocumentId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  section: String
+  technicalSource: TechnicalSource
+  technicalSourceId: BigInt
+  updatedAt: DateTime!
+}
+
+input KnowledgeChunkUpdateInput {
+  content: String
+  isActive: Boolean
+  metadata: JSON
+  page: Int
+  procedureDocumentId: BigInt
+  section: String
+  technicalSourceId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input KnowledgeChunkWhereInput {
+  content: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  page: Int
+  procedureDocumentId: BigInt
+  publicId: String
+  section: String
+  technicalSourceId: BigInt
+  updatedAt: DateTime
+}
+
+input LoginInput {
+  """Email or username"""
+  login: String
+  password: String
+}
+
+type Lot {
+  createdAt: DateTime!
+  expirationDate: DateTime
+  id: BigInt!
+  lotNumber: String!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  qty: Decimal!
+  stockInventoryCountLines(skip: Int, take: Int): [StockInventoryCountLine!]!
+  stockMoveLines(skip: Int, take: Int): [StockMoveLine!]!
+  stockQuants(skip: Int, take: Int): [StockQuant!]!
+}
+
+input LotCreateInput {
+  expirationDate: DateTime
+  lotNumber: String!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  qty: Decimal
+}
+
+input LotUpdateInput {
+  expirationDate: DateTime
+  lotNumber: String
+  productId: BigInt
+  qty: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input LotWhereInput {
+  createdAt: DateTime
+  expirationDate: DateTime
+  id: BigInt
+  lotNumber: String
+  productId: BigInt
+  publicId: String
+  qty: Decimal
+}
+
+"""The signed-in user"""
+type Me {
+  email: String!
+  emailVerified: Boolean!
+  fullName: String!
+
+  """Public id (UUIDv7)"""
+  id: String!
+
+  """Role codes. Empty for customers who registered themselves"""
+  roles: [String!]!
+  username: String!
+}
+
+type Mutation {
+  createAssistantQuery(data: AssistantQueryCreateInput!): AssistantQuery!
+  createAuditLog(data: AuditLogCreateInput!): AuditLog!
+  createCar(data: CarCreateInput!): Car!
+  createCarBrand(data: CarBrandCreateInput!): CarBrand!
+  createCarModel(data: CarModelCreateInput!): CarModel!
+  createCategoryUnitMeasure(data: CategoryUnitMeasureCreateInput!): CategoryUnitMeasure!
+  createClientCar(data: ClientCarCreateInput!): ClientCar!
+  createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
+  createControlQueryRun(data: ControlQueryRunCreateInput!): ControlQueryRun!
+  createCurrency(data: CurrencyCreateInput!): Currency!
+  createEngine(data: EngineCreateInput!): Engine!
+  createImportBatch(data: ImportBatchCreateInput!): ImportBatch!
+  createInvoice(data: InvoiceCreateInput!): Invoice!
+  createInvoiceLine(data: InvoiceLineCreateInput!): InvoiceLine!
+  createLot(data: LotCreateInput!): Lot!
+  createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
+  createPOS(data: POSCreateInput!): POS!
+  createPOSSession(data: POSSessionCreateInput!): POSSession!
+  createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
+  createPartner(data: PartnerCreateInput!): Partner!
+  createPayment(data: PaymentCreateInput!): Payment!
+  createPaymentMethod(data: PaymentMethodCreateInput!): PaymentMethod!
+  createPaymentPartial(data: PaymentPartialCreateInput!): PaymentPartial!
+  createPaymentTerm(data: PaymentTermCreateInput!): PaymentTerm!
+  createPaymentTermLine(data: PaymentTermLineCreateInput!): PaymentTermLine!
+  createPermission(data: PermissionCreateInput!): Permission!
+
+  """Requires a bearer token: records the author"""
+  createPriceList(data: PriceListCreateInput!): PriceList!
+
+  """Requires a bearer token: records the author"""
+  createPriceListRule(data: PriceListRuleCreateInput!): PriceListRule!
+  createProcedureDocument(data: ProcedureDocumentCreateInput!): ProcedureDocument!
+  createProcedureRoleAccess(data: ProcedureRoleAccessCreateInput!): ProcedureRoleAccess!
+  createProduct(data: ProductCreateInput!): Product!
+
+  """Requires a bearer token: records the author"""
+  createProductAlternateCode(data: ProductAlternateCodeCreateInput!): ProductAlternateCode!
+  createProductCategory(data: ProductCategoryCreateInput!): ProductCategory!
+
+  """Requires a bearer token: records who verified it"""
+  createProductCompatibility(data: ProductCompatibilityCreateInput!): ProductCompatibility!
+
+  """Requires a bearer token: records the author"""
+  createProductEquivalence(data: ProductEquivalenceCreateInput!): ProductEquivalence!
+  createPromotion(data: PromotionCreateInput!): Promotion!
+  createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
+  createPurchase(data: PurchaseCreateInput!): Purchase!
+  createPurchaseLine(data: PurchaseLineCreateInput!): PurchaseLine!
+  createRate(data: RateCreateInput!): Rate!
+  createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
+  createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
+  createRole(data: RoleCreateInput!): Role!
+  createRolePermission(data: RolePermissionCreateInput!): RolePermission!
+  createSale(data: SaleCreateInput!): Sale!
+  createSaleLine(data: SaleLineCreateInput!): SaleLine!
+  createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
+  createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
+  createStockLayer(data: StockLayerCreateInput!): StockLayer!
+  createStockLocation(data: StockLocationCreateInput!): StockLocation!
+  createStockMove(data: StockMoveCreateInput!): StockMove!
+  createStockMoveLine(data: StockMoveLineCreateInput!): StockMoveLine!
+  createStockPicking(data: StockPickingCreateInput!): StockPicking!
+  createStockQuant(data: StockQuantCreateInput!): StockQuant!
+  createStockReservation(data: StockReservationCreateInput!): StockReservation!
+  createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
+  createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
+  createSystemParameter(data: SystemParameterCreateInput!): SystemParameter!
+  createTax(data: TaxCreateInput!): Tax!
+  createTechnicalSource(data: TechnicalSourceCreateInput!): TechnicalSource!
+  createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
+  createUser(data: UserCreateInput!): User!
+  createUserDevice(data: UserDeviceCreateInput!): UserDevice!
+  createUserRole(data: UserRoleCreateInput!): UserRole!
+  createWarehouse(data: WarehouseCreateInput!): Warehouse!
+  createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
+  deleteAssistantQuery(id: BigInt!): AssistantQuery!
+  deleteAuditLog(id: BigInt!): AuditLog!
+  deleteCar(id: BigInt!): Car!
+  deleteCarBrand(id: BigInt!): CarBrand!
+  deleteCarModel(id: BigInt!): CarModel!
+  deleteCategoryUnitMeasure(id: BigInt!): CategoryUnitMeasure!
+  deleteClientCar(id: BigInt!): ClientCar!
+  deleteControlQuery(id: BigInt!): ControlQuery!
+  deleteControlQueryRun(id: BigInt!): ControlQueryRun!
+  deleteCurrency(id: BigInt!): Currency!
+  deleteEngine(id: BigInt!): Engine!
+  deleteImportBatch(id: BigInt!): ImportBatch!
+  deleteInvoice(id: BigInt!): Invoice!
+  deleteInvoiceLine(id: BigInt!): InvoiceLine!
+  deleteKnowledgeChunk(id: BigInt!): KnowledgeChunk!
+  deleteLot(id: BigInt!): Lot!
+  deleteNotificationLog(id: BigInt!): NotificationLog!
+  deletePOS(id: BigInt!): POS!
+  deletePOSSession(id: BigInt!): POSSession!
+  deletePOSSessionLine(id: BigInt!): POSSessionLine!
+  deletePartner(id: BigInt!): Partner!
+  deletePayment(id: BigInt!): Payment!
+  deletePaymentMethod(id: BigInt!): PaymentMethod!
+  deletePaymentPartial(id: BigInt!): PaymentPartial!
+  deletePaymentTerm(id: BigInt!): PaymentTerm!
+  deletePaymentTermLine(id: BigInt!): PaymentTermLine!
+  deletePermission(id: BigInt!): Permission!
+
+  """
+  Deletes the list and its rules. Fails while customers or sales use it; deactivate it instead
+  """
+  deletePriceList(id: BigInt!): PriceList!
+  deletePriceListRule(id: BigInt!): PriceListRule!
+  deleteProcedureDocument(id: BigInt!): ProcedureDocument!
+  deleteProcedureRoleAccess(id: BigInt!): ProcedureRoleAccess!
+
+  """
+  Fails once the product has stock, sales or other history; deactivate it instead
+  """
+  deleteProduct(id: BigInt!): Product!
+  deleteProductAlternateCode(id: BigInt!): ProductAlternateCode!
+
+  """
+  Fails while products or subcategories use it; deactivate it instead. Its price-list rules are deleted with it
+  """
+  deleteProductCategory(id: BigInt!): ProductCategory!
+  deleteProductCompatibility(id: BigInt!): ProductCompatibility!
+  deleteProductEquivalence(id: BigInt!): ProductEquivalence!
+  deletePromotion(id: BigInt!): Promotion!
+  deletePromotionLine(id: BigInt!): PromotionLine!
+  deletePurchase(id: BigInt!): Purchase!
+  deletePurchaseLine(id: BigInt!): PurchaseLine!
+  deleteRate(id: BigInt!): Rate!
+  deleteReasonStockMove(id: BigInt!): ReasonStockMove!
+  deleteRepositionRule(id: BigInt!): RepositionRule!
+  deleteRole(id: BigInt!): Role!
+  deleteRolePermission(id: BigInt!): RolePermission!
+  deleteSale(id: BigInt!): Sale!
+  deleteSaleLine(id: BigInt!): SaleLine!
+  deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
+  deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
+  deleteStockLayer(id: BigInt!): StockLayer!
+  deleteStockLocation(id: BigInt!): StockLocation!
+  deleteStockMove(id: BigInt!): StockMove!
+  deleteStockMoveLine(id: BigInt!): StockMoveLine!
+  deleteStockPicking(id: BigInt!): StockPicking!
+  deleteStockQuant(id: BigInt!): StockQuant!
+  deleteStockReservation(id: BigInt!): StockReservation!
+  deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
+  deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
+  deleteSystemParameter(id: BigInt!): SystemParameter!
+  deleteTax(id: BigInt!): Tax!
+  deleteTechnicalSource(id: BigInt!): TechnicalSource!
+  deleteUnitMeasure(id: BigInt!): UnitMeasure!
+  deleteUser(id: BigInt!): User!
+  deleteUserDevice(id: BigInt!): UserDevice!
+  deleteUserRole(id: BigInt!): UserRole!
+  deleteWarehouse(id: BigInt!): Warehouse!
+  deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
+
+  """
+  Signs in with email or username. 5 failed attempts lock the account for 15 minutes
+  """
+  login(input: LoginInput!): AuthPayload!
+
+  """Creates a customer account (no roles) and signs it in"""
+  register(input: RegisterInput!): AuthPayload!
+  updateAssistantQuery(data: AssistantQueryUpdateInput!, id: BigInt!): AssistantQuery!
+  updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
+  updateCar(data: CarUpdateInput!, id: BigInt!): Car!
+  updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
+  updateCarModel(data: CarModelUpdateInput!, id: BigInt!): CarModel!
+  updateCategoryUnitMeasure(data: CategoryUnitMeasureUpdateInput!, id: BigInt!): CategoryUnitMeasure!
+  updateClientCar(data: ClientCarUpdateInput!, id: BigInt!): ClientCar!
+  updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
+  updateControlQueryRun(data: ControlQueryRunUpdateInput!, id: BigInt!): ControlQueryRun!
+  updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
+  updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
+  updateImportBatch(data: ImportBatchUpdateInput!, id: BigInt!): ImportBatch!
+  updateInvoice(data: InvoiceUpdateInput!, id: BigInt!): Invoice!
+  updateInvoiceLine(data: InvoiceLineUpdateInput!, id: BigInt!): InvoiceLine!
+  updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
+  updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
+  updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
+  updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
+  updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
+  updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
+  updatePartner(data: PartnerUpdateInput!, id: BigInt!): Partner!
+  updatePayment(data: PaymentUpdateInput!, id: BigInt!): Payment!
+  updatePaymentMethod(data: PaymentMethodUpdateInput!, id: BigInt!): PaymentMethod!
+  updatePaymentPartial(data: PaymentPartialUpdateInput!, id: BigInt!): PaymentPartial!
+  updatePaymentTerm(data: PaymentTermUpdateInput!, id: BigInt!): PaymentTerm!
+  updatePaymentTermLine(data: PaymentTermLineUpdateInput!, id: BigInt!): PaymentTermLine!
+  updatePermission(data: PermissionUpdateInput!, id: BigInt!): Permission!
+  updatePriceList(data: PriceListUpdateInput!, id: BigInt!): PriceList!
+  updatePriceListRule(data: PriceListRuleUpdateInput!, id: BigInt!): PriceListRule!
+  updateProcedureDocument(data: ProcedureDocumentUpdateInput!, id: BigInt!): ProcedureDocument!
+  updateProcedureRoleAccess(data: ProcedureRoleAccessUpdateInput!, id: BigInt!): ProcedureRoleAccess!
+  updateProduct(data: ProductUpdateInput!, id: BigInt!): Product!
+  updateProductAlternateCode(data: ProductAlternateCodeUpdateInput!, id: BigInt!): ProductAlternateCode!
+
+  """Changing the parent keeps the slug unless a new one is sent"""
+  updateProductCategory(data: ProductCategoryUpdateInput!, id: BigInt!): ProductCategory!
+
+  """Requires a bearer token: the user becomes the verifier"""
+  updateProductCompatibility(data: ProductCompatibilityUpdateInput!, id: BigInt!): ProductCompatibility!
+  updateProductEquivalence(data: ProductEquivalenceUpdateInput!, id: BigInt!): ProductEquivalence!
+  updatePromotion(data: PromotionUpdateInput!, id: BigInt!): Promotion!
+  updatePromotionLine(data: PromotionLineUpdateInput!, id: BigInt!): PromotionLine!
+  updatePurchase(data: PurchaseUpdateInput!, id: BigInt!): Purchase!
+  updatePurchaseLine(data: PurchaseLineUpdateInput!, id: BigInt!): PurchaseLine!
+  updateRate(data: RateUpdateInput!, id: BigInt!): Rate!
+  updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
+  updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
+  updateRole(data: RoleUpdateInput!, id: BigInt!): Role!
+  updateRolePermission(data: RolePermissionUpdateInput!, id: BigInt!): RolePermission!
+  updateSale(data: SaleUpdateInput!, id: BigInt!): Sale!
+  updateSaleLine(data: SaleLineUpdateInput!, id: BigInt!): SaleLine!
+  updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
+  updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
+  updateStockLayer(data: StockLayerUpdateInput!, id: BigInt!): StockLayer!
+  updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
+  updateStockMove(data: StockMoveUpdateInput!, id: BigInt!): StockMove!
+  updateStockMoveLine(data: StockMoveLineUpdateInput!, id: BigInt!): StockMoveLine!
+  updateStockPicking(data: StockPickingUpdateInput!, id: BigInt!): StockPicking!
+  updateStockQuant(data: StockQuantUpdateInput!, id: BigInt!): StockQuant!
+  updateStockReservation(data: StockReservationUpdateInput!, id: BigInt!): StockReservation!
+  updateSupervisedPractice(data: SupervisedPracticeUpdateInput!, id: BigInt!): SupervisedPractice!
+  updateSyncQueueLog(data: SyncQueueLogUpdateInput!, id: BigInt!): SyncQueueLog!
+  updateSystemParameter(data: SystemParameterUpdateInput!, id: BigInt!): SystemParameter!
+  updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
+  updateTechnicalSource(data: TechnicalSourceUpdateInput!, id: BigInt!): TechnicalSource!
+  updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
+  updateUser(data: UserUpdateInput!, id: BigInt!): User!
+  updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
+  updateUserRole(data: UserRoleUpdateInput!, id: BigInt!): UserRole!
+  updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
+  updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
+}
+
+type NotificationLog {
+  body: String!
+  dataPayload: JSON
+  id: BigInt!
+  isRead: Boolean!
+  notificationType: NotificationType!
+
+  """UUIDv7"""
+  publicId: String!
+  readAt: DateTime
+
+  """Product, Purchase, StockInventoryCount, Sale"""
+  referenceEntity: String
+
+  """public_id del registro para abrirlo desde el aviso"""
+  referenceId: String
+  sentAt: DateTime!
+  title: String!
+  user: User!
+
+  """Solo personal del negocio"""
+  userId: BigInt!
+}
+
+input NotificationLogCreateInput {
+  body: String!
+  dataPayload: JSON
+  isRead: Boolean
+  notificationType: NotificationType!
+
+  """UUIDv7"""
+  publicId: String
+  readAt: DateTime
+
+  """Product, Purchase, StockInventoryCount, Sale"""
+  referenceEntity: String
+
+  """public_id del registro para abrirlo desde el aviso"""
+  referenceId: String
+  sentAt: DateTime
+  title: String!
+
+  """Solo personal del negocio"""
+  userId: BigInt!
+}
+
+input NotificationLogUpdateInput {
+  body: String
+  dataPayload: JSON
+  isRead: Boolean
+  notificationType: NotificationType
+  readAt: DateTime
+  referenceEntity: String
+  referenceId: String
+  sentAt: DateTime
+  title: String
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input NotificationLogWhereInput {
+  body: String
+  id: BigInt
+  isRead: Boolean
+  notificationType: NotificationType
+  publicId: String
+  readAt: DateTime
+  referenceEntity: String
+  referenceId: String
+  sentAt: DateTime
+  title: String
+  userId: BigInt
+}
+
+enum NotificationType {
+  APPROVAL_PENDING
+  STOCK_ALERT
+}
+
+type POS {
+  """CAJA-01, CAJA-02"""
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+  name: String!
+  posSessions(skip: Int, take: Int): [POSSession!]!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+  warehouse: Warehouse!
+  warehouseId: BigInt!
+}
+
+input POSCreateInput {
+  """CAJA-01, CAJA-02"""
+  code: String!
+  isActive: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+  warehouseId: BigInt!
+}
+
+type POSSession {
+  cashier: User!
+  cashierId: BigInt!
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  differenceAuthorizedByUser: User
+  id: BigInt!
+  openedAt: DateTime!
+  payments(skip: Int, take: Int): [Payment!]!
+  pos: POS!
+  posId: BigInt!
+  posSessionLines(skip: Int, take: Int): [POSSessionLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+  sales(skip: Int, take: Int): [Sale!]!
+  status: POSSessionStatus!
+  updatedAt: DateTime!
+}
+
+input POSSessionCreateInput {
+  cashierId: BigInt!
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  openedAt: DateTime
+  posId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  status: POSSessionStatus
+}
+
+type POSSessionLine {
+  """Monto físico declarado por el cajero"""
+  countedAmount: Decimal!
+  createdAt: DateTime!
+  currency: Currency!
+
+  """USD y VES separados estrictamente (RN-20)"""
+  currencyId: BigInt!
+
+  """counted_amount - expected_amount"""
+  differenceAmount: Decimal!
+
+  """Monto cobrado según sistema"""
+  expectedAmount: Decimal!
+  id: BigInt!
+  paymentMethod: PaymentMethod!
+  paymentMethodId: BigInt!
+  posSession: POSSession!
+  posSessionId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+}
+
+input POSSessionLineCreateInput {
+  """Monto físico declarado por el cajero"""
+  countedAmount: Decimal!
+
+  """USD y VES separados estrictamente (RN-20)"""
+  currencyId: BigInt!
+
+  """counted_amount - expected_amount"""
+  differenceAmount: Decimal!
+
+  """Monto cobrado según sistema"""
+  expectedAmount: Decimal!
+  paymentMethodId: BigInt!
+  posSessionId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input POSSessionLineUpdateInput {
+  countedAmount: Decimal
+  currencyId: BigInt
+  differenceAmount: Decimal
+  expectedAmount: Decimal
+  paymentMethodId: BigInt
+  posSessionId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input POSSessionLineWhereInput {
+  countedAmount: Decimal
+  createdAt: DateTime
+  currencyId: BigInt
+  differenceAmount: Decimal
+  expectedAmount: Decimal
+  id: BigInt
+  paymentMethodId: BigInt
+  posSessionId: BigInt
+  publicId: String
+}
+
+enum POSSessionStatus {
+  CLOSED_MATCHED
+  CLOSED_WITH_DIFFERENCE
+  CLOSING_CONTROL
+  OPEN
+}
+
+input POSSessionUpdateInput {
+  cashierId: BigInt
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  openedAt: DateTime
+  posId: BigInt
+  status: POSSessionStatus
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input POSSessionWhereInput {
+  cashierId: BigInt
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  id: BigInt
+  openedAt: DateTime
+  posId: BigInt
+  publicId: String
+  status: POSSessionStatus
+  updatedAt: DateTime
+}
+
+input POSUpdateInput {
+  code: String
+  isActive: Boolean
+  name: String
+  warehouseId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input POSWhereInput {
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+  warehouseId: BigInt
+}
+
+"""customers (1) and suppliers (2)"""
+type Partner {
+  acceptsMarketingContact: Boolean!
+  address: String
+  clientCars(skip: Int, take: Int): [ClientCar!]!
+  createdAt: DateTime!
+  creditLimitUsd: Decimal!
+
+  """Saldo deudor acumulado"""
+  currentBalanceUsd: Decimal!
+
+  """
+  Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)
+  """
+  customerCategory: CustomerCategory
+  email: String
+  id: BigInt!
+  invoices(skip: Int, take: Int): [Invoice!]!
+  isActive: Boolean!
+  marketingConsentUpdatedAt: DateTime
+  name: String!
+
+  """customers (1) and suppliers (2)"""
+  partnerType: PartnerType!
+  paymentTerm: PaymentTerm
+  paymentTermId: BigInt
+  payments(skip: Int, take: Int): [Payment!]!
+  phone: String
+  priceList: PriceList
+
+  """
+  v2.4: lista asignada a este cliente; si es nula se usa la lista de su customer_category
+  """
+  priceListId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  purchases(skip: Int, take: Int): [Purchase!]!
+  repositionRules(skip: Int, take: Int): [RepositionRule!]!
+  sales(skip: Int, take: Int): [Sale!]!
+  supplierConditions: String
+  supplierLeadTimeDays: Int
+
+  """RIF o Cédula"""
+  taxId: String!
+  updatedAt: DateTime!
+  users(skip: Int, take: Int): [User!]!
+  warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
+}
+
+input PartnerCreateInput {
+  acceptsMarketingContact: Boolean
+  address: String
+  creditLimitUsd: Decimal
+
+  """Saldo deudor acumulado"""
+  currentBalanceUsd: Decimal
+
+  """
+  Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)
+  """
+  customerCategory: CustomerCategory
+  email: String
+  isActive: Boolean
+  marketingConsentUpdatedAt: DateTime
+  name: String!
+
+  """customers (1) and suppliers (2)"""
+  partnerType: PartnerType!
+  paymentTermId: BigInt
+  phone: String
+
+  """
+  v2.4: lista asignada a este cliente; si es nula se usa la lista de su customer_category
+  """
+  priceListId: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  supplierConditions: String
+  supplierLeadTimeDays: Int
+
+  """RIF o Cédula"""
+  taxId: String!
+}
+
+enum PartnerType {
+  BOTH
+  CUSTOMER
+  SUPPLIER
+}
+
+input PartnerUpdateInput {
+  acceptsMarketingContact: Boolean
+  address: String
+  creditLimitUsd: Decimal
+  currentBalanceUsd: Decimal
+  customerCategory: CustomerCategory
+  email: String
+  isActive: Boolean
+  marketingConsentUpdatedAt: DateTime
+  name: String
+  partnerType: PartnerType
+  paymentTermId: BigInt
+  phone: String
+  priceListId: BigInt
+  supplierConditions: String
+  supplierLeadTimeDays: Int
+  taxId: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PartnerWhereInput {
+  acceptsMarketingContact: Boolean
+  address: String
+  createdAt: DateTime
+  creditLimitUsd: Decimal
+  currentBalanceUsd: Decimal
+  customerCategory: CustomerCategory
+  email: String
+  id: BigInt
+  isActive: Boolean
+  marketingConsentUpdatedAt: DateTime
+  name: String
+  partnerType: PartnerType
+  paymentTermId: BigInt
+  phone: String
+  priceListId: BigInt
+  publicId: String
+  supplierConditions: String
+  supplierLeadTimeDays: Int
+  taxId: String
+  updatedAt: DateTime
+}
+
+type Payment {
+  """
+  Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)
+  """
+  aiExtraction: JSON
+
+  """Monto en la moneda pagada"""
+  amountOriginal: Decimal!
+
+  """Equivalente exacto en USD para imputar a orden"""
+  amountUsdEquivalent: Decimal!
+  createdAt: DateTime!
+  currency: Currency!
+
+  """Moneda real en que se efectuó el pago"""
+  currencyId: BigInt!
+
+  """Descripción reportada por el cliente (RF-07.3)"""
+  description: String
+
+  """Tasa oficial de la fecha del pago (AF-03)"""
+  exchangeRateVes: Decimal!
+  id: BigInt!
+  partner: Partner!
+  partnerId: BigInt!
+  paymentDate: DateTime!
+  paymentMethod: PaymentMethod!
+  paymentMethodId: BigInt!
+  paymentPartials(skip: Int, take: Int): [PaymentPartial!]!
+  posSession: POSSession
+
+  """Caja donde se cobró o concilió"""
+  posSessionId: BigInt
+
+  """UUIDv7 generado por el cliente; clave de idempotencia"""
+  publicId: String!
+  rate: Rate!
+  rateId: BigInt!
+
+  """Comprobante adjunto (RF-05.2, AF-04)"""
+  receiptImageUrl: String
+
+  """Obligatorio en pagos electrónicos (RN-06)"""
+  referenceNumber: String
+  rejectionReason: String
+  reportedBy: BigInt
+  reportedByUser: User
+  status: PaymentStatus!
+  updatedAt: DateTime!
+  verifiedAt: DateTime
+
+  """Responsable que verifica el ingreso (AF-03)"""
+  verifiedBy: BigInt
+  verifiedByUser: User
+}
+
+input PaymentCreateInput {
+  """
+  Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)
+  """
+  aiExtraction: JSON
+
+  """Monto en la moneda pagada"""
+  amountOriginal: Decimal!
+
+  """Equivalente exacto en USD para imputar a orden"""
+  amountUsdEquivalent: Decimal!
+
+  """Moneda real en que se efectuó el pago"""
+  currencyId: BigInt!
+
+  """Descripción reportada por el cliente (RF-07.3)"""
+  description: String
+
+  """Tasa oficial de la fecha del pago (AF-03)"""
+  exchangeRateVes: Decimal!
+  partnerId: BigInt!
+  paymentDate: DateTime!
+  paymentMethodId: BigInt!
+
+  """Caja donde se cobró o concilió"""
+  posSessionId: BigInt
+
+  """UUIDv7 generado por el cliente; clave de idempotencia"""
+  publicId: String
+  rateId: BigInt!
+
+  """Comprobante adjunto (RF-05.2, AF-04)"""
+  receiptImageUrl: String
+
+  """Obligatorio en pagos electrónicos (RN-06)"""
+  referenceNumber: String
+  rejectionReason: String
+  reportedBy: BigInt
+  status: PaymentStatus
+  verifiedAt: DateTime
+
+  """Responsable que verifica el ingreso (AF-03)"""
+  verifiedBy: BigInt
+}
+
+type PaymentMethod {
+  """CASH_USD, CASH_VES, ZELLE, PAGO_MOVIL, TRANSFER_VES, POS_CARD"""
+  code: String!
+  createdAt: DateTime!
+  currency: Currency!
+
+  """Moneda nativa del medio (USD o VES) para RN-20"""
+  currencyId: BigInt!
+  id: BigInt!
+  isActive: Boolean!
+  name: String!
+  payments(skip: Int, take: Int): [Payment!]!
+  posSessionLines(skip: Int, take: Int): [POSSessionLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """true para pagos electrónicos según RN-06"""
+  requiresReference: Boolean!
+  updatedAt: DateTime!
+}
+
+input PaymentMethodCreateInput {
+  """CASH_USD, CASH_VES, ZELLE, PAGO_MOVIL, TRANSFER_VES, POS_CARD"""
+  code: String!
+
+  """Moneda nativa del medio (USD o VES) para RN-20"""
+  currencyId: BigInt!
+  isActive: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+
+  """true para pagos electrónicos según RN-06"""
+  requiresReference: Boolean
+}
+
+input PaymentMethodUpdateInput {
+  code: String
+  currencyId: BigInt
+  isActive: Boolean
+  name: String
+  requiresReference: Boolean
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PaymentMethodWhereInput {
+  code: String
+  createdAt: DateTime
+  currencyId: BigInt
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  requiresReference: Boolean
+  updatedAt: DateTime
+}
+
+type PaymentPartial {
+  amountAppliedUsd: Decimal!
+  appliedAt: DateTime!
+  id: BigInt!
+  invoice: Invoice
+  invoiceId: BigInt
+  payment: Payment!
+  paymentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  sale: Sale!
+
+  """Orden de venta a la que se imputa el pago (RF-07.4)"""
+  saleId: BigInt!
+}
+
+input PaymentPartialCreateInput {
+  amountAppliedUsd: Decimal!
+  appliedAt: DateTime
+  invoiceId: BigInt
+  paymentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Orden de venta a la que se imputa el pago (RF-07.4)"""
+  saleId: BigInt!
+}
+
+input PaymentPartialUpdateInput {
+  amountAppliedUsd: Decimal
+  appliedAt: DateTime
+  invoiceId: BigInt
+  paymentId: BigInt
+  saleId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PaymentPartialWhereInput {
+  amountAppliedUsd: Decimal
+  appliedAt: DateTime
+  id: BigInt
+  invoiceId: BigInt
+  paymentId: BigInt
+  publicId: String
+  saleId: BigInt
+}
+
+enum PaymentStatus {
+  REJECTED
+  REPORTED
+  VERIFIED
+}
+
+type PaymentTerm {
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Ej: Contado, Crédito 7 días, Crédito 15 días"""
+  name: String!
+  partners(skip: Int, take: Int): [Partner!]!
+  paymentTermLines(skip: Int, take: Int): [PaymentTermLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+  sales(skip: Int, take: Int): [Sale!]!
+  updatedAt: DateTime!
+}
+
+input PaymentTermCreateInput {
+  isActive: Boolean
+
+  """Ej: Contado, Crédito 7 días, Crédito 15 días"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+type PaymentTermLine {
+  createdAt: DateTime!
+  daysDue: Int!
+  id: BigInt!
+  percent: Decimal!
+
+  """UUIDv7"""
+  publicId: String!
+  term: PaymentTerm!
+  termId: BigInt!
+}
+
+input PaymentTermLineCreateInput {
+  daysDue: Int!
+  percent: Decimal!
+
+  """UUIDv7"""
+  publicId: String
+  termId: BigInt!
+}
+
+input PaymentTermLineUpdateInput {
+  daysDue: Int
+  percent: Decimal
+  termId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PaymentTermLineWhereInput {
+  createdAt: DateTime
+  daysDue: Int
+  id: BigInt
+  percent: Decimal
+  publicId: String
+  termId: BigInt
+}
+
+input PaymentTermUpdateInput {
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PaymentTermWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
+input PaymentUpdateInput {
+  aiExtraction: JSON
+  amountOriginal: Decimal
+  amountUsdEquivalent: Decimal
+  currencyId: BigInt
+  description: String
+  exchangeRateVes: Decimal
+  partnerId: BigInt
+  paymentDate: DateTime
+  paymentMethodId: BigInt
+  posSessionId: BigInt
+  rateId: BigInt
+  receiptImageUrl: String
+  referenceNumber: String
+  rejectionReason: String
+  reportedBy: BigInt
+  status: PaymentStatus
+  verifiedAt: DateTime
+  verifiedBy: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PaymentWhereInput {
+  amountOriginal: Decimal
+  amountUsdEquivalent: Decimal
+  createdAt: DateTime
+  currencyId: BigInt
+  description: String
+  exchangeRateVes: Decimal
+  id: BigInt
+  partnerId: BigInt
+  paymentDate: DateTime
+  paymentMethodId: BigInt
+  posSessionId: BigInt
+  publicId: String
+  rateId: BigInt
+  receiptImageUrl: String
+  referenceNumber: String
+  rejectionReason: String
+  reportedBy: BigInt
+  status: PaymentStatus
+  updatedAt: DateTime
+  verifiedAt: DateTime
+  verifiedBy: BigInt
+}
+
+type Permission {
+  """Ej: purchase.approve, stock.adjust, credit.override"""
+  code: String!
+  createdAt: DateTime!
+  description: String
+  id: BigInt!
+  module: String!
+
+  """UUIDv7"""
+  publicId: String!
+  rolePermissions(skip: Int, take: Int): [RolePermission!]!
+}
+
+input PermissionCreateInput {
+  """Ej: purchase.approve, stock.adjust, credit.override"""
+  code: String!
+  description: String
+  module: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input PermissionUpdateInput {
+  code: String
+  description: String
+  module: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PermissionWhereInput {
+  code: String
+  createdAt: DateTime
+  description: String
+  id: BigInt
+  module: String
+  publicId: String
+}
+
+enum PickingStatus {
+  CANCELLED
+  COMPLETED
+  DRAFT
+  PENDING
+}
+
+enum PickingType {
+  INCOMING_PURCHASE
+  INCOMING_RETURN
+  INTERNAL_TRANSFER
+  INVENTORY_ADJUSTMENT
+  OUTGOING_SALE
+}
+
+"v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\r\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\r\n2. Regla del producto con el mayor min_qty <= cantidad.\r\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\r\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\r\nEl precio resultante se congela en SaleLine.unit_price_usd."
+type PriceList {
+  """Ej: PUBLICO, TALLER, FLOTA, MAYORISTA"""
+  code: String!
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+
+  """
+  Si se indica, es la lista por defecto de esa categoría de cliente (una lista por categoría)
+  """
+  customerCategory: CustomerCategory
+
+  """
+  Ajuste general sobre Product.price_usd: -10 = 10 % de descuento, 15 = 15 % de recargo
+  """
+  defaultAdjustmentPct: Decimal!
+  description: String
+  id: BigInt!
+  isActive: Boolean!
+  name: String!
+  partners(skip: Int, take: Int): [Partner!]!
+  priceListRules(skip: Int, take: Int): [PriceListRule!]!
+
+  """UUIDv7"""
+  publicId: String!
+  sales(skip: Int, take: Int): [Sale!]!
+  updatedAt: DateTime!
+
+  """Inicio de vigencia; nulo = desde siempre"""
+  validFrom: DateTime
+
+  """Fin de vigencia; nulo = sin vencimiento"""
+  validTo: DateTime
+}
+
+input PriceListCreateInput {
+  """
+  Unique, up to 30 characters: letters, digits, _ or -. Stored uppercased, e.g. TALLER
+  """
+  code: String
+
+  """
+  Makes it the default list of that customer category (one list per category)
+  """
+  customerCategory: CustomerCategory
+
+  """
+  General adjustment over Product.priceUsd, 2 decimals, above -100: -10 = 10 % off, 15 = 15 % surcharge. Default 0
+  """
+  defaultAdjustmentPct: Decimal
+  description: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Up to 150 characters"""
+  name: String
+
+  """Start of validity; empty = always"""
+  validFrom: DateTime
+
+  """End of validity, after validFrom; empty = no end"""
+  validTo: DateTime
+}
+
+input PriceListFilter {
+  customerCategory: CustomerCategory
+  isActive: Boolean
+
+  """Part of the code or the name, any case"""
+  search: String
+}
+
+"""
+v2.4: excepción de una lista. Exactamente un destino (producto o categoría) y exactamente un precio (fijo o %)
+"""
+type PriceListRule {
+  """
+  Ajuste sobre Product.price_usd; reemplaza al default_adjustment_pct de la lista
+  """
+  adjustmentPct: Decimal
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+
+  """Precio exacto en USD"""
+  fixedPriceUsd: Decimal
+  id: BigInt!
+
+  """Cantidad mínima para aplicar la regla (precios por volumen)"""
+  minQty: Decimal!
+  priceList: PriceList!
+
+  """Ref con delete: cascade al final de la tabla"""
+  priceListId: BigInt!
+  product: Product
+  productCategory: ProductCategory
+
+  """Excepción para una categoría y sus subcategorías"""
+  productCategoryId: BigInt
+
+  """Excepción para un producto"""
+  productId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  saleLines(skip: Int, take: Int): [SaleLine!]!
+  updatedAt: DateTime!
+}
+
+"""
+Exactly one target (productId or productCategoryId) and exactly one price (fixedPriceUsd or adjustmentPct)
+"""
+input PriceListRuleCreateInput {
+  """
+  Adjustment over Product.priceUsd, above -100; replaces the list adjustment
+  """
+  adjustmentPct: Decimal
+
+  """Exact price in USD, 2 decimals, not negative"""
+  fixedPriceUsd: Decimal
+
+  """Minimum quantity for the rule, above 0, 3 decimals. Default 1"""
+  minQty: Decimal
+  priceListId: BigInt
+
+  """Exception for a category and its subcategories"""
+  productCategoryId: BigInt
+
+  """Exception for one product"""
+  productId: BigInt
+}
+
+input PriceListRuleFilter {
+  productCategoryId: BigInt
+  productId: BigInt
+}
+
+"""
+Sending fixedPriceUsd or adjustmentPct switches the rule to that kind of price. To change the target, delete the rule and create another
+"""
+input PriceListRuleUpdateInput {
+  adjustmentPct: Decimal
+  fixedPriceUsd: Decimal
+  minQty: Decimal
+}
+
+"""Only the fields sent change; null clears an optional field"""
+input PriceListUpdateInput {
+  """
+  Unique, up to 30 characters: letters, digits, _ or -. Stored uppercased, e.g. TALLER
+  """
+  code: String
+
+  """
+  Makes it the default list of that customer category (one list per category)
+  """
+  customerCategory: CustomerCategory
+
+  """
+  General adjustment over Product.priceUsd, 2 decimals, above -100: -10 = 10 % off, 15 = 15 % surcharge. Default 0
+  """
+  defaultAdjustmentPct: Decimal
+  description: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Up to 150 characters"""
+  name: String
+
+  """Start of validity; empty = always"""
+  validFrom: DateTime
+
+  """End of validity, after validFrom; empty = no end"""
+  validTo: DateTime
+}
+
+type ProcedureDocument {
+  code: String!
+  contentMarkdown: String!
+
+  """OPERATIONAL_PROCEDURE, TECHNICAL_CASE, TRAINING_MATERIAL"""
+  docType: String!
+  id: BigInt!
+  isCurrent: Boolean!
+  knowledgeChunks(skip: Int, take: Int): [KnowledgeChunk!]!
+  procedureDocumentsAsReplacesDocument(skip: Int, take: Int): [ProcedureDocument!]!
+  procedureRoleAccesses(skip: Int, take: Int): [ProcedureRoleAccess!]!
+
+  """UUIDv7"""
+  publicId: String!
+  publishedAt: DateTime!
+  publishedBy: BigInt!
+  publishedByUser: User!
+  replacesDocument: ProcedureDocument
+
+  """Historial de versiones (TH-02)"""
+  replacesDocumentId: BigInt
+  supervisedPractices(skip: Int, take: Int): [SupervisedPractice!]!
+  title: String!
+  version: String!
+}
+
+input ProcedureDocumentCreateInput {
+  code: String!
+  contentMarkdown: String!
+
+  """OPERATIONAL_PROCEDURE, TECHNICAL_CASE, TRAINING_MATERIAL"""
+  docType: String!
+  isCurrent: Boolean
+
+  """UUIDv7"""
+  publicId: String
+  publishedAt: DateTime
+  publishedBy: BigInt!
+
+  """Historial de versiones (TH-02)"""
+  replacesDocumentId: BigInt
+  title: String!
+  version: String!
+}
+
+input ProcedureDocumentUpdateInput {
+  code: String
+  contentMarkdown: String
+  docType: String
+  isCurrent: Boolean
+  publishedAt: DateTime
+  publishedBy: BigInt
+  replacesDocumentId: BigInt
+  title: String
+  version: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ProcedureDocumentWhereInput {
+  code: String
+  contentMarkdown: String
+  docType: String
+  id: BigInt
+  isCurrent: Boolean
+  publicId: String
+  publishedAt: DateTime
+  publishedBy: BigInt
+  replacesDocumentId: BigInt
+  title: String
+  version: String
+}
+
+type ProcedureRoleAccess {
+  createdAt: DateTime!
+  id: BigInt!
+  procedureDocument: ProcedureDocument!
+  procedureDocumentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  role: Role!
+  roleId: BigInt!
+}
+
+input ProcedureRoleAccessCreateInput {
+  procedureDocumentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  roleId: BigInt!
+}
+
+input ProcedureRoleAccessUpdateInput {
+  procedureDocumentId: BigInt
+  roleId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ProcedureRoleAccessWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  procedureDocumentId: BigInt
+  publicId: String
+  roleId: BigInt
+}
+
+type Product {
+  assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
+  category: ProductCategory!
+  categoryId: BigInt!
+  controlQueries(skip: Int, take: Int): [ControlQuery!]!
+
+  """Oculto al público (RN-19)"""
+  costUsd: Decimal!
+  createdAt: DateTime!
+  description: String
+
+  """
+  UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)
+  """
+  fitmentType: ProductFitmentType!
+  id: BigInt!
+
+  """Código interno / código de barras en almacén"""
+  internalSku: String!
+  invoiceLines(skip: Int, take: Int): [InvoiceLine!]!
+  isActive: Boolean!
+  lots(skip: Int, take: Int): [Lot!]!
+
+  """Marca del fabricante de la pieza ej: Denso, Gabriel, Moog"""
+  manufacturerBrand: String!
+  name: String!
+
+  """Código original OEM (RF-01.1)"""
+  oemCode: String!
+  priceListRules(skip: Int, take: Int): [PriceListRule!]!
+
+  """Precio de lista en USD"""
+  priceUsd: Decimal!
+  productAlternateCodes(skip: Int, take: Int): [ProductAlternateCode!]!
+  productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
+  productEquivalencesAsEquivalentProduct(skip: Int, take: Int): [ProductEquivalence!]!
+  productEquivalencesAsProduct(skip: Int, take: Int): [ProductEquivalence!]!
+  promotionLines(skip: Int, take: Int): [PromotionLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+  purchaseLines(skip: Int, take: Int): [PurchaseLine!]!
+
+  """
+  Copia de lectura rápida; la fuente de verdad es StockQuant y se recalcula en la misma transacción
+  """
+  qtyAvailable: Decimal!
+
+  """Excluido de la venta por daño"""
+  qtyDamaged: Decimal!
+
+  """Excluido de la venta por garantía/devolución"""
+  qtyInCustody: Decimal!
+
+  """Reservado en pedidos en curso"""
+  qtyReserved: Decimal!
+  repositionRules(skip: Int, take: Int): [RepositionRule!]!
+  saleLines(skip: Int, take: Int): [SaleLine!]!
+  stockInventoryCountLines(skip: Int, take: Int): [StockInventoryCountLine!]!
+  stockLayers(skip: Int, take: Int): [StockLayer!]!
+  stockMoves(skip: Int, take: Int): [StockMove!]!
+  stockQuants(skip: Int, take: Int): [StockQuant!]!
+  stockReservations(skip: Int, take: Int): [StockReservation!]!
+  tax: Tax
+  taxId: BigInt
+
+  """
+  Atributos técnicos clave-valor para validar RN-01. En universales guarda la especificación que define el uso (ej: {"viscosidad":"15W40"}, {"tipo_bombillo":"H4"})
+  """
+  technicalSpecs: JSON
+  unitMeasure: UnitMeasure!
+  unitMeasureId: BigInt!
+  updatedAt: DateTime!
+  warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
+}
+
+type ProductAlternateCode {
+  alternateCode: String!
+  brandReference: String
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  id: BigInt!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  technicalSource: TechnicalSource!
+
+  """Fuente obligatoria según RN-02"""
+  technicalSourceId: BigInt!
+}
+
+input ProductAlternateCodeCreateInput {
+  """Stored uppercased; must differ from the product OEM code"""
+  alternateCode: String
+
+  """Brand that uses this code, e.g. Bosch"""
+  brandReference: String
+  productId: BigInt
+
+  """Active technical source (RN-02)"""
+  technicalSourceId: BigInt
+}
+
+input ProductAlternateCodeUpdateInput {
+  alternateCode: String
+  brandReference: String
+  technicalSourceId: BigInt
+}
+
+"""
+Árbol estilo RockAuto: sistema (Motor, Tren delantero, Combustible, Frenos) > grupo > tipo de pieza (ej: Combustible > Tanque de gasolina). Tras filtrar por vehículo, el menú muestra solo las ramas con productos compatibles o universales
+"""
+type ProductCategory {
+  controlQueries(skip: Int, take: Int): [ControlQuery!]!
+  createdAt: DateTime!
+
+  """
+  Variable técnica exigida en búsquedas ambiguas (RN-01) ej: Diámetro disco / Nro Dientes
+  """
+  determinantVariableName: String
+  id: BigInt!
+  isActive: Boolean!
+
+  """Ej: Frenos, Suspensión, Motor, Eléctrico"""
+  name: String!
+  parent: ProductCategory
+  parentId: BigInt
+  priceListRules(skip: Int, take: Int): [PriceListRule!]!
+  productCategoriesAsParent(skip: Int, take: Int): [ProductCategory!]!
+  products(skip: Int, take: Int): [Product!]!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """
+  v2.3: identificador para URL y filtros ej: motor/filtros/filtro-de-aceite
+  """
+  slug: String!
+
+  """v2.3: orden en el menú de categorías"""
+  sortOrder: Int!
+  updatedAt: DateTime!
+
+  """Plazo de cobertura por categoría según RN-11"""
+  warrantyCoverageDays: Int!
+}
+
+input ProductCategoryCreateInput {
+  """Technical variable required in ambiguous searches (RN-01)"""
+  determinantVariableName: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Up to 150 characters, unique among its sibling categories"""
+  name: String
+
+  """Parent category; empty for a root (system) category"""
+  parentId: BigInt
+
+  """
+  URL path, e.g. motor/filtros/filtro-de-aceite. Omitted: built from the parent slug and the name
+  """
+  slug: String
+
+  """Menu order; default 0"""
+  sortOrder: Int
+
+  """Warranty days (RN-11); default 30"""
+  warrantyCoverageDays: Int
+}
+
+input ProductCategoryFilter {
+  isActive: Boolean
+
+  """Children of this category"""
+  parentId: BigInt
+
+  """Only root categories"""
+  rootsOnly: Boolean
+
+  """Part of the name or the slug, any case"""
+  search: String
+}
+
+"""Only the fields sent change; null clears an optional field"""
+input ProductCategoryUpdateInput {
+  """Technical variable required in ambiguous searches (RN-01)"""
+  determinantVariableName: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Up to 150 characters, unique among its sibling categories"""
+  name: String
+
+  """Parent category; empty for a root (system) category"""
+  parentId: BigInt
+
+  """
+  URL path, e.g. motor/filtros/filtro-de-aceite. Omitted: built from the parent slug and the name
+  """
+  slug: String
+
+  """Menu order; default 0"""
+  sortOrder: Int
+
+  """Warranty days (RN-11); default 30"""
+  warrantyCoverageDays: Int
+}
+
+"""
+Búsqueda por vehículo X (v2.3): productos con car_id = X, más los de engine_id = X.engine_id, más los UNIVERSAL de la categoría elegida
+"""
+type ProductCompatibility {
+  car: Car
+
+  """Compatibilidad con un vehículo concreto"""
+  carId: BigInt
+  createdAt: DateTime!
+
+  """
+  Valor de la variable que define ProductCategory.determinant_variable_name (una por categoría). Obligatorio si la categoría define variable; nulo si no (validación en backend). Ej: Delantero Derecho, 90A
+  """
+  determinantVariableValue: String
+  engine: Engine
+
+  """
+  v2.3: compatibilidad con todo vehículo que lleve este motor (filtros, correas, bujías, empacaduras)
+  """
+  engineId: BigInt
+  id: BigInt!
+  notes: String
+  product: Product!
+
+  """
+  Solo productos con fitment_type = SPECIFIC (validación en backend / trigger)
+  """
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  technicalSource: TechnicalSource!
+
+  """Fuente técnica obligatoria (RN-02)"""
+  technicalSourceId: BigInt!
+  verifiedBy: BigInt!
+  verifiedByUser: User!
+}
+
+"""Exactly one of carId or engineId"""
+input ProductCompatibilityCreateInput {
+  """Fits this vehicle"""
+  carId: BigInt
+
+  """
+  Value of the category determinant variable. Required when the category defines one, empty otherwise
+  """
+  determinantVariableValue: String
+
+  """Fits every vehicle with this engine"""
+  engineId: BigInt
+  notes: String
+
+  """A SPECIFIC product"""
+  productId: BigInt
+
+  """Active technical source (RN-02)"""
+  technicalSourceId: BigInt
+}
+
+"""
+To change the product or the vehicle, delete the compatibility and create another
+"""
+input ProductCompatibilityUpdateInput {
+  determinantVariableValue: String
+  notes: String
+  technicalSourceId: BigInt
+}
+
+input ProductCreateInput {
+  categoryId: BigInt
+
+  """Cost in USD, 2 decimals, not negative. Default 0"""
+  costUsd: Decimal
+  description: String
+
+  """Default SPECIFIC"""
+  fitmentType: ProductFitmentType
+
+  """Internal code or barcode, unique. Stored uppercased"""
+  internalSku: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Part maker, e.g. Denso, Gabriel, Moog"""
+  manufacturerBrand: String
+
+  """Up to 250 characters"""
+  name: String
+
+  """Original OEM code (RF-01.1). Stored uppercased"""
+  oemCode: String
+
+  """List price in USD, 2 decimals, not negative"""
+  priceUsd: Decimal
+  taxId: BigInt
+
+  """Key-value technical attributes (a JSON object)"""
+  technicalSpecs: JSON
+  unitMeasureId: BigInt
+}
+
+type ProductEquivalence {
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  equivalentProduct: Product!
+  equivalentProductId: BigInt!
+  id: BigInt!
+  isBidirectional: Boolean!
+  notes: String
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  technicalSource: TechnicalSource!
+
+  """Fuente obligatoria (RN-02)"""
+  technicalSourceId: BigInt!
+}
+
+input ProductEquivalenceCreateInput {
+  """Must be another product"""
+  equivalentProductId: BigInt
+
+  """Default true: the equivalence works both ways"""
+  isBidirectional: Boolean
+  notes: String
+  productId: BigInt
+
+  """Active technical source (RN-02)"""
+  technicalSourceId: BigInt
+}
+
+input ProductEquivalenceUpdateInput {
+  isBidirectional: Boolean
+  notes: String
+  technicalSourceId: BigInt
+}
+
+input ProductFilter {
+  """Products of this category (not of its subcategories)"""
+  categoryId: BigInt
+  fitmentType: ProductFitmentType
+  isActive: Boolean
+
+  """Part of the name, OEM code, internal SKU or brand, any case"""
+  search: String
+}
+
+enum ProductFitmentType {
+  SPECIFIC
+  UNIVERSAL
+}
+
+type ProductSearchResult {
+  """Presente cuando total = 0"""
+  emptyMessage: SearchMessage
+  items: [PublicProduct!]!
+  total: Int!
+}
+
+"""
+Only the fields sent change; null clears an optional field. Stock quantities are not editable here (StockQuant is the source)
+"""
+input ProductUpdateInput {
+  categoryId: BigInt
+
+  """Cost in USD, 2 decimals, not negative. Default 0"""
+  costUsd: Decimal
+  description: String
+
+  """Default SPECIFIC"""
+  fitmentType: ProductFitmentType
+
+  """Internal code or barcode, unique. Stored uppercased"""
+  internalSku: String
+
+  """Default true"""
+  isActive: Boolean
+
+  """Part maker, e.g. Denso, Gabriel, Moog"""
+  manufacturerBrand: String
+
+  """Up to 250 characters"""
+  name: String
+
+  """Original OEM code (RF-01.1). Stored uppercased"""
+  oemCode: String
+
+  """List price in USD, 2 decimals, not negative"""
+  priceUsd: Decimal
+  taxId: BigInt
+
+  """Key-value technical attributes (a JSON object)"""
+  technicalSpecs: JSON
+  unitMeasureId: BigInt
+}
+
+type Promotion {
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  description: String
+  endDate: DateTime!
+  id: BigInt!
+
+  """Destacada en catálogo web (RF-10.6, SC-03)"""
+  isActive: Boolean!
+  name: String!
+  promotionLines(skip: Int, take: Int): [PromotionLine!]!
+
+  """UUIDv7"""
+  publicId: String!
+  startDate: DateTime!
+  updatedAt: DateTime!
+}
+
+input PromotionCreateInput {
+  createdBy: BigInt!
+  description: String
+  endDate: DateTime!
+
+  """Destacada en catálogo web (RF-10.6, SC-03)"""
+  isActive: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+  startDate: DateTime!
+}
+
+type PromotionLine {
+  createdAt: DateTime!
+  discountPercentage: Decimal
+  id: BigInt!
+  product: Product!
+  productId: BigInt!
+  promotion: Promotion!
+  promotionId: BigInt!
+  promotionalPriceUsd: Decimal!
+
+  """UUIDv7"""
+  publicId: String!
+  saleLines(skip: Int, take: Int): [SaleLine!]!
+}
+
+input PromotionLineCreateInput {
+  discountPercentage: Decimal
+  productId: BigInt!
+  promotionId: BigInt!
+  promotionalPriceUsd: Decimal!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input PromotionLineUpdateInput {
+  discountPercentage: Decimal
+  productId: BigInt
+  promotionId: BigInt
+  promotionalPriceUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PromotionLineWhereInput {
+  createdAt: DateTime
+  discountPercentage: Decimal
+  id: BigInt
+  productId: BigInt
+  promotionId: BigInt
+  promotionalPriceUsd: Decimal
+  publicId: String
+}
+
+input PromotionUpdateInput {
+  createdBy: BigInt
+  description: String
+  endDate: DateTime
+  isActive: Boolean
+  name: String
+  startDate: DateTime
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PromotionWhereInput {
+  createdAt: DateTime
+  createdBy: BigInt
+  description: String
+  endDate: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  startDate: DateTime
+  updatedAt: DateTime
+}
+
+type PublicCategory {
+  name: String!
+  slug: String!
+}
+
+type PublicCompatibility {
+  """Value of the determinant variable (a database value)"""
+  determinantValue: String
+  level: CompatibilityLevel!
+
+  """Technical sources backing the compatibility"""
+  sources: [TechnicalSourceRef!]!
+}
+
+"""
+Public price. Without a registered price: quoteRequired = true (request a quote)
+"""
+type PublicPrice {
+  quoteRequired: Boolean!
+
+  """Effective date of the rate used"""
+  rateDate: DateTime
+  usd: Decimal
+
+  """USD × current rate; null when no rate is registered"""
+  ves: Decimal
+}
+
+"""Part with the fields visible to the public"""
+type PublicProduct {
+  """Authorized alternate codes"""
+  alternateCodes: [String!]!
+  availability: Availability!
+  category: PublicCategory!
+
+  """Only in vehicle searches"""
+  compatibility: PublicCompatibility
+  description: String
+
+  """Equivalencias autorizadas"""
+  equivalents: [PublicProductSummary!]!
+
+  """Public identifier (UUID)"""
+  id: String!
+  manufacturerBrand: String!
+  name: String!
+  oemCode: String!
+  price: PublicPrice!
+  technicalSpecs: JSON
+}
+
+"""Public summary of a part (equivalences)"""
+type PublicProductSummary {
+  availability: Availability!
+
+  """Public identifier (UUID)"""
+  id: String!
+  manufacturerBrand: String!
+  name: String!
+  oemCode: String!
+  price: PublicPrice!
+}
+
+type Purchase {
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  currency: Currency!
+  currencyId: BigInt!
+  exchangeRateValue: Decimal!
+  id: BigInt!
+  invoices(skip: Int, take: Int): [Invoice!]!
+
+  """Justificación de reposición (SE-06)"""
+  justification: String
+  orderNumber: String!
+
+  """UUIDv7"""
+  publicId: String!
+  purchaseLines(skip: Int, take: Int): [PurchaseLine!]!
+  rate: Rate
+  rateId: BigInt
+
+  """Motivo obligatorio en caso de rechazo (SE-06)"""
+  reviewReason: String
+  reviewedAt: DateTime
+
+  """Gerente que aprueba o rechaza (RF-02.4)"""
+  reviewedBy: BigInt
+  reviewedByUser: User
+  status: PurchaseStatus!
+  stockPickings(skip: Int, take: Int): [StockPicking!]!
+  subtotalUsd: Decimal!
+  supplier: Partner!
+  supplierId: BigInt!
+  taxTotalUsd: Decimal!
+  totalUsd: Decimal!
+  updatedAt: DateTime!
+}
+
+input PurchaseCreateInput {
+  createdBy: BigInt!
+  currencyId: BigInt!
+  exchangeRateValue: Decimal
+
+  """Justificación de reposición (SE-06)"""
+  justification: String
+  orderNumber: String!
+
+  """UUIDv7"""
+  publicId: String
+  rateId: BigInt
+
+  """Motivo obligatorio en caso de rechazo (SE-06)"""
+  reviewReason: String
+  reviewedAt: DateTime
+
+  """Gerente que aprueba o rechaza (RF-02.4)"""
+  reviewedBy: BigInt
+  status: PurchaseStatus
+  subtotalUsd: Decimal!
+  supplierId: BigInt!
+  taxTotalUsd: Decimal
+  totalUsd: Decimal!
+}
+
+type PurchaseLine {
+  createdAt: DateTime!
+  id: BigInt!
+  orderedQty: Decimal!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  purchase: Purchase!
+  purchaseId: BigInt!
+  receivedQty: Decimal!
+  stockMoves(skip: Int, take: Int): [StockMove!]!
+  subtotalUsd: Decimal!
+  subtotalWithTaxUsd: Decimal!
+  unitCostUsd: Decimal!
+}
+
+input PurchaseLineCreateInput {
+  orderedQty: Decimal!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  purchaseId: BigInt!
+  receivedQty: Decimal
+  subtotalUsd: Decimal!
+  subtotalWithTaxUsd: Decimal!
+  unitCostUsd: Decimal!
+}
+
+input PurchaseLineUpdateInput {
+  orderedQty: Decimal
+  productId: BigInt
+  purchaseId: BigInt
+  receivedQty: Decimal
+  subtotalUsd: Decimal
+  subtotalWithTaxUsd: Decimal
+  unitCostUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PurchaseLineWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  orderedQty: Decimal
+  productId: BigInt
+  publicId: String
+  purchaseId: BigInt
+  receivedQty: Decimal
+  subtotalUsd: Decimal
+  subtotalWithTaxUsd: Decimal
+  unitCostUsd: Decimal
+}
+
+enum PurchaseStatus {
+  APPROVED
+  CANCELLED
+  DRAFT
+  PARTIALLY_RECEIVED
+  PENDING_APPROVAL
+  RECEIVED
+  REJECTED
+}
+
+input PurchaseUpdateInput {
+  createdBy: BigInt
+  currencyId: BigInt
+  exchangeRateValue: Decimal
+  justification: String
+  orderNumber: String
+  rateId: BigInt
+  reviewReason: String
+  reviewedAt: DateTime
+  reviewedBy: BigInt
+  status: PurchaseStatus
+  subtotalUsd: Decimal
+  supplierId: BigInt
+  taxTotalUsd: Decimal
+  totalUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input PurchaseWhereInput {
+  createdAt: DateTime
+  createdBy: BigInt
+  currencyId: BigInt
+  exchangeRateValue: Decimal
+  id: BigInt
+  justification: String
+  orderNumber: String
+  publicId: String
+  rateId: BigInt
+  reviewReason: String
+  reviewedAt: DateTime
+  reviewedBy: BigInt
+  status: PurchaseStatus
+  subtotalUsd: Decimal
+  supplierId: BigInt
+  taxTotalUsd: Decimal
+  totalUsd: Decimal
+  updatedAt: DateTime
+}
+
+type Query {
+  assistantQueries(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: AssistantQueryWhereInput
+  ): [AssistantQuery!]!
+  assistantQueriesCount(where: AssistantQueryWhereInput): Int!
+  assistantQuery(id: BigInt!): AssistantQuery
+  auditLog(id: BigInt!): AuditLog
+  auditLogs(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: AuditLogWhereInput
+  ): [AuditLog!]!
+  auditLogsCount(where: AuditLogWhereInput): Int!
+  car(id: BigInt!): Car
+  carBrand(id: BigInt!): CarBrand
+  carBrands(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: CarBrandWhereInput
+  ): [CarBrand!]!
+  carBrandsCount(where: CarBrandWhereInput): Int!
+  carModel(id: BigInt!): CarModel
+  carModels(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: CarModelWhereInput
+  ): [CarModel!]!
+  carModelsCount(where: CarModelWhereInput): Int!
+  cars(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: CarWhereInput
+  ): [Car!]!
+  carsCount(where: CarWhereInput): Int!
+  categoryUnitMeasure(id: BigInt!): CategoryUnitMeasure
+  categoryUnitMeasures(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: CategoryUnitMeasureWhereInput
+  ): [CategoryUnitMeasure!]!
+  categoryUnitMeasuresCount(where: CategoryUnitMeasureWhereInput): Int!
+  clientCar(id: BigInt!): ClientCar
+  clientCars(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ClientCarWhereInput
+  ): [ClientCar!]!
+  clientCarsCount(where: ClientCarWhereInput): Int!
+  controlQueries(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ControlQueryWhereInput
+  ): [ControlQuery!]!
+  controlQueriesCount(where: ControlQueryWhereInput): Int!
+  controlQuery(id: BigInt!): ControlQuery
+  controlQueryRun(id: BigInt!): ControlQueryRun
+  controlQueryRuns(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ControlQueryRunWhereInput
+  ): [ControlQueryRun!]!
+  controlQueryRunsCount(where: ControlQueryRunWhereInput): Int!
+  currencies(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: CurrencyWhereInput
+  ): [Currency!]!
+  currenciesCount(where: CurrencyWhereInput): Int!
+  currency(id: BigInt!): Currency
+  engine(id: BigInt!): Engine
+  engines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: EngineWhereInput
+  ): [Engine!]!
+  enginesCount(where: EngineWhereInput): Int!
+  importBatch(id: BigInt!): ImportBatch
+  importBatches(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ImportBatchWhereInput
+  ): [ImportBatch!]!
+  importBatchesCount(where: ImportBatchWhereInput): Int!
+  invoice(id: BigInt!): Invoice
+  invoiceLine(id: BigInt!): InvoiceLine
+  invoiceLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: InvoiceLineWhereInput
+  ): [InvoiceLine!]!
+  invoiceLinesCount(where: InvoiceLineWhereInput): Int!
+  invoices(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: InvoiceWhereInput
+  ): [Invoice!]!
+  invoicesCount(where: InvoiceWhereInput): Int!
+  knowledgeChunk(id: BigInt!): KnowledgeChunk
+  knowledgeChunks(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: KnowledgeChunkWhereInput
+  ): [KnowledgeChunk!]!
+  knowledgeChunksCount(where: KnowledgeChunkWhereInput): Int!
+  lot(id: BigInt!): Lot
+  lots(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: LotWhereInput
+  ): [Lot!]!
+  lotsCount(where: LotWhereInput): Int!
+
+  """The signed-in user. Requires a bearer access token"""
+  me: Me!
+  notificationLog(id: BigInt!): NotificationLog
+  notificationLogs(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: NotificationLogWhereInput
+  ): [NotificationLog!]!
+  notificationLogsCount(where: NotificationLogWhereInput): Int!
+  partner(id: BigInt!): Partner
+  partners(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PartnerWhereInput
+  ): [Partner!]!
+  partnersCount(where: PartnerWhereInput): Int!
+  payment(id: BigInt!): Payment
+  paymentMethod(id: BigInt!): PaymentMethod
+  paymentMethods(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PaymentMethodWhereInput
+  ): [PaymentMethod!]!
+  paymentMethodsCount(where: PaymentMethodWhereInput): Int!
+  paymentPartial(id: BigInt!): PaymentPartial
+  paymentPartials(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PaymentPartialWhereInput
+  ): [PaymentPartial!]!
+  paymentPartialsCount(where: PaymentPartialWhereInput): Int!
+  paymentTerm(id: BigInt!): PaymentTerm
+  paymentTermLine(id: BigInt!): PaymentTermLine
+  paymentTermLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PaymentTermLineWhereInput
+  ): [PaymentTermLine!]!
+  paymentTermLinesCount(where: PaymentTermLineWhereInput): Int!
+  paymentTerms(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PaymentTermWhereInput
+  ): [PaymentTerm!]!
+  paymentTermsCount(where: PaymentTermWhereInput): Int!
+  payments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PaymentWhereInput
+  ): [Payment!]!
+  paymentsCount(where: PaymentWhereInput): Int!
+  permission(id: BigInt!): Permission
+  permissions(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PermissionWhereInput
+  ): [Permission!]!
+  permissionsCount(where: PermissionWhereInput): Int!
+  pos(id: BigInt!): POS
+  posSession(id: BigInt!): POSSession
+  posSessionLine(id: BigInt!): POSSessionLine
+  posSessionLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: POSSessionLineWhereInput
+  ): [POSSessionLine!]!
+  posSessionLinesCount(where: POSSessionLineWhereInput): Int!
+  posSessions(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: POSSessionWhereInput
+  ): [POSSession!]!
+  posSessionsCount(where: POSSessionWhereInput): Int!
+  poses(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: POSWhereInput
+  ): [POS!]!
+  posesCount(where: POSWhereInput): Int!
+  priceList(id: BigInt!): PriceList
+  priceListRule(id: BigInt!): PriceListRule
+
+  """Rules of a list, by target and minimum quantity"""
+  priceListRules(
+    filter: PriceListRuleFilter
+    priceListId: BigInt!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [PriceListRule!]!
+
+  """Ordered by code"""
+  priceLists(
+    filter: PriceListFilter
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [PriceList!]!
+  priceListsCount(filter: PriceListFilter): Int!
+  procedureDocument(id: BigInt!): ProcedureDocument
+  procedureDocuments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ProcedureDocumentWhereInput
+  ): [ProcedureDocument!]!
+  procedureDocumentsCount(where: ProcedureDocumentWhereInput): Int!
+  procedureRoleAccess(id: BigInt!): ProcedureRoleAccess
+  procedureRoleAccesses(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ProcedureRoleAccessWhereInput
+  ): [ProcedureRoleAccess!]!
+  procedureRoleAccessesCount(where: ProcedureRoleAccessWhereInput): Int!
+  product(id: BigInt!): Product
+  productAlternateCodes(productId: BigInt!): [ProductAlternateCode!]!
+
+  """Ordered by menu order and name"""
+  productCategories(
+    filter: ProductCategoryFilter
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [ProductCategory!]!
+  productCategoriesCount(filter: ProductCategoryFilter): Int!
+  productCategory(id: BigInt!): ProductCategory
+  productCompatibilities(
+    productId: BigInt!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [ProductCompatibility!]!
+
+  """Equivalences where the product is on either side"""
+  productEquivalences(productId: BigInt!): [ProductEquivalence!]!
+
+  """Ordered by name"""
+  products(
+    filter: ProductFilter
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Product!]!
+  productsCount(filter: ProductFilter): Int!
+  promotion(id: BigInt!): Promotion
+  promotionLine(id: BigInt!): PromotionLine
+  promotionLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PromotionLineWhereInput
+  ): [PromotionLine!]!
+  promotionLinesCount(where: PromotionLineWhereInput): Int!
+  promotions(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PromotionWhereInput
+  ): [Promotion!]!
+  promotionsCount(where: PromotionWhereInput): Int!
+  purchase(id: BigInt!): Purchase
+  purchaseLine(id: BigInt!): PurchaseLine
+  purchaseLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PurchaseLineWhereInput
+  ): [PurchaseLine!]!
+  purchaseLinesCount(where: PurchaseLineWhereInput): Int!
+  purchases(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: PurchaseWhereInput
+  ): [Purchase!]!
+  purchasesCount(where: PurchaseWhereInput): Int!
+  rate(id: BigInt!): Rate
+  rates(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: RateWhereInput
+  ): [Rate!]!
+  ratesCount(where: RateWhereInput): Int!
+  reasonStockMove(id: BigInt!): ReasonStockMove
+  reasonStockMoves(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ReasonStockMoveWhereInput
+  ): [ReasonStockMove!]!
+  reasonStockMovesCount(where: ReasonStockMoveWhereInput): Int!
+  repositionRule(id: BigInt!): RepositionRule
+  repositionRules(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: RepositionRuleWhereInput
+  ): [RepositionRule!]!
+  repositionRulesCount(where: RepositionRuleWhereInput): Int!
+  role(id: BigInt!): Role
+  rolePermission(id: BigInt!): RolePermission
+  rolePermissions(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: RolePermissionWhereInput
+  ): [RolePermission!]!
+  rolePermissionsCount(where: RolePermissionWhereInput): Int!
+  roles(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: RoleWhereInput
+  ): [Role!]!
+  rolesCount(where: RoleWhereInput): Int!
+  sale(id: BigInt!): Sale
+  saleLine(id: BigInt!): SaleLine
+  saleLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: SaleLineWhereInput
+  ): [SaleLine!]!
+  saleLinesCount(where: SaleLineWhereInput): Int!
+  sales(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: SaleWhereInput
+  ): [Sale!]!
+  salesCount(where: SaleWhereInput): Int!
+
+  """Searches by OEM or alternate code; ignores hyphens and spaces"""
+  searchByCode(code: String): ProductSearchResult!
+
+  """
+  Searches by vehicle. Returns VariantRequired when the engine or the determinant variable is missing
+  """
+  searchByVehicle(input: VehicleSearchInput!): VehicleSearchResult!
+  stockInventoryCount(id: BigInt!): StockInventoryCount
+  stockInventoryCountLine(id: BigInt!): StockInventoryCountLine
+  stockInventoryCountLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockInventoryCountLineWhereInput
+  ): [StockInventoryCountLine!]!
+  stockInventoryCountLinesCount(where: StockInventoryCountLineWhereInput): Int!
+  stockInventoryCounts(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockInventoryCountWhereInput
+  ): [StockInventoryCount!]!
+  stockInventoryCountsCount(where: StockInventoryCountWhereInput): Int!
+  stockLayer(id: BigInt!): StockLayer
+  stockLayers(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockLayerWhereInput
+  ): [StockLayer!]!
+  stockLayersCount(where: StockLayerWhereInput): Int!
+  stockLocation(id: BigInt!): StockLocation
+  stockLocations(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockLocationWhereInput
+  ): [StockLocation!]!
+  stockLocationsCount(where: StockLocationWhereInput): Int!
+  stockMove(id: BigInt!): StockMove
+  stockMoveLine(id: BigInt!): StockMoveLine
+  stockMoveLines(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockMoveLineWhereInput
+  ): [StockMoveLine!]!
+  stockMoveLinesCount(where: StockMoveLineWhereInput): Int!
+  stockMoves(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockMoveWhereInput
+  ): [StockMove!]!
+  stockMovesCount(where: StockMoveWhereInput): Int!
+  stockPicking(id: BigInt!): StockPicking
+  stockPickings(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockPickingWhereInput
+  ): [StockPicking!]!
+  stockPickingsCount(where: StockPickingWhereInput): Int!
+  stockQuant(id: BigInt!): StockQuant
+  stockQuants(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockQuantWhereInput
+  ): [StockQuant!]!
+  stockQuantsCount(where: StockQuantWhereInput): Int!
+  stockReservation(id: BigInt!): StockReservation
+  stockReservations(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: StockReservationWhereInput
+  ): [StockReservation!]!
+  stockReservationsCount(where: StockReservationWhereInput): Int!
+  supervisedPractice(id: BigInt!): SupervisedPractice
+  supervisedPractices(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: SupervisedPracticeWhereInput
+  ): [SupervisedPractice!]!
+  supervisedPracticesCount(where: SupervisedPracticeWhereInput): Int!
+  syncQueueLog(id: BigInt!): SyncQueueLog
+  syncQueueLogs(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: SyncQueueLogWhereInput
+  ): [SyncQueueLog!]!
+  syncQueueLogsCount(where: SyncQueueLogWhereInput): Int!
+  systemParameter(id: BigInt!): SystemParameter
+  systemParameters(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: SystemParameterWhereInput
+  ): [SystemParameter!]!
+  systemParametersCount(where: SystemParameterWhereInput): Int!
+  tax(id: BigInt!): Tax
+  taxes(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: TaxWhereInput
+  ): [Tax!]!
+  taxesCount(where: TaxWhereInput): Int!
+  technicalSource(id: BigInt!): TechnicalSource
+  technicalSources(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: TechnicalSourceWhereInput
+  ): [TechnicalSource!]!
+  technicalSourcesCount(where: TechnicalSourceWhereInput): Int!
+  unitMeasure(id: BigInt!): UnitMeasure
+  unitMeasures(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: UnitMeasureWhereInput
+  ): [UnitMeasure!]!
+  unitMeasuresCount(where: UnitMeasureWhereInput): Int!
+  user(id: BigInt!): User
+  userDevice(id: BigInt!): UserDevice
+  userDevices(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: UserDeviceWhereInput
+  ): [UserDevice!]!
+  userDevicesCount(where: UserDeviceWhereInput): Int!
+  userRole(id: BigInt!): UserRole
+  userRoles(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: UserRoleWhereInput
+  ): [UserRole!]!
+  userRolesCount(where: UserRoleWhereInput): Int!
+  users(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: UserWhereInput
+  ): [User!]!
+  usersCount(where: UserWhereInput): Int!
+
+  """Brands with cars in the catalog"""
+  vehicleBrands: [VehicleOption!]!
+
+  """Models of the brand with cars in the catalog"""
+  vehicleModels(brandId: BigInt): [VehicleOption!]!
+
+  """Available years for the model, newest first"""
+  vehicleYears(modelId: BigInt): [Int!]!
+  warehouse(id: BigInt!): Warehouse
+  warehouses(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: WarehouseWhereInput
+  ): [Warehouse!]!
+  warehousesCount(where: WarehouseWhereInput): Int!
+  warrantyClaim(id: BigInt!): WarrantyClaim
+  warrantyClaims(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: WarrantyClaimWhereInput
+  ): [WarrantyClaim!]!
+  warrantyClaimsCount(where: WarrantyClaimWhereInput): Int!
+}
+
+"""Tabla PostgreSQL con índice por effective_date"""
+type Rate {
+  createdAt: DateTime!
+  effectiveDate: DateTime!
+  fromCurrency: Currency!
+
+  """USD"""
+  fromCurrencyId: BigInt!
+  id: BigInt!
+  invoices(skip: Int, take: Int): [Invoice!]!
+  payments(skip: Int, take: Int): [Payment!]!
+
+  """UUIDv7"""
+  publicId: String!
+  purchases(skip: Int, take: Int): [Purchase!]!
+
+  """Tasa oficial BCV (RN-05)"""
+  rateValue: Decimal!
+  registeredBy: BigInt!
+  registeredByUser: User!
+  sales(skip: Int, take: Int): [Sale!]!
+  toCurrency: Currency!
+
+  """VES"""
+  toCurrencyId: BigInt!
+}
+
+input RateCreateInput {
+  effectiveDate: DateTime!
+
+  """USD"""
+  fromCurrencyId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Tasa oficial BCV (RN-05)"""
+  rateValue: Decimal!
+  registeredBy: BigInt!
+
+  """VES"""
+  toCurrencyId: BigInt!
+}
+
+input RateUpdateInput {
+  effectiveDate: DateTime
+  fromCurrencyId: BigInt
+  rateValue: Decimal
+  registeredBy: BigInt
+  toCurrencyId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input RateWhereInput {
+  createdAt: DateTime
+  effectiveDate: DateTime
+  fromCurrencyId: BigInt
+  id: BigInt
+  publicId: String
+  rateValue: Decimal
+  registeredBy: BigInt
+  toCurrencyId: BigInt
+}
+
+type ReasonStockMove {
+  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  name: String!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """true para ajustes y mermas según RN-10"""
+  requiresApproval: Boolean!
+  stockInventoryCountLines(skip: Int, take: Int): [StockInventoryCountLine!]!
+  stockPickings(skip: Int, take: Int): [StockPicking!]!
+}
+
+input ReasonStockMoveCreateInput {
+  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  code: String!
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+
+  """true para ajustes y mermas según RN-10"""
+  requiresApproval: Boolean
+}
+
+input ReasonStockMoveUpdateInput {
+  code: String
+  name: String
+  requiresApproval: Boolean
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ReasonStockMoveWhereInput {
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  name: String
+  publicId: String
+  requiresApproval: Boolean
+}
+
+"""Public sign-up of a customer account"""
+input RegisterInput {
+  email: String
+  fullName: String
+
+  """8 to 128 characters"""
+  password: String
+
+  """
+  3 to 50 characters: letters, digits, dot, hyphen or underscore. Stored lowercased
+  """
+  username: String
+}
+
+type RepositionRule {
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+  maxQty: Decimal!
+
+  """Punto de pedido (SE-05)"""
+  minQty: Decimal!
+  preferredSupplier: Partner
+  preferredSupplierId: BigInt
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """Índice de rotación calculado (RF-02.2)"""
+  rotationIndex: Decimal
+  updatedAt: DateTime!
+  warehouse: Warehouse!
+  warehouseId: BigInt!
+}
+
+input RepositionRuleCreateInput {
+  isActive: Boolean
+  maxQty: Decimal!
+
+  """Punto de pedido (SE-05)"""
+  minQty: Decimal!
+  preferredSupplierId: BigInt
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Índice de rotación calculado (RF-02.2)"""
+  rotationIndex: Decimal
+  warehouseId: BigInt!
+}
+
+input RepositionRuleUpdateInput {
+  isActive: Boolean
+  maxQty: Decimal
+  minQty: Decimal
+  preferredSupplierId: BigInt
+  productId: BigInt
+  rotationIndex: Decimal
+  warehouseId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input RepositionRuleWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  maxQty: Decimal
+  minQty: Decimal
+  preferredSupplierId: BigInt
+  productId: BigInt
+  publicId: String
+  rotationIndex: Decimal
+  updatedAt: DateTime
+  warehouseId: BigInt
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+type Role {
+  """Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE"""
+  code: String!
+  createdAt: DateTime!
+  description: String
+  id: BigInt!
+  isActive: Boolean!
+  name: String!
+  procedureRoleAccesses(skip: Int, take: Int): [ProcedureRoleAccess!]!
+
+  """UUIDv7"""
+  publicId: String!
+  rolePermissions(skip: Int, take: Int): [RolePermission!]!
+  updatedAt: DateTime!
+  userRoles(skip: Int, take: Int): [UserRole!]!
+}
+
+input RoleCreateInput {
+  """Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE"""
+  code: String!
+  description: String
+  isActive: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+type RolePermission {
+  createdAt: DateTime!
+  id: BigInt!
+  permission: Permission!
+  permissionId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  role: Role!
+  roleId: BigInt!
+}
+
+input RolePermissionCreateInput {
+  permissionId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  roleId: BigInt!
+}
+
+input RolePermissionUpdateInput {
+  permissionId: BigInt
+  roleId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input RolePermissionWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  permissionId: BigInt
+  publicId: String
+  roleId: BigInt
+}
+
+input RoleUpdateInput {
+  code: String
+  description: String
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input RoleWhereInput {
+  code: String
+  createdAt: DateTime
+  description: String
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
+type Sale {
+  """Receptor autorizado (GC-05)"""
+  authorizedReceiver: String
+
+  """Saldo pendiente en órdenes a crédito (RF-07.2)"""
+  balanceDueUsd: Decimal!
+
+  """Motivo obligatorio de anulación o cancelación (RN-22, RN-23)"""
+  cancelReason: String
+  cancelledAt: DateTime
+
+  """Supervisor que autoriza la anulación (RN-22)"""
+  cancelledBy: BigInt
+  cancelledByUser: User
+  channel: SalesChannel!
+  confirmedAt: DateTime
+  createdAt: DateTime!
+  creditOverrideBy: BigInt
+  creditOverrideByUser: User
+  creditOverrideReason: String
+  currency: Currency!
+  currencyId: BigInt!
+  customer: Partner!
+  customerId: BigInt!
+
+  """Fecha de recepción del cliente; inicia cálculo de vencimiento (GC-07)"""
+  deliveredAt: DateTime
+  deliveredBy: BigInt
+  deliveredByUser: User
+
+  """Obligatorio si delivery_type = DELIVERY (GC-05)"""
+  deliveryAddress: String
+  deliveryType: DeliveryType!
+  discountUsd: Decimal!
+
+  """Fecha de vencimiento del crédito"""
+  dueDate: DateTime
+
+  """Tasa BCV congelada al confirmar operación (RN-04)"""
+  exchangeRateVes: Decimal!
+  fulfillmentStatus: FulfillmentStatus!
+  id: BigInt!
+  invoices(skip: Int, take: Int): [Invoice!]!
+  isCreditSale: Boolean!
+  orderNumber: String!
+  paymentPartials(skip: Int, take: Int): [PaymentPartial!]!
+  paymentTerm: PaymentTerm
+  paymentTermId: BigInt
+  posSession: POSSession
+
+  """Si es venta presencial de mostrador"""
+  posSessionId: BigInt
+  priceList: PriceList
+
+  """v2.4: lista con la que se calcularon los precios; nula = precio base"""
+  priceListId: BigInt
+
+  """UUIDv7 generado por el cliente; también es la clave de idempotencia"""
+  publicId: String!
+  rate: Rate!
+  rateId: BigInt!
+  saleLines(skip: Int, take: Int): [SaleLine!]!
+  seller: User
+
+  """Vendedor en mostrador o piso"""
+  sellerId: BigInt
+  sentAt: DateTime
+  sentBy: BigInt
+  sentByUser: User
+  status: SaleStatus!
+  stockPickings(skip: Int, take: Int): [StockPicking!]!
+  stockReservations(skip: Int, take: Int): [StockReservation!]!
+  subtotalUsd: Decimal!
+  taxTotalUsd: Decimal!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+  updatedAt: DateTime!
+
+  """Fecha límite si está en estado QUOTATION"""
+  validUntil: DateTime
+  warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
+}
+
+input SaleCreateInput {
+  """Receptor autorizado (GC-05)"""
+  authorizedReceiver: String
+
+  """Saldo pendiente en órdenes a crédito (RF-07.2)"""
+  balanceDueUsd: Decimal
+
+  """Motivo obligatorio de anulación o cancelación (RN-22, RN-23)"""
+  cancelReason: String
+  cancelledAt: DateTime
+
+  """Supervisor que autoriza la anulación (RN-22)"""
+  cancelledBy: BigInt
+  channel: SalesChannel!
+  confirmedAt: DateTime
+  creditOverrideBy: BigInt
+  creditOverrideReason: String
+  currencyId: BigInt!
+  customerId: BigInt!
+
+  """Fecha de recepción del cliente; inicia cálculo de vencimiento (GC-07)"""
+  deliveredAt: DateTime
+  deliveredBy: BigInt
+
+  """Obligatorio si delivery_type = DELIVERY (GC-05)"""
+  deliveryAddress: String
+  deliveryType: DeliveryType
+  discountUsd: Decimal
+
+  """Fecha de vencimiento del crédito"""
+  dueDate: DateTime
+
+  """Tasa BCV congelada al confirmar operación (RN-04)"""
+  exchangeRateVes: Decimal!
+  fulfillmentStatus: FulfillmentStatus
+  isCreditSale: Boolean
+  orderNumber: String!
+  paymentTermId: BigInt
+
+  """Si es venta presencial de mostrador"""
+  posSessionId: BigInt
+
+  """v2.4: lista con la que se calcularon los precios; nula = precio base"""
+  priceListId: BigInt
+
+  """UUIDv7 generado por el cliente; también es la clave de idempotencia"""
+  publicId: String
+  rateId: BigInt!
+
+  """Vendedor en mostrador o piso"""
+  sellerId: BigInt
+  sentAt: DateTime
+  sentBy: BigInt
+  status: SaleStatus
+  subtotalUsd: Decimal!
+  taxTotalUsd: Decimal
+  totalUsd: Decimal!
+  totalVes: Decimal!
+
+  """Fecha límite si está en estado QUOTATION"""
+  validUntil: DateTime
+}
+
+type SaleLine {
+  createdAt: DateTime!
+  id: BigInt!
+  priceListRule: PriceListRule
+
+  """
+  v2.4: regla de lista aplicada; nula si se usó el % general de la lista o el precio base
+  """
+  priceListRuleId: BigInt
+  product: Product!
+  productId: BigInt!
+  promotionLine: PromotionLine
+  promotionLineId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  qty: Decimal!
+  sale: Sale!
+  saleId: BigInt!
+  stockMoves(skip: Int, take: Int): [StockMove!]!
+  stockReservations(skip: Int, take: Int): [StockReservation!]!
+  subtotalUsd: Decimal!
+  subtotalVes: Decimal!
+
+  """Precio unitario USD congelado"""
+  unitPriceUsd: Decimal!
+
+  """Precio unitario VES congelado"""
+  unitPriceVes: Decimal!
+  warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
+}
+
+input SaleLineCreateInput {
+  """
+  v2.4: regla de lista aplicada; nula si se usó el % general de la lista o el precio base
+  """
+  priceListRuleId: BigInt
+  productId: BigInt!
+  promotionLineId: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  qty: Decimal!
+  saleId: BigInt!
+  subtotalUsd: Decimal!
+  subtotalVes: Decimal!
+
+  """Precio unitario USD congelado"""
+  unitPriceUsd: Decimal!
+
+  """Precio unitario VES congelado"""
+  unitPriceVes: Decimal!
+}
+
+input SaleLineUpdateInput {
+  priceListRuleId: BigInt
+  productId: BigInt
+  promotionLineId: BigInt
+  qty: Decimal
+  saleId: BigInt
+  subtotalUsd: Decimal
+  subtotalVes: Decimal
+  unitPriceUsd: Decimal
+  unitPriceVes: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input SaleLineWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  priceListRuleId: BigInt
+  productId: BigInt
+  promotionLineId: BigInt
+  publicId: String
+  qty: Decimal
+  saleId: BigInt
+  subtotalUsd: Decimal
+  subtotalVes: Decimal
+  unitPriceUsd: Decimal
+  unitPriceVes: Decimal
+}
+
+enum SaleStatus {
+  CANCELLED
+  CONFIRMED
+  QUOTATION
+}
+
+input SaleUpdateInput {
+  authorizedReceiver: String
+  balanceDueUsd: Decimal
+  cancelReason: String
+  cancelledAt: DateTime
+  cancelledBy: BigInt
+  channel: SalesChannel
+  confirmedAt: DateTime
+  creditOverrideBy: BigInt
+  creditOverrideReason: String
+  currencyId: BigInt
+  customerId: BigInt
+  deliveredAt: DateTime
+  deliveredBy: BigInt
+  deliveryAddress: String
+  deliveryType: DeliveryType
+  discountUsd: Decimal
+  dueDate: DateTime
+  exchangeRateVes: Decimal
+  fulfillmentStatus: FulfillmentStatus
+  isCreditSale: Boolean
+  orderNumber: String
+  paymentTermId: BigInt
+  posSessionId: BigInt
+  priceListId: BigInt
+  rateId: BigInt
+  sellerId: BigInt
+  sentAt: DateTime
+  sentBy: BigInt
+  status: SaleStatus
+  subtotalUsd: Decimal
+  taxTotalUsd: Decimal
+  totalUsd: Decimal
+  totalVes: Decimal
+  validUntil: DateTime
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input SaleWhereInput {
+  authorizedReceiver: String
+  balanceDueUsd: Decimal
+  cancelReason: String
+  cancelledAt: DateTime
+  cancelledBy: BigInt
+  channel: SalesChannel
+  confirmedAt: DateTime
+  createdAt: DateTime
+  creditOverrideBy: BigInt
+  creditOverrideReason: String
+  currencyId: BigInt
+  customerId: BigInt
+  deliveredAt: DateTime
+  deliveredBy: BigInt
+  deliveryAddress: String
+  deliveryType: DeliveryType
+  discountUsd: Decimal
+  dueDate: DateTime
+  exchangeRateVes: Decimal
+  fulfillmentStatus: FulfillmentStatus
+  id: BigInt
+  isCreditSale: Boolean
+  orderNumber: String
+  paymentTermId: BigInt
+  posSessionId: BigInt
+  priceListId: BigInt
+  publicId: String
+  rateId: BigInt
+  sellerId: BigInt
+  sentAt: DateTime
+  sentBy: BigInt
+  status: SaleStatus
+  subtotalUsd: Decimal
+  taxTotalUsd: Decimal
+  totalUsd: Decimal
+  totalVes: Decimal
+  updatedAt: DateTime
+  validUntil: DateTime
+}
+
+enum SalesChannel {
+  COUNTER
+  MOBILE
+  WEB
+}
+
+"""Empty state message (search.empty)"""
+type SearchMessage {
+  code: String!
+  text: String!
+}
+
+type StockInventoryCount {
+  countedAt: DateTime!
+  countedBy: BigInt!
+  countedByUser: User!
+  id: BigInt!
+
+  """Causa documentada obligatoria para aprobar diferencias (RF-03.4)"""
+  investigationCause: String
+  location: StockLocation!
+  locationId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  reviewedAt: DateTime
+
+  """Gerente/Supervisor que aprueba el ajuste (RN-10)"""
+  reviewedBy: BigInt
+  reviewedByUser: User
+  status: InventoryCountStatus!
+  stockInventoryCountLines(skip: Int, take: Int): [StockInventoryCountLine!]!
+  stockPickings(skip: Int, take: Int): [StockPicking!]!
+  updatedAt: DateTime!
+  warehouse: Warehouse!
+  warehouseId: BigInt!
+}
+
+input StockInventoryCountCreateInput {
+  countedAt: DateTime
+  countedBy: BigInt!
+
+  """Causa documentada obligatoria para aprobar diferencias (RF-03.4)"""
+  investigationCause: String
+  locationId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  reviewedAt: DateTime
+
+  """Gerente/Supervisor que aprueba el ajuste (RN-10)"""
+  reviewedBy: BigInt
+  status: InventoryCountStatus
+  warehouseId: BigInt!
+}
+
+type StockInventoryCountLine {
+  """Cantidad contada físicamente"""
+  countedQty: Decimal!
+  createdAt: DateTime!
+
+  """counted_qty - system_qty"""
+  differenceQty: Decimal!
+  id: BigInt!
+  inventoryCount: StockInventoryCount!
+  inventoryCountId: BigInt!
+  lot: Lot
+  lotId: BigInt
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  reason: ReasonStockMove
+  reasonId: BigInt
+
+  """Existencia en sistema al momento del conteo"""
+  systemQty: Decimal!
+}
+
+input StockInventoryCountLineCreateInput {
+  """Cantidad contada físicamente"""
+  countedQty: Decimal!
+
+  """counted_qty - system_qty"""
+  differenceQty: Decimal!
+  inventoryCountId: BigInt!
+  lotId: BigInt
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  reasonId: BigInt
+
+  """Existencia en sistema al momento del conteo"""
+  systemQty: Decimal!
+}
+
+input StockInventoryCountLineUpdateInput {
+  countedQty: Decimal
+  differenceQty: Decimal
+  inventoryCountId: BigInt
+  lotId: BigInt
+  productId: BigInt
+  reasonId: BigInt
+  systemQty: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockInventoryCountLineWhereInput {
+  countedQty: Decimal
+  createdAt: DateTime
+  differenceQty: Decimal
+  id: BigInt
+  inventoryCountId: BigInt
+  lotId: BigInt
+  productId: BigInt
+  publicId: String
+  reasonId: BigInt
+  systemQty: Decimal
+}
+
+input StockInventoryCountUpdateInput {
+  countedAt: DateTime
+  countedBy: BigInt
+  investigationCause: String
+  locationId: BigInt
+  reviewedAt: DateTime
+  reviewedBy: BigInt
+  status: InventoryCountStatus
+  warehouseId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockInventoryCountWhereInput {
+  countedAt: DateTime
+  countedBy: BigInt
+  id: BigInt
+  investigationCause: String
+  locationId: BigInt
+  publicId: String
+  reviewedAt: DateTime
+  reviewedBy: BigInt
+  status: InventoryCountStatus
+  updatedAt: DateTime
+  warehouseId: BigInt
+}
+
+type StockLayer {
+  createdAt: DateTime!
+  id: BigInt!
+  initialQty: Decimal!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  remainingQty: Decimal!
+  stockMove: StockMove!
+  stockMoveId: BigInt!
+  unitCostUsd: Decimal!
+}
+
+input StockLayerCreateInput {
+  initialQty: Decimal!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  remainingQty: Decimal!
+  stockMoveId: BigInt!
+  unitCostUsd: Decimal!
+}
+
+input StockLayerUpdateInput {
+  initialQty: Decimal
+  productId: BigInt
+  remainingQty: Decimal
+  stockMoveId: BigInt
+  unitCostUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockLayerWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  initialQty: Decimal
+  productId: BigInt
+  publicId: String
+  remainingQty: Decimal
+  stockMoveId: BigInt
+  unitCostUsd: Decimal
+}
+
+type StockLocation {
+  """Ej: PASILLO-A-EST-01, CUSTODIA-GARANTIA"""
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """false para ubicaciones de custodia o dañados (RF-03.5)"""
+  isSellable: Boolean!
+  locationType: StockLocationType!
+  name: String!
+  parent: StockLocation
+  parentId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  stockInventoryCounts(skip: Int, take: Int): [StockInventoryCount!]!
+  stockLocationsAsParent(skip: Int, take: Int): [StockLocation!]!
+  stockMoveLinesAsDestLocation(skip: Int, take: Int): [StockMoveLine!]!
+  stockMoveLinesAsSourceLocation(skip: Int, take: Int): [StockMoveLine!]!
+  stockMovesAsDestLocation(skip: Int, take: Int): [StockMove!]!
+  stockMovesAsSourceLocation(skip: Int, take: Int): [StockMove!]!
+  stockPickingsAsDestLocation(skip: Int, take: Int): [StockPicking!]!
+  stockPickingsAsSourceLocation(skip: Int, take: Int): [StockPicking!]!
+  stockQuants(skip: Int, take: Int): [StockQuant!]!
+  stockReservations(skip: Int, take: Int): [StockReservation!]!
+  updatedAt: DateTime!
+  warehouse: Warehouse!
+  warehouseId: BigInt!
+}
+
+input StockLocationCreateInput {
+  """Ej: PASILLO-A-EST-01, CUSTODIA-GARANTIA"""
+  code: String!
+  isActive: Boolean
+
+  """false para ubicaciones de custodia o dañados (RF-03.5)"""
+  isSellable: Boolean
+  locationType: StockLocationType!
+  name: String!
+  parentId: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  warehouseId: BigInt!
+}
+
+enum StockLocationType {
+  CUSTODY
+  CUSTOMER
+  DAMAGED
+  INTERNAL
+  INVENTORY_LOSS
+  SUPPLIER
+}
+
+input StockLocationUpdateInput {
+  code: String
+  isActive: Boolean
+  isSellable: Boolean
+  locationType: StockLocationType
+  name: String
+  parentId: BigInt
+  warehouseId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockLocationWhereInput {
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  isSellable: Boolean
+  locationType: StockLocationType
+  name: String
+  parentId: BigInt
+  publicId: String
+  updatedAt: DateTime
+  warehouseId: BigInt
+}
+
+type StockMove {
+  createdAt: DateTime!
+  destLocation: StockLocation!
+  destLocationId: BigInt!
+
+  """Cantidad física real recibida/movida"""
+  doneQty: Decimal!
+
+  """Cantidad ordenada o esperada (SE-07)"""
+  expectedQty: Decimal!
+  id: BigInt!
+  picking: StockPicking!
+  pickingId: BigInt!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  purchaseLine: PurchaseLine
+
+  """Línea de compra que atiende (D4)"""
+  purchaseLineId: BigInt
+  reversesMove: StockMove
+
+  """Movimiento que revierte (D4)"""
+  reversesMoveId: BigInt
+  saleLine: SaleLine
+
+  """Línea de venta que atiende (D4)"""
+  saleLineId: BigInt
+  sourceLocation: StockLocation!
+  sourceLocationId: BigInt!
+  stockLayers(skip: Int, take: Int): [StockLayer!]!
+  stockMoveAsReversesMove: StockMove
+  stockMoveLines(skip: Int, take: Int): [StockMoveLine!]!
+  stockReservations(skip: Int, take: Int): [StockReservation!]!
+  unitCostUsd: Decimal!
+}
+
+input StockMoveCreateInput {
+  destLocationId: BigInt!
+
+  """Cantidad física real recibida/movida"""
+  doneQty: Decimal
+
+  """Cantidad ordenada o esperada (SE-07)"""
+  expectedQty: Decimal!
+  pickingId: BigInt!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Línea de compra que atiende (D4)"""
+  purchaseLineId: BigInt
+
+  """Movimiento que revierte (D4)"""
+  reversesMoveId: BigInt
+
+  """Línea de venta que atiende (D4)"""
+  saleLineId: BigInt
+  sourceLocationId: BigInt!
+  unitCostUsd: Decimal
+}
+
+type StockMoveLine {
+  """Disponible, dañada o en custodia (RF-03.2)"""
+  condition: ItemCondition!
+  createdAt: DateTime!
+  destLocation: StockLocation!
+  destLocationId: BigInt!
+  id: BigInt!
+  lot: Lot
+  lotId: BigInt
+
+  """UUIDv7"""
+  publicId: String!
+  qty: Decimal!
+
+  """Trazabilidad de lectura móvil (SE-07)"""
+  scannedByCamera: Boolean!
+  sourceLocation: StockLocation!
+  sourceLocationId: BigInt!
+  stockMove: StockMove!
+  stockMoveId: BigInt!
+}
+
+input StockMoveLineCreateInput {
+  """Disponible, dañada o en custodia (RF-03.2)"""
+  condition: ItemCondition
+  destLocationId: BigInt!
+  lotId: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  qty: Decimal!
+
+  """Trazabilidad de lectura móvil (SE-07)"""
+  scannedByCamera: Boolean
+  sourceLocationId: BigInt!
+  stockMoveId: BigInt!
+}
+
+input StockMoveLineUpdateInput {
+  condition: ItemCondition
+  destLocationId: BigInt
+  lotId: BigInt
+  qty: Decimal
+  scannedByCamera: Boolean
+  sourceLocationId: BigInt
+  stockMoveId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockMoveLineWhereInput {
+  condition: ItemCondition
+  createdAt: DateTime
+  destLocationId: BigInt
+  id: BigInt
+  lotId: BigInt
+  publicId: String
+  qty: Decimal
+  scannedByCamera: Boolean
+  sourceLocationId: BigInt
+  stockMoveId: BigInt
+}
+
+input StockMoveUpdateInput {
+  destLocationId: BigInt
+  doneQty: Decimal
+  expectedQty: Decimal
+  pickingId: BigInt
+  productId: BigInt
+  purchaseLineId: BigInt
+  reversesMoveId: BigInt
+  saleLineId: BigInt
+  sourceLocationId: BigInt
+  unitCostUsd: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockMoveWhereInput {
+  createdAt: DateTime
+  destLocationId: BigInt
+  doneQty: Decimal
+  expectedQty: Decimal
+  id: BigInt
+  pickingId: BigInt
+  productId: BigInt
+  publicId: String
+  purchaseLineId: BigInt
+  reversesMoveId: BigInt
+  saleLineId: BigInt
+  sourceLocationId: BigInt
+  unitCostUsd: Decimal
+}
+
+type StockPicking {
+  approvalReason: String
+
+  """Supervisor que aprueba en caso de ajuste/merma (SE-08)"""
+  approvedBy: BigInt
+  approvedByUser: User
+  completedAt: DateTime
+  createdAt: DateTime!
+  createdBy: BigInt!
+  createdByUser: User!
+  destLocation: StockLocation!
+
+  """Destino de la mercancía"""
+  destLocationId: BigInt!
+  id: BigInt!
+  inventoryCount: StockInventoryCount
+
+  """Vínculo cuando proviene de ajuste aprobado (RN-10)"""
+  inventoryCountId: BigInt
+  pickingNumber: String!
+  pickingType: PickingType!
+
+  """UUIDv7 generado por el cliente; clave de idempotencia"""
+  publicId: String!
+  purchase: Purchase
+
+  """Obligatorio en recepciones de compra (RN-09)"""
+  purchaseId: BigInt
+  reason: ReasonStockMove!
+  reasonId: BigInt!
+  sale: Sale
+
+  """Salida única al confirmar venta (RN-14)"""
+  saleId: BigInt
+  sourceLocation: StockLocation!
+
+  """Origen de la mercancía"""
+  sourceLocationId: BigInt!
+  status: PickingStatus!
+  stockMoves(skip: Int, take: Int): [StockMove!]!
+  updatedAt: DateTime!
+  warrantyClaim: WarrantyClaim
+
+  """Obligatorio en entradas por reclamo (RN-09)"""
+  warrantyClaimId: BigInt
+}
+
+input StockPickingCreateInput {
+  approvalReason: String
+
+  """Supervisor que aprueba en caso de ajuste/merma (SE-08)"""
+  approvedBy: BigInt
+  completedAt: DateTime
+  createdBy: BigInt!
+
+  """Destino de la mercancía"""
+  destLocationId: BigInt!
+
+  """Vínculo cuando proviene de ajuste aprobado (RN-10)"""
+  inventoryCountId: BigInt
+  pickingNumber: String!
+  pickingType: PickingType!
+
+  """UUIDv7 generado por el cliente; clave de idempotencia"""
+  publicId: String
+
+  """Obligatorio en recepciones de compra (RN-09)"""
+  purchaseId: BigInt
+  reasonId: BigInt!
+
+  """Salida única al confirmar venta (RN-14)"""
+  saleId: BigInt
+
+  """Origen de la mercancía"""
+  sourceLocationId: BigInt!
+  status: PickingStatus
+
+  """Obligatorio en entradas por reclamo (RN-09)"""
+  warrantyClaimId: BigInt
+}
+
+input StockPickingUpdateInput {
+  approvalReason: String
+  approvedBy: BigInt
+  completedAt: DateTime
+  createdBy: BigInt
+  destLocationId: BigInt
+  inventoryCountId: BigInt
+  pickingNumber: String
+  pickingType: PickingType
+  purchaseId: BigInt
+  reasonId: BigInt
+  saleId: BigInt
+  sourceLocationId: BigInt
+  status: PickingStatus
+  warrantyClaimId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockPickingWhereInput {
+  approvalReason: String
+  approvedBy: BigInt
+  completedAt: DateTime
+  createdAt: DateTime
+  createdBy: BigInt
+  destLocationId: BigInt
+  id: BigInt
+  inventoryCountId: BigInt
+  pickingNumber: String
+  pickingType: PickingType
+  publicId: String
+  purchaseId: BigInt
+  reasonId: BigInt
+  saleId: BigInt
+  sourceLocationId: BigInt
+  status: PickingStatus
+  updatedAt: DateTime
+  warrantyClaimId: BigInt
+}
+
+type StockQuant {
+  condition: ItemCondition!
+  createdAt: DateTime!
+  id: BigInt!
+  location: StockLocation!
+  locationId: BigInt!
+  lot: Lot
+  lotId: BigInt
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  qtyOnHand: Decimal!
+  qtyReserved: Decimal!
+  updatedAt: DateTime!
+}
+
+input StockQuantCreateInput {
+  condition: ItemCondition
+  locationId: BigInt!
+  lotId: BigInt
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  qtyOnHand: Decimal
+  qtyReserved: Decimal
+}
+
+input StockQuantUpdateInput {
+  condition: ItemCondition
+  locationId: BigInt
+  lotId: BigInt
+  productId: BigInt
+  qtyOnHand: Decimal
+  qtyReserved: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockQuantWhereInput {
+  condition: ItemCondition
+  createdAt: DateTime
+  id: BigInt
+  locationId: BigInt
+  lotId: BigInt
+  productId: BigInt
+  publicId: String
+  qtyOnHand: Decimal
+  qtyReserved: Decimal
+  updatedAt: DateTime
+}
+
+type StockReservation {
+  consumedMove: StockMove
+
+  """Salida que consumió la reserva (D5)"""
+  consumedMoveId: BigInt
+  createdAt: DateTime!
+
+  """Plazo configurable (RN-21, RF-03.6)"""
+  expiresAt: DateTime!
+  id: BigInt!
+  location: StockLocation!
+  locationId: BigInt!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  qty: Decimal!
+
+  """PAYMENT_REJECTED, ORDER_CANCELLED, EXPIRED"""
+  releaseReason: String
+  sale: Sale!
+  saleId: BigInt!
+  saleLine: SaleLine!
+  saleLineId: BigInt!
+  status: ReservationStatus!
+  updatedAt: DateTime!
+}
+
+input StockReservationCreateInput {
+  """Salida que consumió la reserva (D5)"""
+  consumedMoveId: BigInt
+
+  """Plazo configurable (RN-21, RF-03.6)"""
+  expiresAt: DateTime!
+  locationId: BigInt!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+  qty: Decimal!
+
+  """PAYMENT_REJECTED, ORDER_CANCELLED, EXPIRED"""
+  releaseReason: String
+  saleId: BigInt!
+  saleLineId: BigInt!
+  status: ReservationStatus
+}
+
+input StockReservationUpdateInput {
+  consumedMoveId: BigInt
+  expiresAt: DateTime
+  locationId: BigInt
+  productId: BigInt
+  qty: Decimal
+  releaseReason: String
+  saleId: BigInt
+  saleLineId: BigInt
+  status: ReservationStatus
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input StockReservationWhereInput {
+  consumedMoveId: BigInt
+  createdAt: DateTime
+  expiresAt: DateTime
+  id: BigInt
+  locationId: BigInt
+  productId: BigInt
+  publicId: String
+  qty: Decimal
+  releaseReason: String
+  saleId: BigInt
+  saleLineId: BigInt
+  status: ReservationStatus
+  updatedAt: DateTime
+}
+
+type SupervisedPractice {
+  id: BigInt!
+  observations: String
+  practicedAt: DateTime!
+  procedureDocument: ProcedureDocument!
+  procedureDocumentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """APPROVED, NEEDS_REINFORCEMENT"""
+  result: String!
+  supervisorUser: User!
+
+  """Supervisor evaluador"""
+  supervisorUserId: BigInt!
+  traineeUser: User!
+
+  """Personal en formación"""
+  traineeUserId: BigInt!
+}
+
+input SupervisedPracticeCreateInput {
+  observations: String
+  practicedAt: DateTime
+  procedureDocumentId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """APPROVED, NEEDS_REINFORCEMENT"""
+  result: String!
+
+  """Supervisor evaluador"""
+  supervisorUserId: BigInt!
+
+  """Personal en formación"""
+  traineeUserId: BigInt!
+}
+
+input SupervisedPracticeUpdateInput {
+  observations: String
+  practicedAt: DateTime
+  procedureDocumentId: BigInt
+  result: String
+  supervisorUserId: BigInt
+  traineeUserId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input SupervisedPracticeWhereInput {
+  id: BigInt
+  observations: String
+  practicedAt: DateTime
+  procedureDocumentId: BigInt
+  publicId: String
+  result: String
+  supervisorUserId: BigInt
+  traineeUserId: BigInt
+}
+
+enum SyncOperationStatus {
+  APPLIED
+  CONFLICT_DETECTED
+  DISCARDED
+  PENDING
+  RESOLVED_MANUALLY
+}
+
+type SyncQueueLog {
+  conflictReason: String
+  createdAt: DateTime!
+  createdOfflineAt: DateTime!
+  deviceId: String!
+  id: BigInt!
+
+  """RECEIPT, INVENTORY_COUNT, QUICK_ORDER"""
+  operationType: String!
+  payload: JSON!
+
+  """UUIDv7 generado en el dispositivo móvil offline"""
+  publicId: String!
+  resolvedAt: DateTime
+  reviewedBy: BigInt
+  reviewedByUser: User
+  status: SyncOperationStatus!
+  syncedAt: DateTime!
+  updatedAt: DateTime!
+  user: User!
+  userId: BigInt!
+}
+
+input SyncQueueLogCreateInput {
+  conflictReason: String
+  createdOfflineAt: DateTime!
+  deviceId: String!
+
+  """RECEIPT, INVENTORY_COUNT, QUICK_ORDER"""
+  operationType: String!
+  payload: JSON!
+
+  """UUIDv7 generado en el dispositivo móvil offline"""
+  publicId: String
+  resolvedAt: DateTime
+  reviewedBy: BigInt
+  status: SyncOperationStatus
+  syncedAt: DateTime
+  userId: BigInt!
+}
+
+input SyncQueueLogUpdateInput {
+  conflictReason: String
+  createdOfflineAt: DateTime
+  deviceId: String
+  operationType: String
+  payload: JSON
+  resolvedAt: DateTime
+  reviewedBy: BigInt
+  status: SyncOperationStatus
+  syncedAt: DateTime
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input SyncQueueLogWhereInput {
+  conflictReason: String
+  createdAt: DateTime
+  createdOfflineAt: DateTime
+  deviceId: String
+  id: BigInt
+  operationType: String
+  publicId: String
+  resolvedAt: DateTime
+  reviewedBy: BigInt
+  status: SyncOperationStatus
+  syncedAt: DateTime
+  updatedAt: DateTime
+  userId: BigInt
+}
+
+type SystemParameter {
+  createdAt: DateTime!
+
+  """STRING, DECIMAL, INT, JSON, BOOL"""
+  dataType: String!
+  description: String
+  id: BigInt!
+
+  """
+  Ej: CASH_DIFF_TOLERANCE_USD, OFFLINE_MAX_TTL_HOURS, BUSINESS_CONTACT_INFO
+  """
+  paramKey: String!
+  paramValue: String!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+  updatedBy: BigInt
+  updatedByUser: User
+}
+
+input SystemParameterCreateInput {
+  """STRING, DECIMAL, INT, JSON, BOOL"""
+  dataType: String!
+  description: String
+
+  """
+  Ej: CASH_DIFF_TOLERANCE_USD, OFFLINE_MAX_TTL_HOURS, BUSINESS_CONTACT_INFO
+  """
+  paramKey: String!
+  paramValue: String!
+
+  """UUIDv7"""
+  publicId: String
+  updatedBy: BigInt
+}
+
+input SystemParameterUpdateInput {
+  dataType: String
+  description: String
+  paramKey: String
+  paramValue: String
+  updatedBy: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input SystemParameterWhereInput {
+  createdAt: DateTime
+  dataType: String
+  description: String
+  id: BigInt
+  paramKey: String
+  paramValue: String
+  publicId: String
+  updatedAt: DateTime
+  updatedBy: BigInt
+}
+
+"""
+Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)
+"""
+type Tax {
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  invoiceLines(skip: Int, take: Int): [InvoiceLine!]!
+  isActive: Boolean!
+  name: String!
+  percentage: Decimal!
+  products(skip: Int, take: Int): [Product!]!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+}
+
+input TaxCreateInput {
+  code: String!
+  isActive: Boolean
+  name: String!
+  percentage: Decimal!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input TaxUpdateInput {
+  code: String
+  isActive: Boolean
+  name: String
+  percentage: Decimal
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input TaxWhereInput {
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  percentage: Decimal
+  publicId: String
+  updatedAt: DateTime
+}
+
+type TechnicalSource {
+  controlQueries(skip: Int, take: Int): [ControlQuery!]!
+
+  """
+  Resultado de ControlQueryRun: 90 % de aciertos en los tres primeros (RN-25)
+  """
+  controlQueriesPassed: Boolean!
+  controlQueryRuns(skip: Int, take: Int): [ControlQueryRun!]!
+  createdAt: DateTime!
+
+  """Ruta al documento PDF/corpus cargado"""
+  fileUrl: String
+  id: BigInt!
+
+  """Se activa solo publicada y con control aprobado (F2)"""
+  isActive: Boolean!
+  knowledgeChunks(skip: Int, take: Int): [KnowledgeChunk!]!
+  productAlternateCodes(skip: Int, take: Int): [ProductAlternateCode!]!
+  productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
+  productEquivalences(skip: Int, take: Int): [ProductEquivalence!]!
+
+  """UUIDv7"""
+  publicId: String!
+  publishedAt: DateTime
+
+  """Responsable que activa la fuente (RN-25)"""
+  publishedBy: BigInt
+  publishedByUser: User
+  replacesSource: TechnicalSource
+
+  """Trazabilidad de versión reemplazada (SE-04)"""
+  replacesSourceId: BigInt
+
+  """Retiro al ser reemplazada"""
+  retiredAt: DateTime
+
+  """SUPPLIER_CATALOG, OEM_MANUAL, INTERNAL_VERIFIED_CASE"""
+  sourceType: String!
+  technicalSourceAsReplacesSource: TechnicalSource
+
+  """Ej: Catálogo Denso 2026, Manual Equivalencias Gabriel"""
+  title: String!
+  updatedAt: DateTime!
+  uploadedBy: BigInt!
+  uploadedByUser: User!
+  version: String!
+}
+
+input TechnicalSourceCreateInput {
+  """
+  Resultado de ControlQueryRun: 90 % de aciertos en los tres primeros (RN-25)
+  """
+  controlQueriesPassed: Boolean
+
+  """Ruta al documento PDF/corpus cargado"""
+  fileUrl: String
+
+  """Se activa solo publicada y con control aprobado (F2)"""
+  isActive: Boolean
+
+  """UUIDv7"""
+  publicId: String
+  publishedAt: DateTime
+
+  """Responsable que activa la fuente (RN-25)"""
+  publishedBy: BigInt
+
+  """Trazabilidad de versión reemplazada (SE-04)"""
+  replacesSourceId: BigInt
+
+  """Retiro al ser reemplazada"""
+  retiredAt: DateTime
+
+  """SUPPLIER_CATALOG, OEM_MANUAL, INTERNAL_VERIFIED_CASE"""
+  sourceType: String!
+
+  """Ej: Catálogo Denso 2026, Manual Equivalencias Gabriel"""
+  title: String!
+  uploadedBy: BigInt!
+  version: String!
+}
+
+type TechnicalSourceRef {
+  title: String!
+  version: String!
+}
+
+input TechnicalSourceUpdateInput {
+  controlQueriesPassed: Boolean
+  fileUrl: String
+  isActive: Boolean
+  publishedAt: DateTime
+  publishedBy: BigInt
+  replacesSourceId: BigInt
+  retiredAt: DateTime
+  sourceType: String
+  title: String
+  uploadedBy: BigInt
+  version: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input TechnicalSourceWhereInput {
+  controlQueriesPassed: Boolean
+  createdAt: DateTime
+  fileUrl: String
+  id: BigInt
+  isActive: Boolean
+  publicId: String
+  publishedAt: DateTime
+  publishedBy: BigInt
+  replacesSourceId: BigInt
+  retiredAt: DateTime
+  sourceType: String
+  title: String
+  updatedAt: DateTime
+  uploadedBy: BigInt
+  version: String
+}
+
+type UnitMeasure {
+  allowDecimals: Boolean!
+  category: CategoryUnitMeasure!
+  categoryId: BigInt!
+
+  """UND, PAR, KIT, LT, JGO"""
+  code: String!
+  createdAt: DateTime!
+  equivalent: Decimal
+  id: BigInt!
+  name: String!
+  products(skip: Int, take: Int): [Product!]!
+
+  """UUIDv7"""
+  publicId: String!
+  type: UnitMeasureType!
+}
+
+input UnitMeasureCreateInput {
+  allowDecimals: Boolean
+  categoryId: BigInt!
+
+  """UND, PAR, KIT, LT, JGO"""
+  code: String!
+  equivalent: Decimal
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+  type: UnitMeasureType!
+}
+
+enum UnitMeasureType {
+  BASE
+  DOWN
+  UP
+}
+
+input UnitMeasureUpdateInput {
+  allowDecimals: Boolean
+  categoryId: BigInt
+  code: String
+  equivalent: Decimal
+  name: String
+  type: UnitMeasureType
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input UnitMeasureWhereInput {
+  allowDecimals: Boolean
+  categoryId: BigInt
+  code: String
+  createdAt: DateTime
+  equivalent: Decimal
+  id: BigInt
+  name: String
+  publicId: String
+  type: UnitMeasureType
+}
+
+type User {
+  assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
+  auditLogs(skip: Int, take: Int): [AuditLog!]!
+  controlQueries(skip: Int, take: Int): [ControlQuery!]!
+  createdAt: DateTime!
+  email: String!
+  fullName: String!
+  id: BigInt!
+  importBatchesAsApprovedBy(skip: Int, take: Int): [ImportBatch!]!
+  importBatchesAsUploadedBy(skip: Int, take: Int): [ImportBatch!]!
+  isActive: Boolean!
+  notificationLogs(skip: Int, take: Int): [NotificationLog!]!
+  partner: Partner
+
+  """Vinculado si es un cliente/taller con acceso web/móvil"""
+  partnerId: BigInt
+  paymentsAsReportedBy(skip: Int, take: Int): [Payment!]!
+  paymentsAsVerifiedBy(skip: Int, take: Int): [Payment!]!
+  posSessionsAsCashier(skip: Int, take: Int): [POSSession!]!
+  posSessionsAsDifferenceAuthorizedBy(skip: Int, take: Int): [POSSession!]!
+  priceListRules(skip: Int, take: Int): [PriceListRule!]!
+  priceLists(skip: Int, take: Int): [PriceList!]!
+  procedureDocuments(skip: Int, take: Int): [ProcedureDocument!]!
+  productAlternateCodes(skip: Int, take: Int): [ProductAlternateCode!]!
+  productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
+  productEquivalences(skip: Int, take: Int): [ProductEquivalence!]!
+  promotions(skip: Int, take: Int): [Promotion!]!
+
+  """UUIDv7"""
+  publicId: String!
+  purchasesAsCreatedBy(skip: Int, take: Int): [Purchase!]!
+  purchasesAsReviewedBy(skip: Int, take: Int): [Purchase!]!
+  rates(skip: Int, take: Int): [Rate!]!
+  salesAsCancelledBy(skip: Int, take: Int): [Sale!]!
+  salesAsCreditOverrideBy(skip: Int, take: Int): [Sale!]!
+  salesAsDeliveredBy(skip: Int, take: Int): [Sale!]!
+  salesAsSeller(skip: Int, take: Int): [Sale!]!
+  salesAsSentBy(skip: Int, take: Int): [Sale!]!
+  stockInventoryCountsAsCountedBy(skip: Int, take: Int): [StockInventoryCount!]!
+  stockInventoryCountsAsReviewedBy(skip: Int, take: Int): [StockInventoryCount!]!
+  stockPickingsAsApprovedBy(skip: Int, take: Int): [StockPicking!]!
+  stockPickingsAsCreatedBy(skip: Int, take: Int): [StockPicking!]!
+  supervisedPracticesAsSupervisorUser(skip: Int, take: Int): [SupervisedPractice!]!
+  supervisedPracticesAsTraineeUser(skip: Int, take: Int): [SupervisedPractice!]!
+  syncQueueLogsAsReviewedBy(skip: Int, take: Int): [SyncQueueLog!]!
+  syncQueueLogsAsUser(skip: Int, take: Int): [SyncQueueLog!]!
+  systemParameters(skip: Int, take: Int): [SystemParameter!]!
+  technicalSourcesAsPublishedBy(skip: Int, take: Int): [TechnicalSource!]!
+  technicalSourcesAsUploadedBy(skip: Int, take: Int): [TechnicalSource!]!
+  updatedAt: DateTime!
+  userDevices(skip: Int, take: Int): [UserDevice!]!
+  userRolesAsAssignedBy(skip: Int, take: Int): [UserRole!]!
+  userRolesAsUser(skip: Int, take: Int): [UserRole!]!
+  username: String!
+  warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
+}
+
+input UserCreateInput {
+  email: String!
+  fullName: String!
+  isActive: Boolean
+
+  """Vinculado si es un cliente/taller con acceso web/móvil"""
+  partnerId: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  username: String!
+}
+
+type UserDevice {
+  appVersion: String
+  createdAt: DateTime!
+
+  """Vinculable con SyncQueueLog"""
+  deviceId: String!
+
+  """Token de registro de Firebase Cloud Messaging"""
+  fcmToken: String!
+  id: BigInt!
+
+  """false si FCM informa token inválido"""
+  isActive: Boolean!
+  lastActiveAt: DateTime!
+  platform: DevicePlatform!
+
+  """UUIDv7"""
+  publicId: String!
+  user: User!
+  userId: BigInt!
+}
+
+input UserDeviceCreateInput {
+  appVersion: String
+
+  """Vinculable con SyncQueueLog"""
+  deviceId: String!
+
+  """Token de registro de Firebase Cloud Messaging"""
+  fcmToken: String!
+
+  """false si FCM informa token inválido"""
+  isActive: Boolean
+  lastActiveAt: DateTime
+  platform: DevicePlatform!
+
+  """UUIDv7"""
+  publicId: String
+  userId: BigInt!
+}
+
+input UserDeviceUpdateInput {
+  appVersion: String
+  deviceId: String
+  fcmToken: String
+  isActive: Boolean
+  lastActiveAt: DateTime
+  platform: DevicePlatform
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input UserDeviceWhereInput {
+  appVersion: String
+  createdAt: DateTime
+  deviceId: String
+  fcmToken: String
+  id: BigInt
+  isActive: Boolean
+  lastActiveAt: DateTime
+  platform: DevicePlatform
+  publicId: String
+  userId: BigInt
+}
+
+type UserRole {
+  assignedAt: DateTime!
+  assignedBy: BigInt
+  assignedByUser: User
+  id: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+  role: Role!
+  roleId: BigInt!
+  user: User!
+  userId: BigInt!
+}
+
+input UserRoleCreateInput {
+  assignedAt: DateTime
+  assignedBy: BigInt
+
+  """UUIDv7"""
+  publicId: String
+  roleId: BigInt!
+  userId: BigInt!
+}
+
+input UserRoleUpdateInput {
+  assignedAt: DateTime
+  assignedBy: BigInt
+  roleId: BigInt
+  userId: BigInt
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input UserRoleWhereInput {
+  assignedAt: DateTime
+  assignedBy: BigInt
+  id: BigInt
+  publicId: String
+  roleId: BigInt
+  userId: BigInt
+}
+
+input UserUpdateInput {
+  email: String
+  fullName: String
+  isActive: Boolean
+  partnerId: BigInt
+  username: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input UserWhereInput {
+  createdAt: DateTime
+  email: String
+  fullName: String
+  id: BigInt
+  isActive: Boolean
+  partnerId: BigInt
+  publicId: String
+  updatedAt: DateTime
+  username: String
+}
+
+"""
+VEHICLE: engine/trim of the vehicle; TECHNICAL: determinant variable of the category (RN-01)
+"""
+enum VariantKind {
+  TECHNICAL
+  VEHICLE
+}
+
+type VariantOption {
+  label: String!
+
+  """Value to send in the field named by VariantRequired.field"""
+  value: String!
+}
+
+"""
+A variant must be picked before candidates are confirmed (SE-01 AC2, RN-01)
+"""
+type VariantRequired {
+  """VehicleSearchInput field to fill: carId or determinantValue"""
+  field: String!
+  kind: VariantKind!
+  options: [VariantOption!]!
+
+  """
+  Variable name: translated for engines, the category variable from the database otherwise
+  """
+  variable: String!
+}
+
+type VehicleOption {
+  id: BigInt!
+  name: String!
+}
+
+"""
+Fields are optional in the schema so the API can answer VAL-001 naming the missing field
+"""
+input VehicleSearchInput {
+  brandId: BigInt
+
+  """Engine variant, from VariantRequired.options"""
+  carId: BigInt
+
+  """Part category (includes subcategories)"""
+  categoryId: BigInt
+
+  """Determinant variable value, from VariantRequired.options"""
+  determinantValue: String
+  modelId: BigInt
+  year: Int
+}
+
+union VehicleSearchResult = ProductSearchResult | VariantRequired
+
+type Warehouse {
+  address: String
+  code: String!
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+  name: String!
+  poses(skip: Int, take: Int): [POS!]!
+
+  """UUIDv7"""
+  publicId: String!
+  repositionRules(skip: Int, take: Int): [RepositionRule!]!
+  stockInventoryCounts(skip: Int, take: Int): [StockInventoryCount!]!
+  stockLocations(skip: Int, take: Int): [StockLocation!]!
+  updatedAt: DateTime!
+}
+
+input WarehouseCreateInput {
+  address: String
+  code: String!
+  isActive: Boolean
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input WarehouseUpdateInput {
+  address: String
+  code: String
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input WarehouseWhereInput {
+  address: String
+  code: String
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
+type WarrantyClaim {
+  claimNumber: String!
+
+  """No mayor a la cantidad comprada (RN-11)"""
+  claimedQty: Decimal!
+  createdAt: DateTime!
+  customer: Partner!
+
+  """Motivo declarado por el cliente al abrir el reclamo"""
+  customerDeclaredReason: String!
+  customerId: BigInt!
+  evaluatedBy: BigInt
+  evaluatedByUser: User
+
+  """Fotos/evidencias subidas por el cliente (SC-01)"""
+  evidenceUrls: JSON
+  id: BigInt!
+  invoices(skip: Int, take: Int): [Invoice!]!
+  product: Product!
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
+
+  """Fundamento de la decisión visible al cliente (SC-02)"""
+  resolutionNotes: String
+
+  """CREDIT_NOTE, REPLACEMENT, REJECTED"""
+  resolutionType: String
+  resolvedAt: DateTime
+  sale: Sale!
+
+  """Vínculo obligatorio a la venta original (RN-11)"""
+  saleId: BigInt!
+  saleLine: SaleLine!
+  saleLineId: BigInt!
+  status: WarrantyStatus!
+  stockPickings(skip: Int, take: Int): [StockPicking!]!
+  updatedAt: DateTime!
+
+  """Causa comprobada por el encargado de postventa (RN-12)"""
+  verifiedTechnicalCause: String
+}
+
+input WarrantyClaimCreateInput {
+  claimNumber: String!
+
+  """No mayor a la cantidad comprada (RN-11)"""
+  claimedQty: Decimal!
+
+  """Motivo declarado por el cliente al abrir el reclamo"""
+  customerDeclaredReason: String!
+  customerId: BigInt!
+  evaluatedBy: BigInt
+
+  """Fotos/evidencias subidas por el cliente (SC-01)"""
+  evidenceUrls: JSON
+  productId: BigInt!
+
+  """UUIDv7"""
+  publicId: String
+
+  """Fundamento de la decisión visible al cliente (SC-02)"""
+  resolutionNotes: String
+
+  """CREDIT_NOTE, REPLACEMENT, REJECTED"""
+  resolutionType: String
+  resolvedAt: DateTime
+
+  """Vínculo obligatorio a la venta original (RN-11)"""
+  saleId: BigInt!
+  saleLineId: BigInt!
+  status: WarrantyStatus
+
+  """Causa comprobada por el encargado de postventa (RN-12)"""
+  verifiedTechnicalCause: String
+}
+
+input WarrantyClaimUpdateInput {
+  claimNumber: String
+  claimedQty: Decimal
+  customerDeclaredReason: String
+  customerId: BigInt
+  evaluatedBy: BigInt
+  evidenceUrls: JSON
+  productId: BigInt
+  resolutionNotes: String
+  resolutionType: String
+  resolvedAt: DateTime
+  saleId: BigInt
+  saleLineId: BigInt
+  status: WarrantyStatus
+  verifiedTechnicalCause: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input WarrantyClaimWhereInput {
+  claimNumber: String
+  claimedQty: Decimal
+  createdAt: DateTime
+  customerDeclaredReason: String
+  customerId: BigInt
+  evaluatedBy: BigInt
+  id: BigInt
+  productId: BigInt
+  publicId: String
+  resolutionNotes: String
+  resolutionType: String
+  resolvedAt: DateTime
+  saleId: BigInt
+  saleLineId: BigInt
+  status: WarrantyStatus
+  updatedAt: DateTime
+  verifiedTechnicalCause: String
+}
+
+enum WarrantyStatus {
+  APPROVED
+  IN_CUSTODY
+  REJECTED
+  RESOLVED
+  UNDER_REVIEW
+}

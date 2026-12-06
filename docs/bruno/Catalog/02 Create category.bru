@@ -1,0 +1,55 @@
+meta {
+  name: Create category
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation CreateCategory($data: ProductCategoryCreateInput!) {
+    createProductCategory(data: $data) {
+      id
+      name
+      slug
+      parentId
+      determinantVariableName
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "parentId": null,
+      "name": "Iluminación",
+      "sortOrder": 10,
+      "warrantyCoverageDays": 30,
+      "determinantVariableName": "Tipo de bombillo"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createProductCategory;
+  if (data) bru.setEnvVar("categoryId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createProductCategory
+
+  Creates a category. Without `slug`, it is built from the parent slug and the name (`Iluminación` under `electrico` gives `electrico/iluminacion`). Stores the new id in `categoryId`.
+
+  `updateProductCategory(id, data)` takes the same fields; moving a category (`parentId`) keeps its slug unless a new one is sent. `deleteProductCategory(id)` fails while products or subcategories use it.
+
+  Errors: `VAL-001` (`name`, `slug`, `parentId`, `sortOrder`, `warrantyCoverageDays`), `CONFLICT` (`name` among siblings, `slug`).
+}

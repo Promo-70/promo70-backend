@@ -1,0 +1,61 @@
+meta {
+  name: Search by code with no matches (es)
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+headers {
+  Accept-Language: es
+}
+
+body:graphql {
+  query SearchByCodeNoMatches($code: String) {
+    searchByCode(code: $code) {
+      total
+      items { id }
+      emptyMessage { code text }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "code": "NO-EXISTE-0000"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.searchByCode.total: eq 0
+  res.body.data.searchByCode.emptyMessage.code: eq search.empty
+}
+
+docs {
+  # searchByCode with no matches, Spanish locale
+
+  Same as **Search by code with no matches**, sent with the header `Accept-Language: es`. The `es` locale translates `emptyMessage.text`; `emptyMessage.code` stays `search.empty`:
+
+  ```json
+  {
+    "data": {
+      "searchByCode": {
+        "total": 0,
+        "items": [],
+        "emptyMessage": {
+          "code": "search.empty",
+          "text": "La búsqueda finalizó con cero coincidencias. Puede contactar a un asesor."
+        }
+      }
+    }
+  }
+  ```
+
+  `?lang=es` or `x-lang: es` give the same result and take precedence over `Accept-Language`. See **Localization** in the collection docs.
+}

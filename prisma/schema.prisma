@@ -1,0 +1,1790 @@
+// GENERATED FILE by scripts/dbml/to-prisma.mjs from docs/database/modelo-datos.dbml
+// Do not edit by hand: change the DBML and regenerate (pnpm db:generate-schema).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+  previewFeatures     = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+enum ProductFitmentType {
+  SPECIFIC
+  UNIVERSAL
+}
+
+enum EngineFuelType {
+  GASOLINE
+  DIESEL
+  GAS
+  HYBRID
+  ELECTRIC
+}
+
+enum PartnerType {
+  CUSTOMER
+  SUPPLIER
+  BOTH
+}
+
+enum CustomerCategory {
+  PARTICULAR
+  WORKSHOP_MECHANIC
+  FLEET
+}
+
+enum SaleStatus {
+  QUOTATION
+  CONFIRMED
+  CANCELLED
+}
+
+enum DeliveryType {
+  PICKUP
+  DELIVERY
+}
+
+enum FulfillmentStatus {
+  RECEIVED
+  SENT
+  DELIVERED
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum StockLocationType {
+  INTERNAL
+  SUPPLIER
+  CUSTOMER
+  CUSTODY
+  DAMAGED
+  INVENTORY_LOSS
+}
+
+enum ItemCondition {
+  AVAILABLE
+  DAMAGED
+  IN_CUSTODY
+}
+
+enum PickingType {
+  INCOMING_PURCHASE
+  INCOMING_RETURN
+  OUTGOING_SALE
+  INTERNAL_TRANSFER
+  INVENTORY_ADJUSTMENT
+}
+
+enum PickingStatus {
+  DRAFT
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum InventoryCountStatus {
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum InvoiceType {
+  FC
+  NC
+  ND
+}
+
+enum PaymentStatus {
+  REPORTED
+  VERIFIED
+  REJECTED
+}
+
+enum WarrantyStatus {
+  UNDER_REVIEW
+  IN_CUSTODY
+  APPROVED
+  REJECTED
+  RESOLVED
+}
+
+enum SyncOperationStatus {
+  PENDING
+  APPLIED
+  CONFLICT_DETECTED
+  RESOLVED_MANUALLY
+  DISCARDED
+}
+
+enum POSSessionStatus {
+  OPEN
+  CLOSING_CONTROL
+  CLOSED_MATCHED
+  CLOSED_WITH_DIFFERENCE
+}
+
+enum UnitMeasureType {
+  UP
+  DOWN
+  BASE
+}
+
+enum SalesChannel {
+  COUNTER
+  WEB
+  MOBILE
+}
+
+enum ReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
+}
+
+enum UserTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum NotificationType {
+  STOCK_ALERT
+  APPROVAL_PENDING
+}
+
+enum AssistantQueryStatus {
+  ANSWER
+  CLARIFY
+  ABSTAIN
+}
+
+enum ImportStatus {
+  VALIDATING
+  REJECTED
+  READY
+  APPROVED
+  IMPORTED
+}
+
+model User {
+  id                                  BigInt                 @id @default(autoincrement())
+  /// UUIDv7
+  publicId                            String                 @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Vinculado si es un cliente/taller con acceso web/móvil
+  partnerId                           BigInt?                @map("partner_id")
+  username                            String                 @unique @db.VarChar(100)
+  email                               String                 @unique @db.VarChar(150)
+  fullName                            String                 @map("full_name") @db.VarChar(200)
+  isActive                            Boolean                @default(true) @map("is_active")
+  createdAt                           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                           DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  partner                             Partner?               @relation("User_partner_id", fields: [partnerId], references: [id])
+  userSecurity                        UserSecurity?          @relation("UserSecurity_user_id")
+  userTokens                          UserToken[]            @relation("UserToken_user_id")
+  userRolesAsUser                     UserRole[]             @relation("UserRole_user_id")
+  userRolesAsAssignedBy               UserRole[]             @relation("UserRole_assigned_by")
+  systemParameters                    SystemParameter[]      @relation("SystemParameter_updated_by")
+  auditLogs                           AuditLog[]             @relation("AuditLog_user_id")
+  importBatchesAsUploadedBy           ImportBatch[]          @relation("ImportBatch_uploaded_by")
+  importBatchesAsApprovedBy           ImportBatch[]          @relation("ImportBatch_approved_by")
+  userDevices                         UserDevice[]           @relation("UserDevice_user_id")
+  notificationLogs                    NotificationLog[]      @relation("NotificationLog_user_id")
+  syncQueueLogsAsUser                 SyncQueueLog[]         @relation("SyncQueueLog_user_id")
+  syncQueueLogsAsReviewedBy           SyncQueueLog[]         @relation("SyncQueueLog_reviewed_by")
+  rates                               Rate[]                 @relation("Rate_registered_by")
+  technicalSourcesAsPublishedBy       TechnicalSource[]      @relation("TechnicalSource_published_by")
+  technicalSourcesAsUploadedBy        TechnicalSource[]      @relation("TechnicalSource_uploaded_by")
+  productAlternateCodes               ProductAlternateCode[] @relation("ProductAlternateCode_created_by")
+  productEquivalences                 ProductEquivalence[]   @relation("ProductEquivalence_created_by")
+  productCompatibilities              ProductCompatibility[] @relation("ProductCompatibility_verified_by")
+  controlQueries                      ControlQuery[]         @relation("ControlQuery_created_by")
+  assistantQueries                    AssistantQuery[]       @relation("AssistantQuery_user_id")
+  stockPickingsAsCreatedBy            StockPicking[]         @relation("StockPicking_created_by")
+  stockPickingsAsApprovedBy           StockPicking[]         @relation("StockPicking_approved_by")
+  stockInventoryCountsAsCountedBy     StockInventoryCount[]  @relation("StockInventoryCount_counted_by")
+  stockInventoryCountsAsReviewedBy    StockInventoryCount[]  @relation("StockInventoryCount_reviewed_by")
+  purchasesAsCreatedBy                Purchase[]             @relation("Purchase_created_by")
+  purchasesAsReviewedBy               Purchase[]             @relation("Purchase_reviewed_by")
+  priceLists                          PriceList[]            @relation("PriceList_created_by")
+  priceListRules                      PriceListRule[]        @relation("PriceListRule_created_by")
+  promotions                          Promotion[]            @relation("Promotion_created_by")
+  salesAsSeller                       Sale[]                 @relation("Sale_seller_id")
+  salesAsCreditOverrideBy             Sale[]                 @relation("Sale_credit_override_by")
+  salesAsCancelledBy                  Sale[]                 @relation("Sale_cancelled_by")
+  salesAsSentBy                       Sale[]                 @relation("Sale_sent_by")
+  salesAsDeliveredBy                  Sale[]                 @relation("Sale_delivered_by")
+  paymentsAsReportedBy                Payment[]              @relation("Payment_reported_by")
+  paymentsAsVerifiedBy                Payment[]              @relation("Payment_verified_by")
+  posSessionsAsCashier                POSSession[]           @relation("POSSession_cashier_id")
+  posSessionsAsDifferenceAuthorizedBy POSSession[]           @relation("POSSession_difference_authorized_by")
+  warrantyClaims                      WarrantyClaim[]        @relation("WarrantyClaim_evaluated_by")
+  procedureDocuments                  ProcedureDocument[]    @relation("ProcedureDocument_published_by")
+  supervisedPracticesAsTraineeUser    SupervisedPractice[]   @relation("SupervisedPractice_trainee_user_id")
+  supervisedPracticesAsSupervisorUser SupervisedPractice[]   @relation("SupervisedPractice_supervisor_user_id")
+}
+
+model UserSecurity {
+  id                BigInt    @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  userId            BigInt    @unique @map("user_id")
+  passwordHash      String    @map("password_hash") @db.VarChar(255)
+  lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz(6)
+  failedAttempts    Int       @default(0) @map("failed_attempts")
+  lockedUntil       DateTime? @map("locked_until") @db.Timestamptz(6)
+  passwordUpdatedAt DateTime  @default(now()) @map("password_updated_at") @db.Timestamptz(6)
+  /// Confirmación de correo (RF-13.1)
+  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user              User      @relation("UserSecurity_user_id", fields: [userId], references: [id])
+}
+
+model UserToken {
+  id        BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId  String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  userId    BigInt        @map("user_id")
+  /// Confirmación de correo (RF-13.1) o restablecimiento de contraseña (RF-13.3)
+  tokenType UserTokenType @map("token_type")
+  /// Solo se guarda el hash del token enviado por correo
+  tokenHash String        @unique @map("token_hash") @db.VarChar(255)
+  /// 30 minutos para restablecimiento (RNF-03)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User          @relation("UserToken_user_id", fields: [userId], references: [id])
+}
+
+model Role {
+  id                    BigInt                @id @default(autoincrement())
+  /// UUIDv7
+  publicId              String                @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE
+  code                  String                @unique @db.VarChar(50)
+  name                  String                @db.VarChar(100)
+  description           String?
+  isActive              Boolean               @default(true) @map("is_active")
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  rolePermissions       RolePermission[]      @relation("RolePermission_role_id")
+  userRoles             UserRole[]            @relation("UserRole_role_id")
+  procedureRoleAccesses ProcedureRoleAccess[] @relation("ProcedureRoleAccess_role_id")
+}
+
+model Permission {
+  id              BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId        String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: purchase.approve, stock.adjust, credit.override
+  code            String           @unique @db.VarChar(100)
+  module          String           @db.VarChar(50)
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  rolePermissions RolePermission[] @relation("RolePermission_permission_id")
+}
+
+model RolePermission {
+  id           BigInt     @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String     @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  roleId       BigInt     @map("role_id")
+  permissionId BigInt     @map("permission_id")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  role         Role       @relation("RolePermission_role_id", fields: [roleId], references: [id])
+  permission   Permission @relation("RolePermission_permission_id", fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+}
+
+model UserRole {
+  id             BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId       String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  userId         BigInt   @map("user_id")
+  roleId         BigInt   @map("role_id")
+  assignedBy     BigInt?  @map("assigned_by")
+  assignedAt     DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  user           User     @relation("UserRole_user_id", fields: [userId], references: [id])
+  role           Role     @relation("UserRole_role_id", fields: [roleId], references: [id])
+  assignedByUser User?    @relation("UserRole_assigned_by", fields: [assignedBy], references: [id])
+
+  @@unique([userId, roleId])
+}
+
+model SystemParameter {
+  id            BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId      String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: CASH_DIFF_TOLERANCE_USD, OFFLINE_MAX_TTL_HOURS, BUSINESS_CONTACT_INFO
+  paramKey      String   @unique @map("param_key") @db.VarChar(100)
+  paramValue    String   @map("param_value")
+  /// STRING, DECIMAL, INT, JSON, BOOL
+  dataType      String   @map("data_type") @db.VarChar(30)
+  description   String?
+  updatedBy     BigInt?  @map("updated_by")
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedByUser User?    @relation("SystemParameter_updated_by", fields: [updatedBy], references: [id])
+}
+
+/// Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at
+model AuditLog {
+  id             BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId       String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Nulo solo en tareas automáticas del sistema
+  userId         BigInt?  @map("user_id")
+  /// CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…
+  action         String   @db.VarChar(50)
+  /// Tabla afectada, ej: Sale, Rate, StockPicking
+  entityName     String   @map("entity_name") @db.VarChar(80)
+  entityPublicId String   @map("entity_public_id") @db.Uuid
+  oldValues      Json?    @map("old_values")
+  newValues      Json?    @map("new_values")
+  /// Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)
+  reason         String?
+  /// Identificador de traza de la solicitud
+  traceId        String   @map("trace_id") @db.VarChar(64)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user           User?    @relation("AuditLog_user_id", fields: [userId], references: [id])
+}
+
+model ImportBatch {
+  id             BigInt       @id @default(autoincrement())
+  /// UUIDv7
+  publicId       String       @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// PRODUCTS, CARS, COMPATIBILITIES, PARTNERS, PRICES, INITIAL_STOCK
+  importType     String       @map("import_type") @db.VarChar(50)
+  /// Archivo CSV en Cloudflare R2
+  fileUrl        String       @map("file_url")
+  status         ImportStatus @default(VALIDATING)
+  totalRows      Int          @default(0) @map("total_rows")
+  errorRows      Int          @default(0) @map("error_rows")
+  /// Errores por fila y campo
+  errorReport    Json?        @map("error_report")
+  uploadedBy     BigInt       @map("uploaded_by")
+  approvedBy     BigInt?      @map("approved_by")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  importedAt     DateTime?    @map("imported_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+  uploadedByUser User         @relation("ImportBatch_uploaded_by", fields: [uploadedBy], references: [id])
+  approvedByUser User?        @relation("ImportBatch_approved_by", fields: [approvedBy], references: [id])
+}
+
+model UserDevice {
+  id           BigInt         @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String         @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  userId       BigInt         @map("user_id")
+  /// Token de registro de Firebase Cloud Messaging
+  fcmToken     String         @unique @map("fcm_token")
+  /// Vinculable con SyncQueueLog
+  deviceId     String         @map("device_id") @db.VarChar(100)
+  platform     DevicePlatform
+  appVersion   String?        @map("app_version") @db.VarChar(30)
+  /// false si FCM informa token inválido
+  isActive     Boolean        @default(true) @map("is_active")
+  lastActiveAt DateTime       @default(now()) @map("last_active_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  user         User           @relation("UserDevice_user_id", fields: [userId], references: [id])
+
+  @@index([userId, deviceId])
+}
+
+model NotificationLog {
+  id               BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Solo personal del negocio
+  userId           BigInt           @map("user_id")
+  notificationType NotificationType @map("notification_type")
+  title            String           @db.VarChar(150)
+  body             String
+  /// Product, Purchase, StockInventoryCount, Sale
+  referenceEntity  String?          @map("reference_entity") @db.VarChar(50)
+  /// public_id del registro para abrirlo desde el aviso
+  referenceId      String?          @map("reference_id") @db.Uuid
+  dataPayload      Json?            @map("data_payload")
+  isRead           Boolean          @default(false) @map("is_read")
+  sentAt           DateTime         @default(now()) @map("sent_at") @db.Timestamptz(6)
+  readAt           DateTime?        @map("read_at") @db.Timestamptz(6)
+  user             User             @relation("NotificationLog_user_id", fields: [userId], references: [id])
+}
+
+model SyncQueueLog {
+  id               BigInt              @id @default(autoincrement())
+  /// UUIDv7 generado en el dispositivo móvil offline
+  publicId         String              @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  userId           BigInt              @map("user_id")
+  deviceId         String              @map("device_id") @db.VarChar(100)
+  /// RECEIPT, INVENTORY_COUNT, QUICK_ORDER
+  operationType    String              @map("operation_type") @db.VarChar(50)
+  payload          Json
+  status           SyncOperationStatus @default(PENDING)
+  conflictReason   String?             @map("conflict_reason")
+  reviewedBy       BigInt?             @map("reviewed_by")
+  createdOfflineAt DateTime            @map("created_offline_at") @db.Timestamptz(6)
+  syncedAt         DateTime            @default(now()) @map("synced_at") @db.Timestamptz(6)
+  resolvedAt       DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user             User                @relation("SyncQueueLog_user_id", fields: [userId], references: [id])
+  reviewedByUser   User?               @relation("SyncQueueLog_reviewed_by", fields: [reviewedBy], references: [id])
+}
+
+model Currency {
+  id                  BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// USD (Principal), VES
+  code                String           @unique @db.Char(3)
+  name                String           @db.VarChar(50)
+  symbol              String           @db.VarChar(10)
+  /// true para USD según RN-05
+  isBase              Boolean          @default(false) @map("is_base")
+  isActive            Boolean          @default(true) @map("is_active")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  ratesAsFromCurrency Rate[]           @relation("Rate_from_currency_id")
+  ratesAsToCurrency   Rate[]           @relation("Rate_to_currency_id")
+  paymentMethods      PaymentMethod[]  @relation("PaymentMethod_currency_id")
+  purchases           Purchase[]       @relation("Purchase_currency_id")
+  sales               Sale[]           @relation("Sale_currency_id")
+  payments            Payment[]        @relation("Payment_currency_id")
+  posSessionLines     POSSessionLine[] @relation("POSSessionLine_currency_id")
+}
+
+/// Tabla PostgreSQL con índice por effective_date
+model Rate {
+  id               BigInt     @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String     @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// USD
+  fromCurrencyId   BigInt     @map("from_currency_id")
+  /// VES
+  toCurrencyId     BigInt     @map("to_currency_id")
+  /// Tasa oficial BCV (RN-05)
+  rateValue        Decimal    @map("rate_value") @db.Decimal(18, 6)
+  effectiveDate    DateTime   @map("effective_date") @db.Timestamptz(6)
+  registeredBy     BigInt     @map("registered_by")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  fromCurrency     Currency   @relation("Rate_from_currency_id", fields: [fromCurrencyId], references: [id])
+  toCurrency       Currency   @relation("Rate_to_currency_id", fields: [toCurrencyId], references: [id])
+  registeredByUser User       @relation("Rate_registered_by", fields: [registeredBy], references: [id])
+  purchases        Purchase[] @relation("Purchase_rate_id")
+  sales            Sale[]     @relation("Sale_rate_id")
+  invoices         Invoice[]  @relation("Invoice_rate_id")
+  payments         Payment[]  @relation("Payment_rate_id")
+}
+
+model PaymentTerm {
+  id               BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: Contado, Crédito 7 días, Crédito 15 días
+  name             String            @db.VarChar(100)
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  paymentTermLines PaymentTermLine[] @relation("PaymentTermLine_term_id")
+  partners         Partner[]         @relation("Partner_payment_term_id")
+  sales            Sale[]            @relation("Sale_payment_term_id")
+}
+
+model PaymentTermLine {
+  id        BigInt      @id @default(autoincrement())
+  /// UUIDv7
+  publicId  String      @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  termId    BigInt      @map("term_id")
+  percent   Decimal     @db.Decimal(5, 2)
+  daysDue   Int         @map("days_due")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  term      PaymentTerm @relation("PaymentTermLine_term_id", fields: [termId], references: [id])
+}
+
+model PaymentMethod {
+  id                BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Moneda nativa del medio (USD o VES) para RN-20
+  currencyId        BigInt           @map("currency_id")
+  /// CASH_USD, CASH_VES, ZELLE, PAGO_MOVIL, TRANSFER_VES, POS_CARD
+  code              String           @unique @db.VarChar(50)
+  name              String           @db.VarChar(100)
+  /// true para pagos electrónicos según RN-06
+  requiresReference Boolean          @default(false) @map("requires_reference")
+  isActive          Boolean          @default(true) @map("is_active")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  currency          Currency         @relation("PaymentMethod_currency_id", fields: [currencyId], references: [id])
+  payments          Payment[]        @relation("Payment_payment_method_id")
+  posSessionLines   POSSessionLine[] @relation("POSSessionLine_payment_method_id")
+}
+
+/// Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)
+model Tax {
+  id           BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  code         String        @unique @db.VarChar(20)
+  name         String        @db.VarChar(100)
+  percentage   Decimal       @db.Decimal(5, 2)
+  isActive     Boolean       @default(true) @map("is_active")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  products     Product[]     @relation("Product_tax_id")
+  invoiceLines InvoiceLine[] @relation("InvoiceLine_tax_id")
+}
+
+/// customers (1) and suppliers (2)
+model Partner {
+  id                        BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId                  String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// RIF o Cédula
+  taxId                     String            @unique @map("tax_id") @db.VarChar(30)
+  name                      String            @db.VarChar(200)
+  /// customers (1) and suppliers (2)
+  partnerType               PartnerType       @map("partner_type")
+  /// Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)
+  customerCategory          CustomerCategory? @default(PARTICULAR) @map("customer_category")
+  /// v2.4: lista asignada a este cliente; si es nula se usa la lista de su customer_category
+  priceListId               BigInt?           @map("price_list_id")
+  email                     String?           @db.VarChar(150)
+  phone                     String?           @db.VarChar(50)
+  address                   String?
+  creditLimitUsd            Decimal           @default(0) @map("credit_limit_usd") @db.Decimal(18, 2)
+  /// Saldo deudor acumulado
+  currentBalanceUsd         Decimal           @default(0) @map("current_balance_usd") @db.Decimal(18, 2)
+  paymentTermId             BigInt?           @map("payment_term_id")
+  supplierLeadTimeDays      Int?              @map("supplier_lead_time_days")
+  supplierConditions        String?           @map("supplier_conditions")
+  acceptsMarketingContact   Boolean           @default(false) @map("accepts_marketing_contact")
+  marketingConsentUpdatedAt DateTime?         @map("marketing_consent_updated_at") @db.Timestamptz(6)
+  isActive                  Boolean           @default(true) @map("is_active")
+  createdAt                 DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  priceList                 PriceList?        @relation("Partner_price_list_id", fields: [priceListId], references: [id])
+  paymentTerm               PaymentTerm?      @relation("Partner_payment_term_id", fields: [paymentTermId], references: [id])
+  users                     User[]            @relation("User_partner_id")
+  clientCars                ClientCar[]       @relation("ClientCar_partner_id")
+  repositionRules           RepositionRule[]  @relation("RepositionRule_preferred_supplier_id")
+  purchases                 Purchase[]        @relation("Purchase_supplier_id")
+  sales                     Sale[]            @relation("Sale_customer_id")
+  invoices                  Invoice[]         @relation("Invoice_partner_id")
+  payments                  Payment[]         @relation("Payment_partner_id")
+  warrantyClaims            WarrantyClaim[]   @relation("WarrantyClaim_customer_id")
+}
+
+model CarBrand {
+  id        BigInt     @id @default(autoincrement())
+  /// UUIDv7
+  publicId  String     @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: Toyota, Chevrolet, Ford, Mazda
+  name      String     @unique @db.VarChar(100)
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @default(now()) @map("updated_at") @db.Timestamptz(6)
+  carModels CarModel[] @relation("CarModel_car_brand_id")
+}
+
+/// v2.3: modelo comercial de una marca. Evita duplicar el nombre del modelo en cada motorización y alimenta el filtro Marca > Modelo
+model CarModel {
+  id         BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId   String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  carBrandId BigInt   @map("car_brand_id")
+  /// Ej: Corolla, Aveo, Fiesta
+  name       String   @db.VarChar(100)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  carBrand   CarBrand @relation("CarModel_car_brand_id", fields: [carBrandId], references: [id])
+  cars       Car[]    @relation("Car_car_model_id")
+
+  @@unique([carBrandId, name], map: "modelo_unico")
+}
+
+/// v2.3: motorización como entidad propia (RF-01.2). Un mismo motor se comparte entre modelos (ej: 1ZZ-FE en Corolla y Celica), así las piezas de motor se asocian una sola vez
+model Engine {
+  id                     BigInt                 @id @default(autoincrement())
+  /// UUIDv7
+  publicId               String                 @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Código del fabricante ej: 1ZZ-FE, F16D3, Z-TEC
+  code                   String                 @db.VarChar(50)
+  /// Fabricante del motor si difiere de la marca del vehículo
+  manufacturer           String?                @db.VarChar(100)
+  /// Cilindrada en litros ej: 1.8
+  displacementL          Decimal                @map("displacement_l") @db.Decimal(4, 1)
+  /// Ej: 4, 6, 8
+  cylinders              Int?                   @db.SmallInt
+  /// Ej: SOHC, DOHC
+  valveTrain             String?                @map("valve_train") @db.VarChar(20)
+  fuelType               EngineFuelType         @default(GASOLINE) @map("fuel_type")
+  /// Atmosférico, Turbo
+  aspiration             String?                @db.VarChar(30)
+  isActive               Boolean                @default(true) @map("is_active")
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  cars                   Car[]                  @relation("Car_engine_id")
+  productCompatibilities ProductCompatibility[] @relation("ProductCompatibility_engine_id")
+
+  @@unique([code, displacementL, fuelType], map: "motor_unico")
+}
+
+/// Aplicación vehicular: cada combinación modelo + años + motor + transmisión + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
+model Car {
+  id                     BigInt                 @id @default(autoincrement())
+  /// UUIDv7
+  publicId               String                 @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// v2.3: reemplaza car_brand_id + model (la marca se obtiene por CarModel)
+  carModelId             BigInt                 @map("car_model_id")
+  yearFrom               Int                    @map("year_from")
+  yearTo                 Int?                   @map("year_to")
+  /// v2.3: reemplaza engine varchar. Motorización (RF-01.2)
+  engineId               BigInt                 @map("engine_id")
+  /// Automático, Sincrónico
+  transmission           String?                @db.VarChar(50)
+  /// Versión o serie
+  versionTrim            String?                @map("version_trim") @db.VarChar(100)
+  isActive               Boolean                @default(true) @map("is_active")
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  carModel               CarModel               @relation("Car_car_model_id", fields: [carModelId], references: [id])
+  engine                 Engine                 @relation("Car_engine_id", fields: [engineId], references: [id])
+  clientCars             ClientCar[]            @relation("ClientCar_car_id")
+  productCompatibilities ProductCompatibility[] @relation("ProductCompatibility_car_id")
+
+  @@unique([carModelId, yearFrom, engineId, transmission, versionTrim], map: "car_unico")
+  @@index([carModelId, yearFrom, yearTo], map: "car_busqueda_anio")
+}
+
+model ClientCar {
+  id           BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  partnerId    BigInt   @map("partner_id")
+  carId        BigInt   @map("car_id")
+  licensePlate String?  @map("license_plate") @db.VarChar(20)
+  vin          String?  @db.VarChar(50)
+  /// Ej: Camioneta del taller, Corolla Blanco
+  alias        String?  @db.VarChar(100)
+  notes        String?
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  partner      Partner  @relation("ClientCar_partner_id", fields: [partnerId], references: [id])
+  car          Car      @relation("ClientCar_car_id", fields: [carId], references: [id])
+}
+
+model CategoryUnitMeasure {
+  id           BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  name         String        @db.VarChar(20)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  unitMeasures UnitMeasure[] @relation("UnitMeasure_category_id")
+}
+
+model UnitMeasure {
+  id            BigInt              @id @default(autoincrement())
+  /// UUIDv7
+  publicId      String              @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  categoryId    BigInt              @map("category_id")
+  /// UND, PAR, KIT, LT, JGO
+  code          String              @unique @db.VarChar(20)
+  name          String              @db.VarChar(50)
+  allowDecimals Boolean             @default(false) @map("allow_decimals")
+  type          UnitMeasureType
+  equivalent    Decimal?            @db.Decimal(16, 4)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  category      CategoryUnitMeasure @relation("UnitMeasure_category_id", fields: [categoryId], references: [id])
+  products      Product[]           @relation("Product_unit_measure_id")
+}
+
+/// Árbol estilo RockAuto: sistema (Motor, Tren delantero, Combustible, Frenos) > grupo > tipo de pieza (ej: Combustible > Tanque de gasolina). Tras filtrar por vehículo, el menú muestra solo las ramas con productos compatibles o universales
+model ProductCategory {
+  id                        BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId                  String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  parentId                  BigInt?           @map("parent_id")
+  /// Ej: Frenos, Suspensión, Motor, Eléctrico
+  name                      String            @db.VarChar(150)
+  /// v2.3: identificador para URL y filtros ej: motor/filtros/filtro-de-aceite
+  slug                      String            @unique @db.VarChar(150)
+  /// v2.3: orden en el menú de categorías
+  sortOrder                 Int               @default(0) @map("sort_order")
+  /// Plazo de cobertura por categoría según RN-11
+  warrantyCoverageDays      Int               @default(30) @map("warranty_coverage_days")
+  /// Variable técnica exigida en búsquedas ambiguas (RN-01) ej: Diámetro disco / Nro Dientes
+  determinantVariableName   String?           @map("determinant_variable_name") @db.VarChar(150)
+  isActive                  Boolean           @default(true) @map("is_active")
+  createdAt                 DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  parent                    ProductCategory?  @relation("ProductCategory_parent_id", fields: [parentId], references: [id])
+  productCategoriesAsParent ProductCategory[] @relation("ProductCategory_parent_id")
+  products                  Product[]         @relation("Product_category_id")
+  controlQueries            ControlQuery[]    @relation("ControlQuery_category_id")
+  priceListRules            PriceListRule[]   @relation("PriceListRule_product_category_id")
+
+  @@unique([parentId, name], map: "categoria_nombre_unico")
+  @@index([parentId, sortOrder], map: "categoria_menu")
+}
+
+model Product {
+  id                                     BigInt                      @id @default(autoincrement())
+  /// UUIDv7
+  publicId                               String                      @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  categoryId                             BigInt                      @map("category_id")
+  unitMeasureId                          BigInt                      @map("unit_measure_id")
+  taxId                                  BigInt?                     @map("tax_id")
+  /// Código original OEM (RF-01.1)
+  oemCode                                String                      @map("oem_code") @db.VarChar(100)
+  /// Código interno / código de barras en almacén
+  internalSku                            String                      @unique @map("internal_sku") @db.VarChar(100)
+  name                                   String                      @db.VarChar(250)
+  description                            String?
+  /// Marca del fabricante de la pieza ej: Denso, Gabriel, Moog
+  manufacturerBrand                      String                      @map("manufacturer_brand") @db.VarChar(100)
+  /// UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)
+  fitmentType                            ProductFitmentType          @default(SPECIFIC) @map("fitment_type")
+  /// Atributos técnicos clave-valor para validar RN-01. En universales guarda la especificación que define el uso (ej: {"viscosidad":"15W40"}, {"tipo_bombillo":"H4"})
+  technicalSpecs                         Json?                       @map("technical_specs")
+  /// Vector de la descripción para la búsqueda asistida
+  embedding                              Unsupported("vector(768)")?
+  /// Precio de lista en USD
+  priceUsd                               Decimal                     @map("price_usd") @db.Decimal(18, 2)
+  /// Oculto al público (RN-19)
+  costUsd                                Decimal                     @default(0) @map("cost_usd") @db.Decimal(18, 2)
+  /// Copia de lectura rápida; la fuente de verdad es StockQuant y se recalcula en la misma transacción
+  qtyAvailable                           Decimal                     @default(0) @map("qty_available") @db.Decimal(18, 3)
+  /// Reservado en pedidos en curso
+  qtyReserved                            Decimal                     @default(0) @map("qty_reserved") @db.Decimal(18, 3)
+  /// Excluido de la venta por garantía/devolución
+  qtyInCustody                           Decimal                     @default(0) @map("qty_in_custody") @db.Decimal(18, 3)
+  /// Excluido de la venta por daño
+  qtyDamaged                             Decimal                     @default(0) @map("qty_damaged") @db.Decimal(18, 3)
+  isActive                               Boolean                     @default(true) @map("is_active")
+  createdAt                              DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                              DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  category                               ProductCategory             @relation("Product_category_id", fields: [categoryId], references: [id])
+  unitMeasure                            UnitMeasure                 @relation("Product_unit_measure_id", fields: [unitMeasureId], references: [id])
+  tax                                    Tax?                        @relation("Product_tax_id", fields: [taxId], references: [id])
+  productAlternateCodes                  ProductAlternateCode[]      @relation("ProductAlternateCode_product_id")
+  productEquivalencesAsProduct           ProductEquivalence[]        @relation("ProductEquivalence_product_id")
+  productEquivalencesAsEquivalentProduct ProductEquivalence[]        @relation("ProductEquivalence_equivalent_product_id")
+  productCompatibilities                 ProductCompatibility[]      @relation("ProductCompatibility_product_id")
+  controlQueries                         ControlQuery[]              @relation("ControlQuery_expected_product_id")
+  assistantQueries                       AssistantQuery[]            @relation("AssistantQuery_chosen_product_id")
+  lots                                   Lot[]                       @relation("Lot_product_id")
+  stockQuants                            StockQuant[]                @relation("StockQuant_product_id")
+  stockReservations                      StockReservation[]          @relation("StockReservation_product_id")
+  repositionRules                        RepositionRule[]            @relation("RepositionRule_product_id")
+  stockMoves                             StockMove[]                 @relation("StockMove_product_id")
+  stockInventoryCountLines               StockInventoryCountLine[]   @relation("StockInventoryCountLine_product_id")
+  stockLayers                            StockLayer[]                @relation("StockLayer_product_id")
+  purchaseLines                          PurchaseLine[]              @relation("PurchaseLine_product_id")
+  priceListRules                         PriceListRule[]             @relation("PriceListRule_product_id")
+  promotionLines                         PromotionLine[]             @relation("PromotionLine_product_id")
+  saleLines                              SaleLine[]                  @relation("SaleLine_product_id")
+  invoiceLines                           InvoiceLine[]               @relation("InvoiceLine_product_id")
+  warrantyClaims                         WarrantyClaim[]             @relation("WarrantyClaim_product_id")
+}
+
+model TechnicalSource {
+  id                              BigInt                 @id @default(autoincrement())
+  /// UUIDv7
+  publicId                        String                 @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: Catálogo Denso 2026, Manual Equivalencias Gabriel
+  title                           String                 @db.VarChar(250)
+  /// SUPPLIER_CATALOG, OEM_MANUAL, INTERNAL_VERIFIED_CASE
+  sourceType                      String                 @map("source_type") @db.VarChar(50)
+  version                         String                 @db.VarChar(50)
+  /// Ruta al documento PDF/corpus cargado
+  fileUrl                         String?                @map("file_url")
+  /// Trazabilidad de versión reemplazada (SE-04)
+  replacesSourceId                BigInt?                @unique @map("replaces_source_id")
+  /// Resultado de ControlQueryRun: 90 % de aciertos en los tres primeros (RN-25)
+  controlQueriesPassed            Boolean                @default(false) @map("control_queries_passed")
+  /// Responsable que activa la fuente (RN-25)
+  publishedBy                     BigInt?                @map("published_by")
+  publishedAt                     DateTime?              @map("published_at") @db.Timestamptz(6)
+  /// Retiro al ser reemplazada
+  retiredAt                       DateTime?              @map("retired_at") @db.Timestamptz(6)
+  /// Se activa solo publicada y con control aprobado (F2)
+  isActive                        Boolean                @default(false) @map("is_active")
+  uploadedBy                      BigInt                 @map("uploaded_by")
+  createdAt                       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                       DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  replacesSource                  TechnicalSource?       @relation("TechnicalSource_replaces_source_id", fields: [replacesSourceId], references: [id])
+  publishedByUser                 User?                  @relation("TechnicalSource_published_by", fields: [publishedBy], references: [id])
+  uploadedByUser                  User                   @relation("TechnicalSource_uploaded_by", fields: [uploadedBy], references: [id])
+  technicalSourceAsReplacesSource TechnicalSource?       @relation("TechnicalSource_replaces_source_id")
+  productAlternateCodes           ProductAlternateCode[] @relation("ProductAlternateCode_technical_source_id")
+  productEquivalences             ProductEquivalence[]   @relation("ProductEquivalence_technical_source_id")
+  productCompatibilities          ProductCompatibility[] @relation("ProductCompatibility_technical_source_id")
+  knowledgeChunks                 KnowledgeChunk[]       @relation("KnowledgeChunk_technical_source_id")
+  controlQueries                  ControlQuery[]         @relation("ControlQuery_technical_source_id")
+  controlQueryRuns                ControlQueryRun[]      @relation("ControlQueryRun_technical_source_id")
+
+  @@unique([title, version], map: "fuente_version_unica")
+}
+
+model ProductAlternateCode {
+  id                BigInt          @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String          @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId         BigInt          @map("product_id")
+  alternateCode     String          @map("alternate_code") @db.VarChar(100)
+  brandReference    String?         @map("brand_reference") @db.VarChar(100)
+  /// Fuente obligatoria según RN-02
+  technicalSourceId BigInt          @map("technical_source_id")
+  createdBy         BigInt          @map("created_by")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  product           Product         @relation("ProductAlternateCode_product_id", fields: [productId], references: [id])
+  technicalSource   TechnicalSource @relation("ProductAlternateCode_technical_source_id", fields: [technicalSourceId], references: [id])
+  createdByUser     User            @relation("ProductAlternateCode_created_by", fields: [createdBy], references: [id])
+
+  @@unique([productId, alternateCode, brandReference], map: "alt_code_unico")
+}
+
+model ProductEquivalence {
+  id                  BigInt          @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String          @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId           BigInt          @map("product_id")
+  equivalentProductId BigInt          @map("equivalent_product_id")
+  /// Fuente obligatoria (RN-02)
+  technicalSourceId   BigInt          @map("technical_source_id")
+  notes               String?
+  isBidirectional     Boolean         @default(true) @map("is_bidirectional")
+  createdBy           BigInt          @map("created_by")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  product             Product         @relation("ProductEquivalence_product_id", fields: [productId], references: [id])
+  equivalentProduct   Product         @relation("ProductEquivalence_equivalent_product_id", fields: [equivalentProductId], references: [id])
+  technicalSource     TechnicalSource @relation("ProductEquivalence_technical_source_id", fields: [technicalSourceId], references: [id])
+  createdByUser       User            @relation("ProductEquivalence_created_by", fields: [createdBy], references: [id])
+
+  @@unique([productId, equivalentProductId])
+}
+
+/// Búsqueda por vehículo X (v2.3): productos con car_id = X, más los de engine_id = X.engine_id, más los UNIVERSAL de la categoría elegida
+model ProductCompatibility {
+  id                       BigInt          @id @default(autoincrement())
+  /// UUIDv7
+  publicId                 String          @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Solo productos con fitment_type = SPECIFIC (validación en backend / trigger)
+  productId                BigInt          @map("product_id")
+  /// Compatibilidad con un vehículo concreto
+  carId                    BigInt?         @map("car_id")
+  /// v2.3: compatibilidad con todo vehículo que lleve este motor (filtros, correas, bujías, empacaduras)
+  engineId                 BigInt?         @map("engine_id")
+  /// Fuente técnica obligatoria (RN-02)
+  technicalSourceId        BigInt          @map("technical_source_id")
+  /// Valor de la variable que define ProductCategory.determinant_variable_name (una por categoría). Obligatorio si la categoría define variable; nulo si no (validación en backend). Ej: Delantero Derecho, 90A
+  determinantVariableValue String?         @map("determinant_variable_value") @db.VarChar(150)
+  notes                    String?
+  verifiedBy               BigInt          @map("verified_by")
+  createdAt                DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  product                  Product         @relation("ProductCompatibility_product_id", fields: [productId], references: [id])
+  car                      Car?            @relation("ProductCompatibility_car_id", fields: [carId], references: [id])
+  engine                   Engine?         @relation("ProductCompatibility_engine_id", fields: [engineId], references: [id])
+  technicalSource          TechnicalSource @relation("ProductCompatibility_technical_source_id", fields: [technicalSourceId], references: [id])
+  verifiedByUser           User            @relation("ProductCompatibility_verified_by", fields: [verifiedBy], references: [id])
+
+  @@index([carId], map: "compat_por_vehiculo")
+  @@index([engineId], map: "compat_por_motor")
+}
+
+model KnowledgeChunk {
+  id                  BigInt                     @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String                     @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  technicalSourceId   BigInt?                    @map("technical_source_id")
+  /// Exactamente uno de los dos orígenes
+  procedureDocumentId BigInt?                    @map("procedure_document_id")
+  page                Int?
+  section             String?                    @db.VarChar(250)
+  /// Fragmento de ~400 tokens en Markdown
+  content             String
+  /// Marca, categoría y códigos mencionados
+  metadata            Json?
+  /// Texto completo en español
+  contentTsv          Unsupported("tsvector")?   @map("content_tsv")
+  /// EmbeddingGemma; índice HNSW
+  embedding           Unsupported("vector(768)")
+  /// false al retirarse la versión de su fuente
+  isActive            Boolean                    @default(true) @map("is_active")
+  createdAt           DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                   @default(now()) @map("updated_at") @db.Timestamptz(6)
+  technicalSource     TechnicalSource?           @relation("KnowledgeChunk_technical_source_id", fields: [technicalSourceId], references: [id])
+  procedureDocument   ProcedureDocument?         @relation("KnowledgeChunk_procedure_document_id", fields: [procedureDocumentId], references: [id])
+}
+
+model ControlQuery {
+  id                BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  technicalSourceId BigInt            @map("technical_source_id")
+  question          String
+  expectedProductId BigInt?           @map("expected_product_id")
+  /// Página o código que debe recuperarse
+  expectedReference String?           @map("expected_reference") @db.VarChar(250)
+  /// Permite estratificar las consultas por categoría
+  categoryId        BigInt?           @map("category_id")
+  createdBy         BigInt            @map("created_by")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  technicalSource   TechnicalSource   @relation("ControlQuery_technical_source_id", fields: [technicalSourceId], references: [id])
+  expectedProduct   Product?          @relation("ControlQuery_expected_product_id", fields: [expectedProductId], references: [id])
+  category          ProductCategory?  @relation("ControlQuery_category_id", fields: [categoryId], references: [id])
+  createdByUser     User              @relation("ControlQuery_created_by", fields: [createdBy], references: [id])
+  controlQueryRuns  ControlQueryRun[] @relation("ControlQueryRun_control_query_id")
+}
+
+model ControlQueryRun {
+  id                BigInt          @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String          @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  controlQueryId    BigInt          @map("control_query_id")
+  /// Revisión de la fuente evaluada (F3)
+  technicalSourceId BigInt          @map("technical_source_id")
+  /// Agrupa las 20 consultas de una corrida (F3)
+  runBatchId        String          @map("run_batch_id") @db.Uuid
+  /// Nombre y versión del modelo de embeddings; valor pendiente de confirmación del Líder IA (F3)
+  embeddingModel    String          @map("embedding_model") @db.VarChar(100)
+  /// Posición del primer resultado correcto; nulo si no aparece
+  hitRank           Int?            @map("hit_rank")
+  /// true si hit_rank <= 3
+  passed            Boolean
+  executedAt        DateTime        @default(now()) @map("executed_at") @db.Timestamptz(6)
+  controlQuery      ControlQuery    @relation("ControlQueryRun_control_query_id", fields: [controlQueryId], references: [id])
+  technicalSource   TechnicalSource @relation("ControlQueryRun_technical_source_id", fields: [technicalSourceId], references: [id])
+}
+
+model AssistantQuery {
+  id              BigInt               @id @default(autoincrement())
+  /// UUIDv7
+  publicId        String               @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Nulo para visitantes
+  userId          BigInt?              @map("user_id")
+  channel         SalesChannel
+  /// TEXT, VOICE, IMAGE
+  inputType       String               @map("input_type") @db.VarChar(10)
+  /// Texto escrito o transcrito
+  inputText       String?              @map("input_text")
+  /// Datos extraídos de la consulta
+  interpretation  Json?
+  status          AssistantQueryStatus
+  /// Candidatos con confianza y fuentes citadas
+  candidates      Json?
+  /// Decisión humana: candidato confirmado
+  chosenProductId BigInt?              @map("chosen_product_id")
+  traceId         String               @map("trace_id") @db.VarChar(64)
+  responseMs      Int?                 @map("response_ms")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user            User?                @relation("AssistantQuery_user_id", fields: [userId], references: [id])
+  chosenProduct   Product?             @relation("AssistantQuery_chosen_product_id", fields: [chosenProductId], references: [id])
+}
+
+model Warehouse {
+  id                   BigInt                @id @default(autoincrement())
+  /// UUIDv7
+  publicId             String                @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  code                 String                @unique @db.VarChar(20)
+  name                 String                @db.VarChar(150)
+  address              String?
+  isActive             Boolean               @default(true) @map("is_active")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  stockLocations       StockLocation[]       @relation("StockLocation_warehouse_id")
+  repositionRules      RepositionRule[]      @relation("RepositionRule_warehouse_id")
+  stockInventoryCounts StockInventoryCount[] @relation("StockInventoryCount_warehouse_id")
+  poses                POS[]                 @relation("POS_warehouse_id")
+}
+
+model StockLocation {
+  id                             BigInt                @id @default(autoincrement())
+  /// UUIDv7
+  publicId                       String                @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  warehouseId                    BigInt                @map("warehouse_id")
+  parentId                       BigInt?               @map("parent_id")
+  /// Ej: PASILLO-A-EST-01, CUSTODIA-GARANTIA
+  code                           String                @unique @db.VarChar(50)
+  name                           String                @db.VarChar(150)
+  locationType                   StockLocationType     @map("location_type")
+  /// false para ubicaciones de custodia o dañados (RF-03.5)
+  isSellable                     Boolean               @default(true) @map("is_sellable")
+  isActive                       Boolean               @default(true) @map("is_active")
+  createdAt                      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  warehouse                      Warehouse             @relation("StockLocation_warehouse_id", fields: [warehouseId], references: [id])
+  parent                         StockLocation?        @relation("StockLocation_parent_id", fields: [parentId], references: [id])
+  stockLocationsAsParent         StockLocation[]       @relation("StockLocation_parent_id")
+  stockQuants                    StockQuant[]          @relation("StockQuant_location_id")
+  stockReservations              StockReservation[]    @relation("StockReservation_location_id")
+  stockPickingsAsSourceLocation  StockPicking[]        @relation("StockPicking_source_location_id")
+  stockPickingsAsDestLocation    StockPicking[]        @relation("StockPicking_dest_location_id")
+  stockMovesAsSourceLocation     StockMove[]           @relation("StockMove_source_location_id")
+  stockMovesAsDestLocation       StockMove[]           @relation("StockMove_dest_location_id")
+  stockMoveLinesAsSourceLocation StockMoveLine[]       @relation("StockMoveLine_source_location_id")
+  stockMoveLinesAsDestLocation   StockMoveLine[]       @relation("StockMoveLine_dest_location_id")
+  stockInventoryCounts           StockInventoryCount[] @relation("StockInventoryCount_location_id")
+}
+
+model Lot {
+  id                       BigInt                    @id @default(autoincrement())
+  /// UUIDv7
+  publicId                 String                    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId                BigInt                    @map("product_id")
+  lotNumber                String                    @map("lot_number") @db.VarChar(100)
+  expirationDate           DateTime?                 @map("expiration_date") @db.Date
+  qty                      Decimal                   @default(0) @db.Decimal(18, 3)
+  createdAt                DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  product                  Product                   @relation("Lot_product_id", fields: [productId], references: [id])
+  stockQuants              StockQuant[]              @relation("StockQuant_lot_id")
+  stockMoveLines           StockMoveLine[]           @relation("StockMoveLine_lot_id")
+  stockInventoryCountLines StockInventoryCountLine[] @relation("StockInventoryCountLine_lot_id")
+}
+
+model StockQuant {
+  id          BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId    String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId   BigInt        @map("product_id")
+  locationId  BigInt        @map("location_id")
+  lotId       BigInt?       @map("lot_id")
+  condition   ItemCondition @default(AVAILABLE)
+  qtyOnHand   Decimal       @default(0) @map("qty_on_hand") @db.Decimal(18, 3)
+  qtyReserved Decimal       @default(0) @map("qty_reserved") @db.Decimal(18, 3)
+  updatedAt   DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  product     Product       @relation("StockQuant_product_id", fields: [productId], references: [id])
+  location    StockLocation @relation("StockQuant_location_id", fields: [locationId], references: [id])
+  lot         Lot?          @relation("StockQuant_lot_id", fields: [lotId], references: [id])
+
+  @@unique([productId, locationId, lotId, condition], map: "quant_unico")
+}
+
+model StockReservation {
+  id             BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId       String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  saleId         BigInt            @map("sale_id")
+  saleLineId     BigInt            @map("sale_line_id")
+  productId      BigInt            @map("product_id")
+  locationId     BigInt            @map("location_id")
+  qty            Decimal           @db.Decimal(18, 3)
+  status         ReservationStatus @default(ACTIVE)
+  /// Plazo configurable (RN-21, RF-03.6)
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz(6)
+  /// PAYMENT_REJECTED, ORDER_CANCELLED, EXPIRED
+  releaseReason  String?           @map("release_reason") @db.VarChar(50)
+  /// Salida que consumió la reserva (D5)
+  consumedMoveId BigInt?           @map("consumed_move_id")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  sale           Sale              @relation("StockReservation_sale_id", fields: [saleId], references: [id])
+  saleLine       SaleLine          @relation("StockReservation_sale_line_id", fields: [saleLineId], references: [id])
+  product        Product           @relation("StockReservation_product_id", fields: [productId], references: [id])
+  location       StockLocation     @relation("StockReservation_location_id", fields: [locationId], references: [id])
+  consumedMove   StockMove?        @relation("StockReservation_consumed_move_id", fields: [consumedMoveId], references: [id])
+}
+
+model RepositionRule {
+  id                  BigInt    @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId           BigInt    @map("product_id")
+  warehouseId         BigInt    @map("warehouse_id")
+  preferredSupplierId BigInt?   @map("preferred_supplier_id")
+  /// Punto de pedido (SE-05)
+  minQty              Decimal   @map("min_qty") @db.Decimal(18, 3)
+  maxQty              Decimal   @map("max_qty") @db.Decimal(18, 3)
+  /// Índice de rotación calculado (RF-02.2)
+  rotationIndex       Decimal?  @default(0) @map("rotation_index") @db.Decimal(10, 4)
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  product             Product   @relation("RepositionRule_product_id", fields: [productId], references: [id])
+  warehouse           Warehouse @relation("RepositionRule_warehouse_id", fields: [warehouseId], references: [id])
+  preferredSupplier   Partner?  @relation("RepositionRule_preferred_supplier_id", fields: [preferredSupplierId], references: [id])
+}
+
+model ReasonStockMove {
+  id                       BigInt                    @id @default(autoincrement())
+  /// UUIDv7
+  publicId                 String                    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF
+  code                     String                    @unique @db.VarChar(50)
+  name                     String                    @db.VarChar(150)
+  /// true para ajustes y mermas según RN-10
+  requiresApproval         Boolean                   @default(false) @map("requires_approval")
+  createdAt                DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  stockPickings            StockPicking[]            @relation("StockPicking_reason_id")
+  stockInventoryCountLines StockInventoryCountLine[] @relation("StockInventoryCountLine_reason_id")
+}
+
+model StockPicking {
+  id               BigInt               @id @default(autoincrement())
+  /// UUIDv7 generado por el cliente; clave de idempotencia
+  publicId         String               @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  pickingNumber    String               @unique @map("picking_number") @db.VarChar(50)
+  pickingType      PickingType          @map("picking_type")
+  status           PickingStatus        @default(DRAFT)
+  /// Origen de la mercancía
+  sourceLocationId BigInt               @map("source_location_id")
+  /// Destino de la mercancía
+  destLocationId   BigInt               @map("dest_location_id")
+  /// Obligatorio en recepciones de compra (RN-09)
+  purchaseId       BigInt?              @map("purchase_id")
+  /// Salida única al confirmar venta (RN-14)
+  saleId           BigInt?              @map("sale_id")
+  /// Obligatorio en entradas por reclamo (RN-09)
+  warrantyClaimId  BigInt?              @map("warranty_claim_id")
+  /// Vínculo cuando proviene de ajuste aprobado (RN-10)
+  inventoryCountId BigInt?              @map("inventory_count_id")
+  reasonId         BigInt               @map("reason_id")
+  createdBy        BigInt               @map("created_by")
+  /// Supervisor que aprueba en caso de ajuste/merma (SE-08)
+  approvedBy       BigInt?              @map("approved_by")
+  approvalReason   String?              @map("approval_reason")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt      DateTime?            @map("completed_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  sourceLocation   StockLocation        @relation("StockPicking_source_location_id", fields: [sourceLocationId], references: [id])
+  destLocation     StockLocation        @relation("StockPicking_dest_location_id", fields: [destLocationId], references: [id])
+  purchase         Purchase?            @relation("StockPicking_purchase_id", fields: [purchaseId], references: [id])
+  sale             Sale?                @relation("StockPicking_sale_id", fields: [saleId], references: [id])
+  warrantyClaim    WarrantyClaim?       @relation("StockPicking_warranty_claim_id", fields: [warrantyClaimId], references: [id])
+  inventoryCount   StockInventoryCount? @relation("StockPicking_inventory_count_id", fields: [inventoryCountId], references: [id])
+  reason           ReasonStockMove      @relation("StockPicking_reason_id", fields: [reasonId], references: [id])
+  createdByUser    User                 @relation("StockPicking_created_by", fields: [createdBy], references: [id])
+  approvedByUser   User?                @relation("StockPicking_approved_by", fields: [approvedBy], references: [id])
+  stockMoves       StockMove[]          @relation("StockMove_picking_id")
+}
+
+model StockMove {
+  id                      BigInt             @id @default(autoincrement())
+  /// UUIDv7
+  publicId                String             @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  pickingId               BigInt             @map("picking_id")
+  productId               BigInt             @map("product_id")
+  sourceLocationId        BigInt             @map("source_location_id")
+  destLocationId          BigInt             @map("dest_location_id")
+  /// Cantidad ordenada o esperada (SE-07)
+  expectedQty             Decimal            @map("expected_qty") @db.Decimal(18, 3)
+  /// Cantidad física real recibida/movida
+  doneQty                 Decimal            @default(0) @map("done_qty") @db.Decimal(18, 3)
+  unitCostUsd             Decimal            @default(0) @map("unit_cost_usd") @db.Decimal(18, 2)
+  /// Línea de compra que atiende (D4)
+  purchaseLineId          BigInt?            @map("purchase_line_id")
+  /// Línea de venta que atiende (D4)
+  saleLineId              BigInt?            @map("sale_line_id")
+  /// Movimiento que revierte (D4)
+  reversesMoveId          BigInt?            @unique @map("reverses_move_id")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  picking                 StockPicking       @relation("StockMove_picking_id", fields: [pickingId], references: [id])
+  product                 Product            @relation("StockMove_product_id", fields: [productId], references: [id])
+  sourceLocation          StockLocation      @relation("StockMove_source_location_id", fields: [sourceLocationId], references: [id])
+  destLocation            StockLocation      @relation("StockMove_dest_location_id", fields: [destLocationId], references: [id])
+  purchaseLine            PurchaseLine?      @relation("StockMove_purchase_line_id", fields: [purchaseLineId], references: [id])
+  saleLine                SaleLine?          @relation("StockMove_sale_line_id", fields: [saleLineId], references: [id])
+  reversesMove            StockMove?         @relation("StockMove_reverses_move_id", fields: [reversesMoveId], references: [id])
+  stockReservations       StockReservation[] @relation("StockReservation_consumed_move_id")
+  stockMoveAsReversesMove StockMove?         @relation("StockMove_reverses_move_id")
+  stockMoveLines          StockMoveLine[]    @relation("StockMoveLine_stock_move_id")
+  stockLayers             StockLayer[]       @relation("StockLayer_stock_move_id")
+}
+
+model StockMoveLine {
+  id               BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  stockMoveId      BigInt        @map("stock_move_id")
+  lotId            BigInt?       @map("lot_id")
+  sourceLocationId BigInt        @map("source_location_id")
+  destLocationId   BigInt        @map("dest_location_id")
+  /// Disponible, dañada o en custodia (RF-03.2)
+  condition        ItemCondition @default(AVAILABLE)
+  qty              Decimal       @db.Decimal(18, 3)
+  /// Trazabilidad de lectura móvil (SE-07)
+  scannedByCamera  Boolean       @default(false) @map("scanned_by_camera")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  stockMove        StockMove     @relation("StockMoveLine_stock_move_id", fields: [stockMoveId], references: [id])
+  lot              Lot?          @relation("StockMoveLine_lot_id", fields: [lotId], references: [id])
+  sourceLocation   StockLocation @relation("StockMoveLine_source_location_id", fields: [sourceLocationId], references: [id])
+  destLocation     StockLocation @relation("StockMoveLine_dest_location_id", fields: [destLocationId], references: [id])
+}
+
+model StockInventoryCount {
+  id                       BigInt                    @id @default(autoincrement())
+  /// UUIDv7
+  publicId                 String                    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  warehouseId              BigInt                    @map("warehouse_id")
+  locationId               BigInt                    @map("location_id")
+  status                   InventoryCountStatus      @default(IN_PROGRESS)
+  countedBy                BigInt                    @map("counted_by")
+  /// Gerente/Supervisor que aprueba el ajuste (RN-10)
+  reviewedBy               BigInt?                   @map("reviewed_by")
+  /// Causa documentada obligatoria para aprobar diferencias (RF-03.4)
+  investigationCause       String?                   @map("investigation_cause")
+  countedAt                DateTime                  @default(now()) @map("counted_at") @db.Timestamptz(6)
+  reviewedAt               DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  updatedAt                DateTime                  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  warehouse                Warehouse                 @relation("StockInventoryCount_warehouse_id", fields: [warehouseId], references: [id])
+  location                 StockLocation             @relation("StockInventoryCount_location_id", fields: [locationId], references: [id])
+  countedByUser            User                      @relation("StockInventoryCount_counted_by", fields: [countedBy], references: [id])
+  reviewedByUser           User?                     @relation("StockInventoryCount_reviewed_by", fields: [reviewedBy], references: [id])
+  stockPickings            StockPicking[]            @relation("StockPicking_inventory_count_id")
+  stockInventoryCountLines StockInventoryCountLine[] @relation("StockInventoryCountLine_inventory_count_id")
+}
+
+model StockInventoryCountLine {
+  id               BigInt              @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String              @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  inventoryCountId BigInt              @map("inventory_count_id")
+  productId        BigInt              @map("product_id")
+  lotId            BigInt?             @map("lot_id")
+  /// Existencia en sistema al momento del conteo
+  systemQty        Decimal             @map("system_qty") @db.Decimal(18, 3)
+  /// Cantidad contada físicamente
+  countedQty       Decimal             @map("counted_qty") @db.Decimal(18, 3)
+  /// counted_qty - system_qty
+  differenceQty    Decimal             @map("difference_qty") @db.Decimal(18, 3)
+  reasonId         BigInt?             @map("reason_id")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  inventoryCount   StockInventoryCount @relation("StockInventoryCountLine_inventory_count_id", fields: [inventoryCountId], references: [id])
+  product          Product             @relation("StockInventoryCountLine_product_id", fields: [productId], references: [id])
+  lot              Lot?                @relation("StockInventoryCountLine_lot_id", fields: [lotId], references: [id])
+  reason           ReasonStockMove?    @relation("StockInventoryCountLine_reason_id", fields: [reasonId], references: [id])
+}
+
+model StockLayer {
+  id           BigInt    @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String    @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  productId    BigInt    @map("product_id")
+  stockMoveId  BigInt    @map("stock_move_id")
+  initialQty   Decimal   @map("initial_qty") @db.Decimal(18, 3)
+  remainingQty Decimal   @map("remaining_qty") @db.Decimal(18, 3)
+  unitCostUsd  Decimal   @map("unit_cost_usd") @db.Decimal(18, 2)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  product      Product   @relation("StockLayer_product_id", fields: [productId], references: [id])
+  stockMove    StockMove @relation("StockLayer_stock_move_id", fields: [stockMoveId], references: [id])
+}
+
+model Purchase {
+  id                BigInt         @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String         @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  orderNumber       String         @unique @map("order_number") @db.VarChar(50)
+  supplierId        BigInt         @map("supplier_id")
+  currencyId        BigInt         @map("currency_id")
+  rateId            BigInt?        @map("rate_id")
+  exchangeRateValue Decimal        @default(1) @map("exchange_rate_value") @db.Decimal(18, 6)
+  status            PurchaseStatus @default(DRAFT)
+  /// Justificación de reposición (SE-06)
+  justification     String?
+  subtotalUsd       Decimal        @map("subtotal_usd") @db.Decimal(18, 2)
+  taxTotalUsd       Decimal        @default(0) @map("tax_total_usd") @db.Decimal(18, 2)
+  totalUsd          Decimal        @map("total_usd") @db.Decimal(18, 2)
+  createdBy         BigInt         @map("created_by")
+  /// Gerente que aprueba o rechaza (RF-02.4)
+  reviewedBy        BigInt?        @map("reviewed_by")
+  /// Motivo obligatorio en caso de rechazo (SE-06)
+  reviewReason      String?        @map("review_reason")
+  reviewedAt        DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  supplier          Partner        @relation("Purchase_supplier_id", fields: [supplierId], references: [id])
+  currency          Currency       @relation("Purchase_currency_id", fields: [currencyId], references: [id])
+  rate              Rate?          @relation("Purchase_rate_id", fields: [rateId], references: [id])
+  createdByUser     User           @relation("Purchase_created_by", fields: [createdBy], references: [id])
+  reviewedByUser    User?          @relation("Purchase_reviewed_by", fields: [reviewedBy], references: [id])
+  stockPickings     StockPicking[] @relation("StockPicking_purchase_id")
+  purchaseLines     PurchaseLine[] @relation("PurchaseLine_purchase_id")
+  invoices          Invoice[]      @relation("Invoice_purchase_id")
+}
+
+model PurchaseLine {
+  id                 BigInt      @id @default(autoincrement())
+  /// UUIDv7
+  publicId           String      @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  purchaseId         BigInt      @map("purchase_id")
+  productId          BigInt      @map("product_id")
+  orderedQty         Decimal     @map("ordered_qty") @db.Decimal(18, 3)
+  receivedQty        Decimal     @default(0) @map("received_qty") @db.Decimal(18, 3)
+  unitCostUsd        Decimal     @map("unit_cost_usd") @db.Decimal(18, 2)
+  subtotalWithTaxUsd Decimal     @map("subtotal_with_tax_usd") @db.Decimal(18, 2)
+  subtotalUsd        Decimal     @map("subtotal_usd") @db.Decimal(18, 2)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  purchase           Purchase    @relation("PurchaseLine_purchase_id", fields: [purchaseId], references: [id])
+  product            Product     @relation("PurchaseLine_product_id", fields: [productId], references: [id])
+  stockMoves         StockMove[] @relation("StockMove_purchase_line_id")
+}
+
+/// v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
+/// 1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+/// 2. Regla del producto con el mayor min_qty <= cantidad.
+/// 3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
+/// 4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
+/// El precio resultante se congela en SaleLine.unit_price_usd.
+model PriceList {
+  id                   BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId             String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ej: PUBLICO, TALLER, FLOTA, MAYORISTA
+  code                 String            @unique @db.VarChar(30)
+  name                 String            @db.VarChar(150)
+  description          String?
+  /// Ajuste general sobre Product.price_usd: -10 = 10 % de descuento, 15 = 15 % de recargo
+  defaultAdjustmentPct Decimal           @default(0) @map("default_adjustment_pct") @db.Decimal(6, 2)
+  /// Si se indica, es la lista por defecto de esa categoría de cliente (una lista por categoría)
+  customerCategory     CustomerCategory? @unique @map("customer_category")
+  /// Inicio de vigencia; nulo = desde siempre
+  validFrom            DateTime?         @map("valid_from") @db.Timestamptz(6)
+  /// Fin de vigencia; nulo = sin vencimiento
+  validTo              DateTime?         @map("valid_to") @db.Timestamptz(6)
+  isActive             Boolean           @default(true) @map("is_active")
+  createdBy            BigInt            @map("created_by")
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUser        User              @relation("PriceList_created_by", fields: [createdBy], references: [id])
+  partners             Partner[]         @relation("Partner_price_list_id")
+  priceListRules       PriceListRule[]   @relation("PriceListRule_price_list_id")
+  sales                Sale[]            @relation("Sale_price_list_id")
+}
+
+/// v2.4: excepción de una lista. Exactamente un destino (producto o categoría) y exactamente un precio (fijo o %)
+model PriceListRule {
+  id                BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ref con delete: cascade al final de la tabla
+  priceListId       BigInt           @map("price_list_id")
+  /// Excepción para un producto
+  productId         BigInt?          @map("product_id")
+  /// Excepción para una categoría y sus subcategorías
+  productCategoryId BigInt?          @map("product_category_id")
+  /// Cantidad mínima para aplicar la regla (precios por volumen)
+  minQty            Decimal          @default(1) @map("min_qty") @db.Decimal(18, 3)
+  /// Precio exacto en USD
+  fixedPriceUsd     Decimal?         @map("fixed_price_usd") @db.Decimal(18, 2)
+  /// Ajuste sobre Product.price_usd; reemplaza al default_adjustment_pct de la lista
+  adjustmentPct     Decimal?         @map("adjustment_pct") @db.Decimal(6, 2)
+  createdBy         BigInt           @map("created_by")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUser     User             @relation("PriceListRule_created_by", fields: [createdBy], references: [id])
+  priceList         PriceList        @relation("PriceListRule_price_list_id", fields: [priceListId], references: [id], onDelete: Cascade)
+  product           Product?         @relation("PriceListRule_product_id", fields: [productId], references: [id], onDelete: Cascade)
+  productCategory   ProductCategory? @relation("PriceListRule_product_category_id", fields: [productCategoryId], references: [id], onDelete: Cascade)
+  saleLines         SaleLine[]       @relation("SaleLine_price_list_rule_id")
+
+  @@index([productId], map: "regla_por_producto")
+  @@index([productCategoryId], map: "regla_por_categoria")
+}
+
+model Promotion {
+  id             BigInt          @id @default(autoincrement())
+  /// UUIDv7
+  publicId       String          @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  name           String          @db.VarChar(150)
+  description    String?
+  startDate      DateTime        @map("start_date") @db.Timestamptz(6)
+  endDate        DateTime        @map("end_date") @db.Timestamptz(6)
+  /// Destacada en catálogo web (RF-10.6, SC-03)
+  isActive       Boolean         @default(true) @map("is_active")
+  createdBy      BigInt          @map("created_by")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUser  User            @relation("Promotion_created_by", fields: [createdBy], references: [id])
+  promotionLines PromotionLine[] @relation("PromotionLine_promotion_id")
+}
+
+model PromotionLine {
+  id                  BigInt     @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String     @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  promotionId         BigInt     @map("promotion_id")
+  productId           BigInt     @map("product_id")
+  promotionalPriceUsd Decimal    @map("promotional_price_usd") @db.Decimal(18, 2)
+  discountPercentage  Decimal?   @map("discount_percentage") @db.Decimal(5, 2)
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  promotion           Promotion  @relation("PromotionLine_promotion_id", fields: [promotionId], references: [id])
+  product             Product    @relation("PromotionLine_product_id", fields: [productId], references: [id])
+  saleLines           SaleLine[] @relation("SaleLine_promotion_line_id")
+}
+
+model Sale {
+  id                   BigInt             @id @default(autoincrement())
+  /// UUIDv7 generado por el cliente; también es la clave de idempotencia
+  publicId             String             @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  orderNumber          String             @unique @map("order_number") @db.VarChar(50)
+  customerId           BigInt             @map("customer_id")
+  /// Vendedor en mostrador o piso
+  sellerId             BigInt?            @map("seller_id")
+  /// Si es venta presencial de mostrador
+  posSessionId         BigInt?            @map("pos_session_id")
+  channel              SalesChannel
+  status               SaleStatus         @default(QUOTATION)
+  isCreditSale         Boolean            @default(false) @map("is_credit_sale")
+  paymentTermId        BigInt?            @map("payment_term_id")
+  currencyId           BigInt             @map("currency_id")
+  rateId               BigInt             @map("rate_id")
+  /// v2.4: lista con la que se calcularon los precios; nula = precio base
+  priceListId          BigInt?            @map("price_list_id")
+  /// Tasa BCV congelada al confirmar operación (RN-04)
+  exchangeRateVes      Decimal            @map("exchange_rate_ves") @db.Decimal(18, 6)
+  subtotalUsd          Decimal            @map("subtotal_usd") @db.Decimal(18, 2)
+  discountUsd          Decimal            @default(0) @map("discount_usd") @db.Decimal(18, 2)
+  taxTotalUsd          Decimal            @default(0) @map("tax_total_usd") @db.Decimal(18, 2)
+  totalUsd             Decimal            @map("total_usd") @db.Decimal(18, 2)
+  totalVes             Decimal            @map("total_ves") @db.Decimal(18, 2)
+  /// Saldo pendiente en órdenes a crédito (RF-07.2)
+  balanceDueUsd        Decimal            @default(0) @map("balance_due_usd") @db.Decimal(18, 2)
+  /// Fecha límite si está en estado QUOTATION
+  validUntil           DateTime?          @map("valid_until") @db.Timestamptz(6)
+  creditOverrideBy     BigInt?            @map("credit_override_by")
+  creditOverrideReason String?            @map("credit_override_reason")
+  /// Supervisor que autoriza la anulación (RN-22)
+  cancelledBy          BigInt?            @map("cancelled_by")
+  /// Motivo obligatorio de anulación o cancelación (RN-22, RN-23)
+  cancelReason         String?            @map("cancel_reason")
+  cancelledAt          DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  deliveryType         DeliveryType       @default(PICKUP) @map("delivery_type")
+  fulfillmentStatus    FulfillmentStatus  @default(RECEIVED) @map("fulfillment_status")
+  /// Obligatorio si delivery_type = DELIVERY (GC-05)
+  deliveryAddress      String?            @map("delivery_address")
+  /// Receptor autorizado (GC-05)
+  authorizedReceiver   String?            @map("authorized_receiver") @db.VarChar(150)
+  sentAt               DateTime?          @map("sent_at") @db.Timestamptz(6)
+  sentBy               BigInt?            @map("sent_by")
+  /// Fecha de recepción del cliente; inicia cálculo de vencimiento (GC-07)
+  deliveredAt          DateTime?          @map("delivered_at") @db.Timestamptz(6)
+  deliveredBy          BigInt?            @map("delivered_by")
+  /// Fecha de vencimiento del crédito
+  dueDate              DateTime?          @map("due_date") @db.Date
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt          DateTime?          @map("confirmed_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  customer             Partner            @relation("Sale_customer_id", fields: [customerId], references: [id])
+  seller               User?              @relation("Sale_seller_id", fields: [sellerId], references: [id])
+  posSession           POSSession?        @relation("Sale_pos_session_id", fields: [posSessionId], references: [id])
+  paymentTerm          PaymentTerm?       @relation("Sale_payment_term_id", fields: [paymentTermId], references: [id])
+  currency             Currency           @relation("Sale_currency_id", fields: [currencyId], references: [id])
+  rate                 Rate               @relation("Sale_rate_id", fields: [rateId], references: [id])
+  priceList            PriceList?         @relation("Sale_price_list_id", fields: [priceListId], references: [id])
+  creditOverrideByUser User?              @relation("Sale_credit_override_by", fields: [creditOverrideBy], references: [id])
+  cancelledByUser      User?              @relation("Sale_cancelled_by", fields: [cancelledBy], references: [id])
+  sentByUser           User?              @relation("Sale_sent_by", fields: [sentBy], references: [id])
+  deliveredByUser      User?              @relation("Sale_delivered_by", fields: [deliveredBy], references: [id])
+  stockReservations    StockReservation[] @relation("StockReservation_sale_id")
+  stockPickings        StockPicking[]     @relation("StockPicking_sale_id")
+  saleLines            SaleLine[]         @relation("SaleLine_sale_id")
+  invoices             Invoice[]          @relation("Invoice_sale_id")
+  paymentPartials      PaymentPartial[]   @relation("PaymentPartial_sale_id")
+  warrantyClaims       WarrantyClaim[]    @relation("WarrantyClaim_sale_id")
+}
+
+model SaleLine {
+  id                BigInt             @id @default(autoincrement())
+  /// UUIDv7
+  publicId          String             @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  saleId            BigInt             @map("sale_id")
+  productId         BigInt             @map("product_id")
+  promotionLineId   BigInt?            @map("promotion_line_id")
+  /// v2.4: regla de lista aplicada; nula si se usó el % general de la lista o el precio base
+  priceListRuleId   BigInt?            @map("price_list_rule_id")
+  qty               Decimal            @db.Decimal(18, 3)
+  /// Precio unitario USD congelado
+  unitPriceUsd      Decimal            @map("unit_price_usd") @db.Decimal(18, 2)
+  /// Precio unitario VES congelado
+  unitPriceVes      Decimal            @map("unit_price_ves") @db.Decimal(18, 2)
+  subtotalUsd       Decimal            @map("subtotal_usd") @db.Decimal(18, 2)
+  subtotalVes       Decimal            @map("subtotal_ves") @db.Decimal(18, 2)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  sale              Sale               @relation("SaleLine_sale_id", fields: [saleId], references: [id])
+  product           Product            @relation("SaleLine_product_id", fields: [productId], references: [id])
+  promotionLine     PromotionLine?     @relation("SaleLine_promotion_line_id", fields: [promotionLineId], references: [id])
+  priceListRule     PriceListRule?     @relation("SaleLine_price_list_rule_id", fields: [priceListRuleId], references: [id])
+  stockReservations StockReservation[] @relation("StockReservation_sale_line_id")
+  stockMoves        StockMove[]        @relation("StockMove_sale_line_id")
+  warrantyClaims    WarrantyClaim[]    @relation("WarrantyClaim_sale_line_id")
+}
+
+model Invoice {
+  id               BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// FC (Comprobante Orden), NC (Nota de Crédito RN-13), ND
+  type             InvoiceType
+  documentNumber   String           @unique @map("document_number") @db.VarChar(50)
+  /// Referencia al documento original en NC/ND
+  parentId         BigInt?          @map("parent_id")
+  saleId           BigInt?          @map("sale_id")
+  purchaseId       BigInt?          @map("purchase_id")
+  /// Vínculo en NC por devolución (RF-10.3)
+  warrantyClaimId  BigInt?          @map("warranty_claim_id")
+  partnerId        BigInt           @map("partner_id")
+  issueDate        DateTime         @map("issue_date") @db.Date
+  rateId           BigInt           @map("rate_id")
+  /// Conserva la tasa de la venta original en NC (RN-13)
+  rate             Decimal          @db.Decimal(18, 6)
+  totalUsd         Decimal          @map("total_usd") @db.Decimal(18, 2)
+  totalVes         Decimal          @map("total_ves") @db.Decimal(18, 2)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  parent           Invoice?         @relation("Invoice_parent_id", fields: [parentId], references: [id])
+  sale             Sale?            @relation("Invoice_sale_id", fields: [saleId], references: [id])
+  purchase         Purchase?        @relation("Invoice_purchase_id", fields: [purchaseId], references: [id])
+  warrantyClaim    WarrantyClaim?   @relation("Invoice_warranty_claim_id", fields: [warrantyClaimId], references: [id])
+  partner          Partner          @relation("Invoice_partner_id", fields: [partnerId], references: [id])
+  rateRate         Rate             @relation("Invoice_rate_id", fields: [rateId], references: [id])
+  invoicesAsParent Invoice[]        @relation("Invoice_parent_id")
+  invoiceLines     InvoiceLine[]    @relation("InvoiceLine_invoice_id")
+  paymentPartials  PaymentPartial[] @relation("PaymentPartial_invoice_id")
+}
+
+model InvoiceLine {
+  id           BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId     String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  invoiceId    BigInt   @map("invoice_id")
+  productId    BigInt   @map("product_id")
+  taxId        BigInt?  @map("tax_id")
+  qty          Decimal  @db.Decimal(18, 3)
+  unitPriceUsd Decimal  @map("unit_price_usd") @db.Decimal(18, 2)
+  subtotalUsd  Decimal  @map("subtotal_usd") @db.Decimal(18, 2)
+  taxAmountUsd Decimal  @default(0) @map("tax_amount_usd") @db.Decimal(18, 2)
+  totalUsd     Decimal  @map("total_usd") @db.Decimal(18, 2)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice      Invoice  @relation("InvoiceLine_invoice_id", fields: [invoiceId], references: [id])
+  product      Product  @relation("InvoiceLine_product_id", fields: [productId], references: [id])
+  tax          Tax?     @relation("InvoiceLine_tax_id", fields: [taxId], references: [id])
+}
+
+model Payment {
+  id                  BigInt           @id @default(autoincrement())
+  /// UUIDv7 generado por el cliente; clave de idempotencia
+  publicId            String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  partnerId           BigInt           @map("partner_id")
+  paymentMethodId     BigInt           @map("payment_method_id")
+  /// Caja donde se cobró o concilió
+  posSessionId        BigInt?          @map("pos_session_id")
+  /// Moneda real en que se efectuó el pago
+  currencyId          BigInt           @map("currency_id")
+  rateId              BigInt           @map("rate_id")
+  /// Tasa oficial de la fecha del pago (AF-03)
+  exchangeRateVes     Decimal          @map("exchange_rate_ves") @db.Decimal(18, 6)
+  /// Monto en la moneda pagada
+  amountOriginal      Decimal          @map("amount_original") @db.Decimal(18, 2)
+  /// Equivalente exacto en USD para imputar a orden
+  amountUsdEquivalent Decimal          @map("amount_usd_equivalent") @db.Decimal(18, 2)
+  /// Obligatorio en pagos electrónicos (RN-06)
+  referenceNumber     String?          @map("reference_number") @db.VarChar(100)
+  /// Descripción reportada por el cliente (RF-07.3)
+  description         String?
+  /// Comprobante adjunto (RF-05.2, AF-04)
+  receiptImageUrl     String?          @map("receipt_image_url")
+  /// Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)
+  aiExtraction        Json?            @map("ai_extraction")
+  status              PaymentStatus    @default(REPORTED)
+  paymentDate         DateTime         @map("payment_date") @db.Timestamptz(6)
+  reportedBy          BigInt?          @map("reported_by")
+  /// Responsable que verifica el ingreso (AF-03)
+  verifiedBy          BigInt?          @map("verified_by")
+  rejectionReason     String?          @map("rejection_reason")
+  verifiedAt          DateTime?        @map("verified_at") @db.Timestamptz(6)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  partner             Partner          @relation("Payment_partner_id", fields: [partnerId], references: [id])
+  paymentMethod       PaymentMethod    @relation("Payment_payment_method_id", fields: [paymentMethodId], references: [id])
+  posSession          POSSession?      @relation("Payment_pos_session_id", fields: [posSessionId], references: [id])
+  currency            Currency         @relation("Payment_currency_id", fields: [currencyId], references: [id])
+  rate                Rate             @relation("Payment_rate_id", fields: [rateId], references: [id])
+  reportedByUser      User?            @relation("Payment_reported_by", fields: [reportedBy], references: [id])
+  verifiedByUser      User?            @relation("Payment_verified_by", fields: [verifiedBy], references: [id])
+  paymentPartials     PaymentPartial[] @relation("PaymentPartial_payment_id")
+}
+
+model PaymentPartial {
+  id               BigInt   @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  paymentId        BigInt   @map("payment_id")
+  /// Orden de venta a la que se imputa el pago (RF-07.4)
+  saleId           BigInt   @map("sale_id")
+  invoiceId        BigInt?  @map("invoice_id")
+  amountAppliedUsd Decimal  @map("amount_applied_usd") @db.Decimal(18, 2)
+  appliedAt        DateTime @default(now()) @map("applied_at") @db.Timestamptz(6)
+  payment          Payment  @relation("PaymentPartial_payment_id", fields: [paymentId], references: [id])
+  sale             Sale     @relation("PaymentPartial_sale_id", fields: [saleId], references: [id])
+  invoice          Invoice? @relation("PaymentPartial_invoice_id", fields: [invoiceId], references: [id])
+}
+
+model POS {
+  id          BigInt       @id @default(autoincrement())
+  /// UUIDv7
+  publicId    String       @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// CAJA-01, CAJA-02
+  code        String       @unique @db.VarChar(30)
+  name        String       @db.VarChar(100)
+  warehouseId BigInt       @map("warehouse_id")
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+  warehouse   Warehouse    @relation("POS_warehouse_id", fields: [warehouseId], references: [id])
+  posSessions POSSession[] @relation("POSSession_pos_id")
+}
+
+model POSSession {
+  id                            BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId                      String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  posId                         BigInt           @map("pos_id")
+  cashierId                     BigInt           @map("cashier_id")
+  status                        POSSessionStatus @default(OPEN)
+  openedAt                      DateTime         @default(now()) @map("opened_at") @db.Timestamptz(6)
+  closedAt                      DateTime?        @map("closed_at") @db.Timestamptz(6)
+  differenceAuthorizedBy        BigInt?          @map("difference_authorized_by")
+  differenceAuthorizationReason String?          @map("difference_authorization_reason")
+  updatedAt                     DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  pos                           POS              @relation("POSSession_pos_id", fields: [posId], references: [id])
+  cashier                       User             @relation("POSSession_cashier_id", fields: [cashierId], references: [id])
+  differenceAuthorizedByUser    User?            @relation("POSSession_difference_authorized_by", fields: [differenceAuthorizedBy], references: [id])
+  sales                         Sale[]           @relation("Sale_pos_session_id")
+  payments                      Payment[]        @relation("Payment_pos_session_id")
+  posSessionLines               POSSessionLine[] @relation("POSSessionLine_pos_session_id")
+}
+
+model POSSessionLine {
+  id               BigInt        @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String        @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  posSessionId     BigInt        @map("pos_session_id")
+  paymentMethodId  BigInt        @map("payment_method_id")
+  /// USD y VES separados estrictamente (RN-20)
+  currencyId       BigInt        @map("currency_id")
+  /// Monto cobrado según sistema
+  expectedAmount   Decimal       @map("expected_amount") @db.Decimal(18, 2)
+  /// Monto físico declarado por el cajero
+  countedAmount    Decimal       @map("counted_amount") @db.Decimal(18, 2)
+  /// counted_amount - expected_amount
+  differenceAmount Decimal       @map("difference_amount") @db.Decimal(18, 2)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  posSession       POSSession    @relation("POSSessionLine_pos_session_id", fields: [posSessionId], references: [id])
+  paymentMethod    PaymentMethod @relation("POSSessionLine_payment_method_id", fields: [paymentMethodId], references: [id])
+  currency         Currency      @relation("POSSessionLine_currency_id", fields: [currencyId], references: [id])
+}
+
+model WarrantyClaim {
+  id                     BigInt         @id @default(autoincrement())
+  /// UUIDv7
+  publicId               String         @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  claimNumber            String         @unique @map("claim_number") @db.VarChar(50)
+  /// Vínculo obligatorio a la venta original (RN-11)
+  saleId                 BigInt         @map("sale_id")
+  saleLineId             BigInt         @map("sale_line_id")
+  customerId             BigInt         @map("customer_id")
+  productId              BigInt         @map("product_id")
+  /// No mayor a la cantidad comprada (RN-11)
+  claimedQty             Decimal        @map("claimed_qty") @db.Decimal(18, 3)
+  status                 WarrantyStatus @default(UNDER_REVIEW)
+  /// Motivo declarado por el cliente al abrir el reclamo
+  customerDeclaredReason String         @map("customer_declared_reason")
+  /// Fotos/evidencias subidas por el cliente (SC-01)
+  evidenceUrls           Json?          @map("evidence_urls")
+  /// Causa comprobada por el encargado de postventa (RN-12)
+  verifiedTechnicalCause String?        @map("verified_technical_cause")
+  /// CREDIT_NOTE, REPLACEMENT, REJECTED
+  resolutionType         String?        @map("resolution_type") @db.VarChar(50)
+  /// Fundamento de la decisión visible al cliente (SC-02)
+  resolutionNotes        String?        @map("resolution_notes")
+  evaluatedBy            BigInt?        @map("evaluated_by")
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt             DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  sale                   Sale           @relation("WarrantyClaim_sale_id", fields: [saleId], references: [id])
+  saleLine               SaleLine       @relation("WarrantyClaim_sale_line_id", fields: [saleLineId], references: [id])
+  customer               Partner        @relation("WarrantyClaim_customer_id", fields: [customerId], references: [id])
+  product                Product        @relation("WarrantyClaim_product_id", fields: [productId], references: [id])
+  evaluatedByUser        User?          @relation("WarrantyClaim_evaluated_by", fields: [evaluatedBy], references: [id])
+  stockPickings          StockPicking[] @relation("StockPicking_warranty_claim_id")
+  invoices               Invoice[]      @relation("Invoice_warranty_claim_id")
+}
+
+model ProcedureDocument {
+  id                                   BigInt                @id @default(autoincrement())
+  /// UUIDv7
+  publicId                             String                @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  code                                 String                @db.VarChar(50)
+  title                                String                @db.VarChar(200)
+  /// OPERATIONAL_PROCEDURE, TECHNICAL_CASE, TRAINING_MATERIAL
+  docType                              String                @map("doc_type") @db.VarChar(50)
+  contentMarkdown                      String                @map("content_markdown")
+  version                              String                @db.VarChar(30)
+  /// Historial de versiones (TH-02)
+  replacesDocumentId                   BigInt?               @map("replaces_document_id")
+  isCurrent                            Boolean               @default(true) @map("is_current")
+  publishedBy                          BigInt                @map("published_by")
+  publishedAt                          DateTime              @default(now()) @map("published_at") @db.Timestamptz(6)
+  replacesDocument                     ProcedureDocument?    @relation("ProcedureDocument_replaces_document_id", fields: [replacesDocumentId], references: [id])
+  publishedByUser                      User                  @relation("ProcedureDocument_published_by", fields: [publishedBy], references: [id])
+  knowledgeChunks                      KnowledgeChunk[]      @relation("KnowledgeChunk_procedure_document_id")
+  procedureDocumentsAsReplacesDocument ProcedureDocument[]   @relation("ProcedureDocument_replaces_document_id")
+  procedureRoleAccesses                ProcedureRoleAccess[] @relation("ProcedureRoleAccess_procedure_document_id")
+  supervisedPractices                  SupervisedPractice[]  @relation("SupervisedPractice_procedure_document_id")
+}
+
+model ProcedureRoleAccess {
+  id                  BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  procedureDocumentId BigInt            @map("procedure_document_id")
+  roleId              BigInt            @map("role_id")
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  procedureDocument   ProcedureDocument @relation("ProcedureRoleAccess_procedure_document_id", fields: [procedureDocumentId], references: [id])
+  role                Role              @relation("ProcedureRoleAccess_role_id", fields: [roleId], references: [id])
+}
+
+model SupervisedPractice {
+  id                  BigInt            @id @default(autoincrement())
+  /// UUIDv7
+  publicId            String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Personal en formación
+  traineeUserId       BigInt            @map("trainee_user_id")
+  /// Supervisor evaluador
+  supervisorUserId    BigInt            @map("supervisor_user_id")
+  procedureDocumentId BigInt            @map("procedure_document_id")
+  /// APPROVED, NEEDS_REINFORCEMENT
+  result              String            @db.VarChar(50)
+  observations        String?
+  practicedAt         DateTime          @default(now()) @map("practiced_at") @db.Timestamptz(6)
+  traineeUser         User              @relation("SupervisedPractice_trainee_user_id", fields: [traineeUserId], references: [id])
+  supervisorUser      User              @relation("SupervisedPractice_supervisor_user_id", fields: [supervisorUserId], references: [id])
+  procedureDocument   ProcedureDocument @relation("SupervisedPractice_procedure_document_id", fields: [procedureDocumentId], references: [id])
+}

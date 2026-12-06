@@ -1,0 +1,44 @@
+meta {
+  name: Price lists
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query PriceLists($filter: PriceListFilter) {
+    priceListsCount(filter: $filter)
+    priceLists(filter: $filter) {
+      id
+      code
+      name
+      defaultAdjustmentPct
+      customerCategory
+      validFrom
+      validTo
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": { "isActive": true }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # priceLists
+
+  Lists ordered by code. Filters: `isActive`, `customerCategory` (`PARTICULAR`, `WORKSHOP_MECHANIC`, `FLEET`) and `search` (part of the code or the name).
+}

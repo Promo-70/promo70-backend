@@ -1,0 +1,51 @@
+meta {
+  name: Readiness
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/ready
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ok
+  res.body.info.database.status: eq up
+}
+
+docs {
+  # GET /ready
+
+  Readiness probe. Pings the database with `SELECT 1` (1.5 s timeout).
+
+  ## Healthy: `200 OK`
+
+  ```json
+  {
+    "status": "ok",
+    "info": { "database": { "responseTime": 12, "status": "up" } },
+    "error": {},
+    "details": { "database": { "responseTime": 12, "status": "up" } }
+  }
+  ```
+
+  ## Database down: `503 Service Unavailable`
+
+  ```json
+  {
+    "status": "error",
+    "info": {},
+    "error": { "database": { "message": "Database unreachable", "responseTime": 1500, "status": "down" } },
+    "details": { "database": { "message": "Database unreachable", "responseTime": 1500, "status": "down" } }
+  }
+  ```
+
+  ## Shutting down: `503 Service Unavailable`
+
+  For 2 seconds after `SIGTERM`, `status` is `"shutting_down"` so the load balancer drains the instance.
+
+  `responseTime` is in milliseconds.
+}

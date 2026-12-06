@@ -1,0 +1,53 @@
+meta {
+  name: Create compatibility
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateCompatibility($data: ProductCompatibilityCreateInput!) {
+    createProductCompatibility(data: $data) {
+      id
+      carId
+      engineId
+      determinantVariableValue
+      verifiedBy
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "productId": "{{productId}}",
+      "carId": "{{carId}}",
+      "technicalSourceId": "{{technicalSourceId}}",
+      "determinantVariableValue": "Delantera"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createProductCompatibility
+
+  Requires a bearer token (the user is recorded as verifier). Only for `SPECIFIC` products. Send exactly one of `carId` (one vehicle) or `engineId` (every vehicle with that engine).
+
+  `determinantVariableValue` is required when the product category defines `determinantVariableName` (RN-01), and must be empty otherwise.
+
+  `productCompatibilities(productId)` lists them. `updateProductCompatibility(id, data)` changes `technicalSourceId`, `determinantVariableValue` or `notes`, and also needs a token (the user becomes the verifier). To change the product or the vehicle, delete it and create another.
+}

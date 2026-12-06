@@ -1,0 +1,40 @@
+meta {
+  name: Update rule
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation UpdateRule($id: BigInt!, $data: PriceListRuleUpdateInput!) {
+    updatePriceListRule(id: $id, data: $data) {
+      id
+      minQty
+      fixedPriceUsd
+      adjustmentPct
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{priceListRuleId}}",
+    "data": { "adjustmentPct": "-20" }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # updatePriceListRule
+
+  Changes `minQty` or the price. Sending `fixedPriceUsd` or `adjustmentPct` switches the rule to that kind of price and clears the other; sending both answers `VAL-001 INVALID` on `adjustmentPct`. `deletePriceListRule(id)` removes it.
+}

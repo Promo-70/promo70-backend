@@ -1,0 +1,45 @@
+meta {
+  name: Stock
+  seq: 1
+}
+
+docs {
+  # Stock: public parts search (SE-01)
+
+  Queries Web uses to search parts by code or by vehicle.
+
+  ## Public fields (RN-19)
+
+  `PublicProduct` does not expose cost, margins, location, quantities or internal ids:
+
+  - `id`: public identifier (UUID).
+  - `oemCode`, `name`, `manufacturerBrand`, `description`, `category { name slug }`.
+  - `alternateCodes`: authorized alternate codes.
+  - `technicalSpecs`: technical specifications (JSON).
+  - `availability`: `AVAILABLE` or `OUT_OF_STOCK` (available = stock − reserved > 0).
+  - `price`: `usd`, `ves` (USD × current rate, rounded to 2 decimals), `rateDate` and `quoteRequired`. With no registered price, `quoteRequired = true` and Web shows a "Request a quote" option.
+  - `equivalents`: authorized equivalents (summary with price and availability).
+  - `compatibility`: only in the vehicle search; `level` (`VEHICLE`, `ENGINE`, `UNIVERSAL`), `determinantValue` and `sources` (technical sources).
+
+  ## No matches
+
+  `total: 0`, `items: []` and `emptyMessage`:
+
+  ```json
+  { "code": "search.empty", "text": "The search returned no matches. You can contact an advisor." }
+  ```
+
+  With `Accept-Language: es` the text is returned in Spanish: "La búsqueda finalizó con cero coincidencias. Puede contactar a un asesor." (see **Localization** in the collection docs).
+
+  It is not an error: the response is HTTP 200 without `errors`.
+
+  ## Vehicle search flow
+
+  1. `vehicleBrands` → stores `brandId`.
+  2. `vehicleModels(brandId)` → stores `modelId`.
+  3. `vehicleYears(modelId)` → picks `year`.
+  4. `searchByVehicle` with brand, model and year (and optionally `categoryId`).
+  5. If it responds `VariantRequired`, repeat the search adding the field named in `field` (`carId` or `determinantValue`) with one of the `options[].value`.
+
+  The requests in this folder chain the ids through runtime variables (`brandId`, `modelId`, `year`, `carId`, `categoryId`, `determinantValue`). Run them in order or set the variables by hand.
+}

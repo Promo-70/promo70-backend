@@ -1,0 +1,38 @@
+{
+  "validation": {
+    "required": "Este campo es obligatorio.",
+    "invalid": "El valor indicado no es válido."
+  },
+  "database": {
+    "notFound": "El registro no existe.",
+    "conflict": "Ya existe un registro con esos valores únicos.",
+    "foreignKey": "La referencia apunta a un registro que no existe o el registro está en uso.",
+    "constraint": "El registro no cumple una restricción del modelo.",
+    "checkConstraint": "El registro no cumple la restricción {constraint}.",
+    "missingField": "Falta un campo obligatorio.",
+    "invalidData": "Datos inválidos para la operación.",
+    "unknown": "Error de base de datos."
+  },
+  "auth": {
+    "invalidCredentials": "Usuario o contraseña incorrectos.",
+    "accountLocked": "La cuenta está bloqueada por demasiados intentos fallidos. Intenta más tarde.",
+    "emailTaken": "Ya existe una cuenta con ese correo.",
+    "usernameTaken": "Ese nombre de usuario ya está en uso.",
+    "signInRequired": "Inicia sesión para hacer esta operación: registra quién hizo el cambio."
+  },
+  "catalog": {
+    "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",
+    "codeTaken": "Otro producto ya usa ese SKU interno.",
+    "nameTaken": "Ya existe una categoría hermana con ese nombre.",
+    "slugTaken": "Otra categoría ya usa ese slug.",
+    "alternateCodeTaken": "El producto ya tiene ese código alterno para esa marca.",
+    "equivalenceExists": "La equivalencia entre esos productos ya existe.",
+    "compatibilityExists": "Esa compatibilidad ya existe para el producto.",
+    "universalWithCompatibilities": "Un producto con compatibilidades no puede ser universal. Elimina primero sus compatibilidades."
+  },
+  "priceList": {
+    "codeTaken": "Otra lista de precios ya usa ese código.",
+    "customerCategoryTaken": "Otra lista ya es la predeterminada de esa categoría de cliente.",
+    "ruleExists": "La lista ya tiene una regla para ese destino y esa cantidad mínima."
+  }
+}
