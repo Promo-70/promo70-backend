@@ -5,7 +5,7 @@
 //   src/graphql/generated/resolvers/*.resolver.ts  CRUD + relation fields
 //   src/graphql/generated/index.ts      list of resolvers
 // Usage: node scripts/dbml/to-graphql.mjs
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { lcfirst, loadModel, plural } from './parse.mjs';
 import { buildRelations } from './relations.mjs';
 
@@ -112,8 +112,27 @@ const claim = (n) => {
   return n;
 };
 
-rmSync(new URL('resolvers/', OUT), { recursive: true, force: true });
+// Files are replaced in place (write to a temp file, then rename) and stale ones are removed at the end,
+// so a running `nest start --watch` never sees a missing file. Unchanged files are not touched.
 mkdirSync(new URL('resolvers/', OUT), { recursive: true });
+const written = new Set();
+function writeIfChanged(url, content) {
+  if (existsSync(url) && readFileSync(url, 'utf8') === content) return;
+  const tmp = new URL(`${url.href}.tmp`);
+  writeFileSync(tmp, content);
+  // On Windows a watcher reading the file makes rename fail for a moment: retry, then write in place.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      renameSync(tmp, url);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  rmSync(tmp, { force: true });
+  writeFileSync(url, content);
+}
 const resolverIndex = [];
 
 for (const t of model.tables) {
@@ -222,15 +241,20 @@ ${owned ? '' : `
   }
   ts += '}\n';
   const file = `${kebab(t.name)}.resolver`;
-  writeFileSync(new URL(`resolvers/${file}.ts`, OUT), ts);
+  writeIfChanged(new URL(`resolvers/${file}.ts`, OUT), ts);
+  written.add(`${file}.ts`);
   resolverIndex.push({ name: `${t.name}Resolver`, file });
 }
 
 const indexTs = HEADER + resolverIndex.map((r) => `import { ${r.name} } from './resolvers/${r.file}.js';`).join('\n') +
   `\n\nexport const GENERATED_RESOLVERS = [\n${resolverIndex.map((r) => `  ${r.name},`).join('\n')}\n];\n`;
 
-writeFileSync(new URL('enums.ts', OUT), enumsTs);
-writeFileSync(new URL('models.ts', OUT), modelsTs);
-writeFileSync(new URL('inputs.ts', OUT), inputsTs);
-writeFileSync(new URL('index.ts', OUT), indexTs);
+writeIfChanged(new URL('enums.ts', OUT), enumsTs);
+writeIfChanged(new URL('models.ts', OUT), modelsTs);
+writeIfChanged(new URL('inputs.ts', OUT), inputsTs);
+writeIfChanged(new URL('index.ts', OUT), indexTs);
+// Only after index.ts stops importing them.
+for (const name of readdirSync(new URL('resolvers/', OUT))) {
+  if (!written.has(name)) rmSync(new URL(`resolvers/${name}`, OUT), { force: true });
+}
 console.log(`GraphQL: ${model.tables.length} types, ${resolverIndex.length} resolvers, ${relations.length * 2} relation fields; without create: ${[...notCreatable].join(', ') || 'none'}`);
