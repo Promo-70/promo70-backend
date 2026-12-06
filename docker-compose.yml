@@ -1,0 +1,59 @@
+# Local development: PostgreSQL 18 with pgvector, and the API in watch mode.
+#
+#   cp .env.example .env              # then set AUTH_ACCESS_TOKEN_KEY
+#   docker compose up -d db           # only the database (run the API on the host with pnpm start:dev)
+#   docker compose up                 # database + API on http://localhost:3000
+#   docker compose exec api pnpm db:seed
+#
+# The API container applies pending migrations before starting.
+
+name: karsys
+
+services:
+  db:
+    # Same major version and extension as the shared databases (PostgreSQL 18, pgvector 0.8).
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: karsys
+      POSTGRES_PASSWORD: karsys
+      POSTGRES_DB: karsys
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U karsys -d karsys']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: node:26-bookworm-slim
+    working_dir: /app
+    command: sh -c "npm install -g pnpm@12.25.1 >/dev/null && pnpm install --frozen-lockfile && pnpm db:migrate:deploy && pnpm start:dev"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      # Points at the db service, whatever DATABASE_URL says in .env (that one is for the host).
+      DATABASE_URL: postgresql://karsys:karsys@db:5432/karsys?schema=public
+    ports:
+      - '${API_PORT:-3000}:3000'
+    volumes:
+      - .:/app
+      # Linux node_modules and generated client stay in the container, apart from the host's.
+      - node-modules:/app/node_modules
+      - generated:/app/src/generated
+      - pnpm-store:/root/.local/share/pnpm/store
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  node-modules:
+  generated:
+  pnpm-store:

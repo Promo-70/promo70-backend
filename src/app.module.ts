@@ -23,7 +23,8 @@ import { StockModule } from './stock/stock.module.js';
     I18nModule.forRoot(i18nOptions()),
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: join(process.cwd(), 'schema.gql'),
+      // schema.gql is written for development; production builds the schema in memory (read-only image).
+      autoSchemaFile: process.env.NODE_ENV === 'production' ? true : join(process.cwd(), 'schema.gql'),
       sortSchema: true,
       formatError: formatGraphQLError,
       // The authentication guard reads the request from here.

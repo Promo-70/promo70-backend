@@ -27,9 +27,45 @@
 
 ## Project setup
 
+Requirements: Node 26 and pnpm 12.25.1 (or Nix, below), and PostgreSQL 18 with pgvector (or Docker, below).
+
 ```bash
+$ cp .env.example .env        # then set AUTH_ACCESS_TOKEN_KEY (openssl rand -base64 48)
 $ pnpm install
+$ pnpm db:migrate:deploy      # apply migrations to DATABASE_URL
+$ pnpm db:seed                # optional demo data
 ```
+
+### Database and API with Docker (development)
+
+```bash
+$ docker compose up -d db     # PostgreSQL 18 + pgvector on localhost:5432 (matches .env.example)
+$ docker compose up           # database + API in watch mode on http://localhost:3000
+$ docker compose exec api pnpm db:seed
+```
+
+### Development shell with Nix
+
+`flake.nix` provides Node 26, pnpm 12.25.1 (installed in `.nix/`), the PostgreSQL 18 client and openssl. Flakes must be enabled once, in `~/.config/nix/nix.conf` (or `/etc/nix/nix.conf`):
+
+```
+experimental-features = nix-command flakes
+```
+
+Then `nix develop`, or with [direnv](https://direnv.net) run `direnv allow` once: `.envrc` loads the shell and `.env` when you enter the folder. Run `nix flake lock` the first time and commit `flake.lock`.
+
+### Production image
+
+The `Dockerfile` builds the API only; the database is external.
+
+```bash
+$ docker build -t karsys-api .
+$ docker build --target migrate -t karsys-migrate .   # release step: prisma migrate deploy
+$ docker run --rm -e DATABASE_URL=... karsys-migrate
+$ docker run --env-file .env -e NODE_ENV=production -p 3000:3000 karsys-api
+```
+
+The container runs as `node`, answers `GET /health` (liveness) and `GET /ready` (readiness), and stops cleanly on `SIGTERM`.
 
 ## Compile and run the project
 
