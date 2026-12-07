@@ -4,6 +4,7 @@
 //
 //   pnpm db:seed
 import 'dotenv/config';
+import { PasswordHasher } from '@nestjs/authentication';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type ProductFitmentType } from '../src/generated/prisma/client.js';
 
@@ -225,6 +226,26 @@ const EQUIVALENCES: Array<[string, string, SourceKey]> = [
   ['SEED-006', 'SEED-008', 'wagner'],
 ];
 
+const DEMO_PASSWORD = 'clave-de-prueba-1';
+
+const PERMISSIONS = [
+  { code: 'catalog.write', module: 'catalog', description: 'Crear, editar y eliminar marcas fabricantes, categorías, productos, códigos alternos, equivalencias y compatibilidades' },
+  { code: 'price_list.write', module: 'price_lists', description: 'Crear, editar y eliminar listas de precios y sus reglas' },
+] as const;
+
+const ROLES = [
+  { code: 'VENDEDOR', name: 'Vendedor', description: 'Consulta catálogo y precios sin permisos de modificación', permissions: [] as string[] },
+  { code: 'CATALOGO', name: 'Catálogo', description: 'Administra marcas, categorías, productos y compatibilidades', permissions: ['catalog.write'] },
+  { code: 'GERENTE', name: 'Gerente', description: 'Administra catálogo y listas de precios', permissions: ['catalog.write', 'price_list.write'] },
+] as const;
+
+const DEMO_USERS = [
+  { username: 'cliente.demo', email: 'cliente.demo@example.test', fullName: 'Cliente Demo', roles: [] as string[] },
+  { username: 'vendedor.demo', email: 'vendedor.demo@example.test', fullName: 'Vendedor Demo', roles: ['VENDEDOR'] },
+  { username: 'catalogo.demo', email: 'catalogo.demo@example.test', fullName: 'Catálogo Demo', roles: ['CATALOGO'] },
+  { username: 'gerente.demo', email: 'gerente.demo@example.test', fullName: 'Gerente Demo', roles: ['GERENTE'] },
+] as const;
+
 // --- Seeding ----------------------------------------------------------------
 
 async function main() {
@@ -233,6 +254,60 @@ async function main() {
     update: {},
     create: { username: 'seed', email: 'seed@karsys.local', fullName: 'Datos semilla' },
   });
+
+  const permissions = new Map<string, bigint>();
+  for (const p of PERMISSIONS) {
+    const perm = await prisma.permission.upsert({
+      where: { code: p.code },
+      update: { module: p.module, description: p.description },
+      create: p,
+    });
+    permissions.set(p.code, perm.id);
+  }
+
+  const roles = new Map<string, bigint>();
+  for (const r of ROLES) {
+    const role = await prisma.role.upsert({
+      where: { code: r.code },
+      update: { name: r.name, description: r.description, isActive: true },
+      create: { code: r.code, name: r.name, description: r.description, isActive: true },
+    });
+    roles.set(r.code, role.id);
+    for (const permCode of r.permissions) {
+      const permissionId = permissions.get(permCode)!;
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId } },
+        update: {},
+        create: { roleId: role.id, permissionId },
+      });
+    }
+  }
+
+  const hasher = new PasswordHasher();
+  const demoPasswordHash = await hasher.hash(DEMO_PASSWORD);
+  for (const u of DEMO_USERS) {
+    const demoUser = await prisma.user.upsert({
+      where: { username: u.username },
+      update: { email: u.email, fullName: u.fullName, isActive: true },
+      create: { username: u.username, email: u.email, fullName: u.fullName, isActive: true },
+    });
+    await prisma.userSecurity.upsert({
+      where: { userId: demoUser.id },
+      update: { passwordHash: demoPasswordHash, failedAttempts: 0, lockedUntil: null },
+      create: { userId: demoUser.id, passwordHash: demoPasswordHash },
+    });
+    const desiredRoleIds = u.roles.map((code) => roles.get(code)!);
+    await prisma.userRole.deleteMany({
+      where: { userId: demoUser.id, roleId: { notIn: desiredRoleIds } },
+    });
+    for (const roleId of desiredRoleIds) {
+      await prisma.userRole.upsert({
+        where: { userId_roleId: { userId: demoUser.id, roleId } },
+        update: { assignedBy: user.id },
+        create: { userId: demoUser.id, roleId, assignedBy: user.id },
+      });
+    }
+  }
 
   const usd = await prisma.currency.upsert({
     where: { code: 'USD' },
@@ -316,13 +391,23 @@ async function main() {
     categories.set(slug, category.id);
   }
 
+  const manufacturerBrands = new Map<string, bigint>();
+  for (const brandName of new Set(PRODUCTS.map((p) => p.brand))) {
+    const mb = await prisma.manufacturerBrand.upsert({
+      where: { name: brandName },
+      update: {},
+      create: { name: brandName },
+    });
+    manufacturerBrands.set(brandName, mb.id);
+  }
+
   const products = new Map<string, bigint>();
   let compatibilities = 0;
   for (const p of PRODUCTS) {
     const data = {
       oemCode: p.oem,
       name: p.name,
-      manufacturerBrand: p.brand,
+      manufacturerBrandId: manufacturerBrands.get(p.brand)!,
       description: p.description ?? null,
       categoryId: categories.get(p.category)!,
       unitMeasureId: units[p.unit],
@@ -378,12 +463,21 @@ async function main() {
   }
 
   console.log(
-    `Seed done: ${Object.keys(VEHICLES).length} brands, ${cars.size} cars, ${categories.size} categories, ` +
-      `${products.size} products, ${compatibilities} compatibilities, ${EQUIVALENCES.length} equivalences.`,
+    `Seed done: ${Object.keys(VEHICLES).length} car brands, ${cars.size} cars, ${categories.size} categories, ` +
+      `${manufacturerBrands.size} manufacturer brands, ${products.size} products, ${compatibilities} compatibilities, ` +
+      `${EQUIVALENCES.length} equivalences, ${ROLES.length} roles, ${DEMO_USERS.length} demo users.`,
   );
   console.log('Category ids (for Bruno categoryId):');
   for (const slug of ['frenos', 'frenos/pastillas', 'frenos/discos', 'suspension/amortiguadores', 'motor/filtros']) {
     console.log(`  ${slug}: ${categories.get(slug)}`);
+  }
+  console.log('ManufacturerBrand ids (for Bruno manufacturerBrandId):');
+  for (const [name, id] of manufacturerBrands) {
+    console.log(`  ${name}: ${id}`);
+  }
+  console.log(`Demo users (password: ${DEMO_PASSWORD}):`);
+  for (const u of DEMO_USERS) {
+    console.log(`  ${u.username} (${u.roles.length ? u.roles.join(', ') : 'CLIENTE / sin roles'})`);
   }
 }
 

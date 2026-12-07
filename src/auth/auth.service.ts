@@ -129,5 +129,6 @@ function toUser(a: AuthAccount): AuthUser {
     fullName: a.fullName,
     emailVerified: a.emailVerifiedAt != null,
     roles: a.roles,
+    permissions: a.permissions,
   };
 }

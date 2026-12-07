@@ -3,7 +3,7 @@
 import { Public } from '@nestjs/authentication';
 import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { Product, ProductCategory, UnitMeasure, Tax, ProductAlternateCode, ProductEquivalence, ProductCompatibility, ControlQuery, AssistantQuery, Lot, StockQuant, StockReservation, RepositionRule, StockMove, StockInventoryCountLine, StockLayer, PurchaseLine, PriceListRule, PromotionLine, SaleLine, InvoiceLine, WarrantyClaim } from '../models.js';
+import { Product, ProductCategory, UnitMeasure, Tax, ManufacturerBrand, ProductAlternateCode, ProductEquivalence, ProductCompatibility, ControlQuery, AssistantQuery, Lot, StockQuant, StockReservation, RepositionRule, StockMove, StockInventoryCountLine, StockLayer, PurchaseLine, PriceListRule, PromotionLine, SaleLine, InvoiceLine, WarrantyClaim } from '../models.js';
 
 // Relation fields only: queries and mutations live in a hand-written module.
 @Public()
@@ -24,6 +24,11 @@ export class ProductResolver {
   @ResolveField("tax", () => Tax, { nullable: true })
   tax(@Parent() parent: Product) {
     return parent.taxId == null ? null : this.crud.findById("tax", parent.taxId);
+  }
+
+  @ResolveField("manufacturerBrand", () => ManufacturerBrand)
+  manufacturerBrand(@Parent() parent: Product) {
+    return parent.manufacturerBrandId == null ? null : this.crud.findById("manufacturerBrand", parent.manufacturerBrandId);
   }
 
   @ResolveField("productAlternateCodes", () => [ProductAlternateCode])

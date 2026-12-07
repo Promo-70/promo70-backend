@@ -605,6 +605,15 @@ Table ProductCategory {
   note: 'Árbol estilo RockAuto: sistema (Motor, Tren delantero, Combustible, Frenos) > grupo > tipo de pieza (ej: Combustible > Tanque de gasolina). Tras filtrar por vehículo, el menú muestra solo las ramas con productos compatibles o universales'
 }
 
+Table ManufacturerBrand {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  name varchar(100) [unique, not null, note: 'Marca del fabricante de la pieza ej: Denso, Gabriel, Moog']
+  is_active bool [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
 Table Product {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
@@ -615,7 +624,7 @@ Table Product {
   internal_sku varchar(100) [unique, not null, note: 'Código interno / código de barras en almacén']
   name varchar(250) [not null]
   description text
-  manufacturer_brand varchar(100) [not null, note: 'Marca del fabricante de la pieza ej: Denso, Gabriel, Moog']
+  manufacturer_brand_id bigint [ref: > ManufacturerBrand.id, not null, note: 'Marca del fabricante de la pieza']
   fitment_type ProductFitmentType [not null, default: 'SPECIFIC', note: 'UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)']
   technical_specs jsonb [note: 'Atributos técnicos clave-valor para validar RN-01. En universales guarda la especificación que define el uso (ej: {"viscosidad":"15W40"}, {"tipo_bombillo":"H4"})']
   embedding vector(768) [note: 'Vector de la descripción para la búsqueda asistida']

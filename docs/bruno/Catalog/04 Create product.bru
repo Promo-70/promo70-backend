@@ -7,7 +7,11 @@ meta {
 post {
   url: {{baseUrl}}/graphql
   body: graphql
-  auth: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
 }
 
 body:graphql {
@@ -33,7 +37,7 @@ body:graphql:vars {
       "oemCode": "90981-13046",
       "internalSku": "ILU-H4-001",
       "name": "Bombillo H4 12V 60/55W",
-      "manufacturerBrand": "Philips",
+      "manufacturerBrandId": "{{manufacturerBrandId}}",
       "fitmentType": "UNIVERSAL",
       "technicalSpecs": { "tipo_bombillo": "H4", "voltaje": "12V" },
       "priceUsd": "4.50",
@@ -55,16 +59,15 @@ assert {
 docs {
   # createProduct
 
-  Creates a product and stores its id in `productId`. Set `categoryId` and `unitMeasureId` in the environment first (Categories, or the generated `unitMeasures` query).
+  Creates a product and stores its id in `productId`. Set `categoryId`, `unitMeasureId` and `manufacturerBrandId` in the environment first (Categories, `manufacturerBrands` or `unitMeasures`).
 
   | Field | Rule |
   |---|---|
-  | `categoryId`, `unitMeasureId` | Required, must exist |
+  | `categoryId`, `unitMeasureId`, `manufacturerBrandId` | Required, must exist |
   | `taxId` | Optional, must exist |
   | `oemCode` | Required, up to 100, stored uppercased |
   | `internalSku` | Required, up to 100, stored uppercased, unique |
   | `name` | Required, up to 250 |
-  | `manufacturerBrand` | Required, up to 100 |
   | `fitmentType` | `SPECIFIC` (default) or `UNIVERSAL` |
   | `technicalSpecs` | JSON object |
   | `priceUsd` | Required, 2 decimals, not negative |

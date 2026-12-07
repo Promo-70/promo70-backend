@@ -22,6 +22,7 @@
   },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",
+    "brandNameTaken": "Another manufacturer brand already has that name.",
     "codeTaken": "Another product already uses that internal SKU.",
     "nameTaken": "A sibling category already has that name.",
     "slugTaken": "Another category already uses that slug.",

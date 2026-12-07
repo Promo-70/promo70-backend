@@ -38,7 +38,7 @@ export class PrismaStockRepository implements StockRepository {
         oemCode: true,
         name: true,
         description: true,
-        manufacturerBrand: true,
+        manufacturerBrand: { select: { name: true } },
         technicalSpecs: true,
         priceUsd: true,
         qtyAvailable: true,
@@ -47,8 +47,9 @@ export class PrismaStockRepository implements StockRepository {
         productAlternateCodes: { select: { alternateCode: true }, orderBy: { id: 'asc' } },
       },
     });
-    return products.map(({ productAlternateCodes, priceUsd, qtyAvailable, qtyReserved, ...p }) => ({
+    return products.map(({ productAlternateCodes, manufacturerBrand, priceUsd, qtyAvailable, qtyReserved, ...p }) => ({
       ...p,
+      manufacturerBrand: manufacturerBrand.name,
       priceUsd: priceUsd.toString(),
       qtyAvailable: qtyAvailable.toString(),
       qtyReserved: qtyReserved.toString(),

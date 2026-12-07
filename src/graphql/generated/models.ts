@@ -830,6 +830,27 @@ export class ProductCategory {
   updatedAt!: Date;
 }
 
+@ObjectType("ManufacturerBrand")
+export class ManufacturerBrand {
+  @Field(() => BigIntScalar, { name: "id" })
+  id!: bigint;
+
+  @Field(() => String, { name: "publicId", description: "UUIDv7" })
+  publicId!: string;
+
+  @Field(() => String, { name: "name", description: "Marca del fabricante de la pieza ej: Denso, Gabriel, Moog" })
+  name!: string;
+
+  @Field(() => Boolean, { name: "isActive" })
+  isActive!: boolean;
+
+  @Field(() => GraphQLISODateTime, { name: "createdAt" })
+  createdAt!: Date;
+
+  @Field(() => GraphQLISODateTime, { name: "updatedAt" })
+  updatedAt!: Date;
+}
+
 @ObjectType("Product")
 export class Product {
   @Field(() => BigIntScalar, { name: "id" })
@@ -859,8 +880,8 @@ export class Product {
   @Field(() => String, { name: "description", nullable: true })
   description?: string | null;
 
-  @Field(() => String, { name: "manufacturerBrand", description: "Marca del fabricante de la pieza ej: Denso, Gabriel, Moog" })
-  manufacturerBrand!: string;
+  @Field(() => BigIntScalar, { name: "manufacturerBrandId", description: "Marca del fabricante de la pieza" })
+  manufacturerBrandId!: bigint;
 
   @Field(() => ProductFitmentType, { name: "fitmentType", description: "UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)" })
   fitmentType!: ProductFitmentType;
@@ -1712,7 +1733,7 @@ export class PurchaseLine {
   createdAt!: Date;
 }
 
-@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\r\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\r\n2. Regla del producto con el mayor min_qty <= cantidad.\r\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\r\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\r\nEl precio resultante se congela en SaleLine.unit_price_usd." })
+@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\n2. Regla del producto con el mayor min_qty <= cantidad.\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\nEl precio resultante se congela en SaleLine.unit_price_usd." })
 export class PriceList {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;

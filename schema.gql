@@ -1136,6 +1136,44 @@ input LotWhereInput {
   qty: Decimal
 }
 
+type ManufacturerBrand {
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Marca del fabricante de la pieza ej: Denso, Gabriel, Moog"""
+  name: String!
+  products(skip: Int, take: Int): [Product!]!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+}
+
+input ManufacturerBrandCreateInput {
+  """Default true"""
+  isActive: Boolean
+
+  """Part maker name, up to 100 characters, unique"""
+  name: String
+}
+
+input ManufacturerBrandFilter {
+  isActive: Boolean
+
+  """Part of the name, any case"""
+  search: String
+}
+
+"""Only the fields sent change"""
+input ManufacturerBrandUpdateInput {
+  """Default true"""
+  isActive: Boolean
+
+  """Part maker name, up to 100 characters, unique"""
+  name: String
+}
+
 """The signed-in user"""
 type Me {
   email: String!
@@ -1144,6 +1182,9 @@ type Me {
 
   """Public id (UUIDv7)"""
   id: String!
+
+  """Permission codes granted through active roles"""
+  permissions: [String!]!
 
   """Role codes. Empty for customers who registered themselves"""
   roles: [String!]!
@@ -1166,6 +1207,7 @@ type Mutation {
   createInvoice(data: InvoiceCreateInput!): Invoice!
   createInvoiceLine(data: InvoiceLineCreateInput!): InvoiceLine!
   createLot(data: LotCreateInput!): Lot!
+  createManufacturerBrand(data: ManufacturerBrandCreateInput!): ManufacturerBrand!
   createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
   createPOS(data: POSCreateInput!): POS!
   createPOSSession(data: POSSessionCreateInput!): POSSession!
@@ -1178,23 +1220,23 @@ type Mutation {
   createPaymentTermLine(data: PaymentTermLineCreateInput!): PaymentTermLine!
   createPermission(data: PermissionCreateInput!): Permission!
 
-  """Requires a bearer token: records the author"""
+  """Requires price_list.write permission: records the author"""
   createPriceList(data: PriceListCreateInput!): PriceList!
 
-  """Requires a bearer token: records the author"""
+  """Requires price_list.write permission: records the author"""
   createPriceListRule(data: PriceListRuleCreateInput!): PriceListRule!
   createProcedureDocument(data: ProcedureDocumentCreateInput!): ProcedureDocument!
   createProcedureRoleAccess(data: ProcedureRoleAccessCreateInput!): ProcedureRoleAccess!
   createProduct(data: ProductCreateInput!): Product!
 
-  """Requires a bearer token: records the author"""
+  """Requires catalog.write permission: records the author"""
   createProductAlternateCode(data: ProductAlternateCodeCreateInput!): ProductAlternateCode!
   createProductCategory(data: ProductCategoryCreateInput!): ProductCategory!
 
-  """Requires a bearer token: records who verified it"""
+  """Requires catalog.write permission: records who verified it"""
   createProductCompatibility(data: ProductCompatibilityCreateInput!): ProductCompatibility!
 
-  """Requires a bearer token: records the author"""
+  """Requires catalog.write permission: records the author"""
   createProductEquivalence(data: ProductEquivalenceCreateInput!): ProductEquivalence!
   createPromotion(data: PromotionCreateInput!): Promotion!
   createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
@@ -1243,6 +1285,9 @@ type Mutation {
   deleteInvoiceLine(id: BigInt!): InvoiceLine!
   deleteKnowledgeChunk(id: BigInt!): KnowledgeChunk!
   deleteLot(id: BigInt!): Lot!
+
+  """Fails while products reference it; deactivate it instead"""
+  deleteManufacturerBrand(id: BigInt!): ManufacturerBrand!
   deleteNotificationLog(id: BigInt!): NotificationLog!
   deletePOS(id: BigInt!): POS!
   deletePOSSession(id: BigInt!): POSSession!
@@ -1330,6 +1375,7 @@ type Mutation {
   updateInvoiceLine(data: InvoiceLineUpdateInput!, id: BigInt!): InvoiceLine!
   updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
+  updateManufacturerBrand(data: ManufacturerBrandUpdateInput!, id: BigInt!): ManufacturerBrand!
   updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
   updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
   updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
@@ -1351,7 +1397,7 @@ type Mutation {
   """Changing the parent keeps the slug unless a new one is sent"""
   updateProductCategory(data: ProductCategoryUpdateInput!, id: BigInt!): ProductCategory!
 
-  """Requires a bearer token: the user becomes the verifier"""
+  """Requires catalog.write permission: the user becomes the verifier"""
   updateProductCompatibility(data: ProductCompatibilityUpdateInput!, id: BigInt!): ProductCompatibility!
   updateProductEquivalence(data: ProductEquivalenceUpdateInput!, id: BigInt!): ProductEquivalence!
   updatePromotion(data: PromotionUpdateInput!, id: BigInt!): Promotion!
@@ -2170,7 +2216,14 @@ enum PickingType {
   OUTGOING_SALE
 }
 
-"v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\r\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\r\n2. Regla del producto con el mayor min_qty <= cantidad.\r\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\r\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\r\nEl precio resultante se congela en SaleLine.unit_price_usd."
+"""
+v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
+1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+2. Regla del producto con el mayor min_qty <= cantidad.
+3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
+4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
+El precio resultante se congela en SaleLine.unit_price_usd.
+"""
 type PriceList {
   """Ej: PUBLICO, TALLER, FLOTA, MAYORISTA"""
   code: String!
@@ -2477,9 +2530,10 @@ type Product {
   invoiceLines(skip: Int, take: Int): [InvoiceLine!]!
   isActive: Boolean!
   lots(skip: Int, take: Int): [Lot!]!
+  manufacturerBrand: ManufacturerBrand!
 
-  """Marca del fabricante de la pieza ej: Denso, Gabriel, Moog"""
-  manufacturerBrand: String!
+  """Marca del fabricante de la pieza"""
+  manufacturerBrandId: BigInt!
   name: String!
 
   """Código original OEM (RF-01.1)"""
@@ -2754,8 +2808,8 @@ input ProductCreateInput {
   """Default true"""
   isActive: Boolean
 
-  """Part maker, e.g. Denso, Gabriel, Moog"""
-  manufacturerBrand: String
+  """Manufacturer brand id (e.g. Denso, Gabriel, Moog)"""
+  manufacturerBrandId: BigInt
 
   """Up to 250 characters"""
   name: String
@@ -2817,6 +2871,9 @@ input ProductFilter {
   fitmentType: ProductFitmentType
   isActive: Boolean
 
+  """Products of this manufacturer brand"""
+  manufacturerBrandId: BigInt
+
   """Part of the name, OEM code, internal SKU or brand, any case"""
   search: String
 }
@@ -2852,8 +2909,8 @@ input ProductUpdateInput {
   """Default true"""
   isActive: Boolean
 
-  """Part maker, e.g. Denso, Gabriel, Moog"""
-  manufacturerBrand: String
+  """Manufacturer brand id (e.g. Denso, Gabriel, Moog)"""
+  manufacturerBrandId: BigInt
 
   """Up to 250 characters"""
   name: String
@@ -3344,6 +3401,17 @@ type Query {
     where: LotWhereInput
   ): [Lot!]!
   lotsCount(where: LotWhereInput): Int!
+  manufacturerBrand(id: BigInt!): ManufacturerBrand
+
+  """Ordered by name"""
+  manufacturerBrands(
+    filter: ManufacturerBrandFilter
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [ManufacturerBrand!]!
+  manufacturerBrandsCount(filter: ManufacturerBrandFilter): Int!
 
   """The signed-in user. Requires a bearer access token"""
   me: Me!

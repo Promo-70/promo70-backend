@@ -1,6 +1,7 @@
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
 import { I18nModule } from '@nestjs/i18n';
@@ -36,6 +37,7 @@ import { StockModule } from './stock/stock.module.js';
     }),
     PrismaModule,
     AuthModule,
+    AuthorizationModule.forRoot(),
     GraphqlApiModule,
     StockModule,
     CatalogModule,

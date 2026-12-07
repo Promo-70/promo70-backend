@@ -43,6 +43,9 @@ export class Me {
 
   @Field(() => [String], { description: 'Role codes. Empty for customers who registered themselves' })
   roles!: string[];
+
+  @Field(() => [String], { description: 'Permission codes granted through active roles' })
+  permissions!: string[];
 }
 
 @ObjectType({ description: 'Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again' })

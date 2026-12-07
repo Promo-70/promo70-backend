@@ -6,6 +6,7 @@ import {
   determinantValue,
   equivalencePair,
   isCycle,
+  manufacturerBrandData,
   productData,
   slugify,
 } from './catalog.rules.js';
@@ -64,6 +65,15 @@ describe('isCycle', () => {
   });
 });
 
+describe('manufacturerBrandData', () => {
+  it('requires and trims the name on create, and omits missing fields on update', async () => {
+    expect(manufacturerBrandData({ name: '  Denso  ' }, true)).toEqual({ name: 'Denso' });
+    expect(manufacturerBrandData({ isActive: false }, false)).toEqual({ isActive: false });
+    await expectValidationError(fail(() => manufacturerBrandData({}, true)), 'name', 'REQUIRED');
+    await expectValidationError(fail(() => manufacturerBrandData({ isActive: null }, false)), 'isActive', 'REQUIRED');
+  });
+});
+
 describe('productData', () => {
   const valid = {
     categoryId: 1n,
@@ -71,15 +81,20 @@ describe('productData', () => {
     oemCode: ' 04465-02220 ',
     internalSku: 'frn-001',
     name: 'Pastillas de freno',
-    manufacturerBrand: 'Bosch',
+    manufacturerBrandId: 3n,
     priceUsd: '25.50',
   };
 
   it('normalizes the codes and keeps the rest', () => {
-    expect(productData(valid, true)).toMatchObject({ oemCode: '04465-02220', internalSku: 'FRN-001', priceUsd: '25.50' });
+    expect(productData(valid, true)).toMatchObject({
+      oemCode: '04465-02220',
+      internalSku: 'FRN-001',
+      manufacturerBrandId: 3n,
+      priceUsd: '25.50',
+    });
   });
 
-  it.each(['categoryId', 'unitMeasureId', 'oemCode', 'internalSku', 'name', 'manufacturerBrand', 'priceUsd'])(
+  it.each(['categoryId', 'unitMeasureId', 'oemCode', 'internalSku', 'name', 'manufacturerBrandId', 'priceUsd'])(
     'requires %s on create',
     async (field) => {
       await expectValidationError(fail(() => productData({ ...valid, [field]: null }, true)), field, 'REQUIRED');

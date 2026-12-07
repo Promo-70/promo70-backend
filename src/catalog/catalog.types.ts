@@ -52,6 +52,27 @@ export class ProductCategoryFilter {
 }
 
 @InputType()
+export class ManufacturerBrandCreateInput {
+  @Field(() => String, { nullable: true, description: 'Part maker name, up to 100 characters, unique' })
+  name?: string | null;
+
+  @Field(() => Boolean, { nullable: true, description: 'Default true' })
+  isActive?: boolean | null;
+}
+
+@InputType({ description: 'Only the fields sent change' })
+export class ManufacturerBrandUpdateInput extends ManufacturerBrandCreateInput {}
+
+@InputType()
+export class ManufacturerBrandFilter {
+  @Field(() => Boolean, { nullable: true })
+  isActive?: boolean | null;
+
+  @Field(() => String, { nullable: true, description: 'Part of the name, any case' })
+  search?: string | null;
+}
+
+@InputType()
 export class ProductCreateInput {
   @Field(() => BigIntScalar, { nullable: true })
   categoryId?: bigint | null;
@@ -74,8 +95,8 @@ export class ProductCreateInput {
   @Field(() => String, { nullable: true })
   description?: string | null;
 
-  @Field(() => String, { nullable: true, description: 'Part maker, e.g. Denso, Gabriel, Moog' })
-  manufacturerBrand?: string | null;
+  @Field(() => BigIntScalar, { nullable: true, description: 'Manufacturer brand id (e.g. Denso, Gabriel, Moog)' })
+  manufacturerBrandId?: bigint | null;
 
   @Field(() => ProductFitmentType, { nullable: true, description: 'Default SPECIFIC' })
   fitmentType?: ProductFitmentType | null;
@@ -102,6 +123,9 @@ export class ProductUpdateInput extends ProductCreateInput {}
 export class ProductFilter {
   @Field(() => BigIntScalar, { nullable: true, description: 'Products of this category (not of its subcategories)' })
   categoryId?: bigint | null;
+
+  @Field(() => BigIntScalar, { nullable: true, description: 'Products of this manufacturer brand' })
+  manufacturerBrandId?: bigint | null;
 
   @Field(() => Boolean, { nullable: true })
   isActive?: boolean | null;

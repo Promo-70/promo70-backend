@@ -8,6 +8,8 @@ export interface AuthUser {
   emailVerified: boolean;
   /** Role codes, e.g. VENDEDOR. Empty for customers who registered themselves. */
   roles: string[];
+  /** Distinct permission codes granted through active roles, e.g. catalog.write. */
+  permissions: string[];
 }
 
 /** A user with the credential data sign-in needs. */

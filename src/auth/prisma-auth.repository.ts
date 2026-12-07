@@ -10,7 +10,17 @@ const ACCOUNT_SELECT = {
   fullName: true,
   isActive: true,
   userSecurity: { select: { passwordHash: true, failedAttempts: true, lockedUntil: true, emailVerifiedAt: true } },
-  userRolesAsUser: { where: { role: { isActive: true } }, select: { role: { select: { code: true } } } },
+  userRolesAsUser: {
+    where: { role: { isActive: true } },
+    select: {
+      role: {
+        select: {
+          code: true,
+          rolePermissions: { select: { permission: { select: { code: true } } } },
+        },
+      },
+    },
+  },
 } as const;
 
 type AccountRow = {
@@ -21,7 +31,7 @@ type AccountRow = {
   fullName: string;
   isActive: boolean;
   userSecurity: { passwordHash: string; failedAttempts: number; lockedUntil: Date | null; emailVerifiedAt: Date | null } | null;
-  userRolesAsUser: { role: { code: string } }[];
+  userRolesAsUser: { role: { code: string; rolePermissions: { permission: { code: string } }[] } }[];
 };
 
 @Injectable()
@@ -97,5 +107,8 @@ function toAccount(row: AccountRow): AuthAccount {
     lockedUntil: row.userSecurity?.lockedUntil ?? null,
     emailVerifiedAt: row.userSecurity?.emailVerifiedAt ?? null,
     roles: row.userRolesAsUser.map((r) => r.role.code),
+    permissions: [
+      ...new Set(row.userRolesAsUser.flatMap((r) => r.role.rolePermissions.map((rp) => rp.permission.code))),
+    ],
   };
 }

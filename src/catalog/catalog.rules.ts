@@ -2,7 +2,12 @@ import { decimal, optionalText, present, requiredText } from '../common/input.js
 import { validationError } from '../common/validation-error.js';
 import type { ProductFitmentType } from '../graphql/generated/enums.js';
 import { normalizeCode } from '../stock/code.js';
-import type { ProductAlternateCodeUpdateInput, ProductCategoryCreateInput, ProductCreateInput } from './catalog.types.js';
+import type {
+  ManufacturerBrandCreateInput,
+  ProductAlternateCodeUpdateInput,
+  ProductCategoryCreateInput,
+  ProductCreateInput,
+} from './catalog.types.js';
 
 /**
  * Validation and normalization of catalog input, without database access. Each
@@ -71,6 +76,13 @@ export function isCycle(categoryId: bigint, newParentAndAncestors: bigint[]): bo
   return newParentAndAncestors.includes(categoryId);
 }
 
+export function manufacturerBrandData(input: ManufacturerBrandCreateInput, create: boolean) {
+  return defined({
+    name: text('name', input.name, 100, create),
+    isActive: present('isActive', input.isActive, false),
+  });
+}
+
 export function productData(input: ProductCreateInput, create: boolean) {
   const priceUsd = present('priceUsd', input.priceUsd, create);
   const costUsd = present('costUsd', input.costUsd, false);
@@ -90,7 +102,7 @@ export function productData(input: ProductCreateInput, create: boolean) {
     internalSku: text('internalSku', input.internalSku, 100, create)?.toUpperCase(),
     name: text('name', input.name, 250, create),
     description: optionalText('description', input.description, 10_000),
-    manufacturerBrand: text('manufacturerBrand', input.manufacturerBrand, 100, create),
+    manufacturerBrandId: present('manufacturerBrandId', input.manufacturerBrandId, create),
     fitmentType: present<ProductFitmentType>('fitmentType', input.fitmentType, false),
     technicalSpecs,
     priceUsd: priceUsd === undefined ? undefined : decimal('priceUsd', priceUsd, MONEY),

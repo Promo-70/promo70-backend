@@ -14,7 +14,7 @@ const HIDDEN_TABLES = new Set(['UserSecurity', 'UserToken']);
 // Tables whose queries and mutations belong to a hand-written module (validation and business rules).
 // They keep their GraphQL type and relation fields here; only the generic CRUD and its inputs are left out.
 const MODULE_OWNED = new Set([
-  'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
+  'ManufacturerBrand', 'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
   'PriceList', 'PriceListRule', // src/price-lists
 ]);
 const fullModel = loadModel();
