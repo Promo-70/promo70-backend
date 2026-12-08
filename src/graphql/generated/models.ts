@@ -6,6 +6,8 @@ import { BigIntScalar, DecimalScalar } from '../scalars.js';
 import {
   ProductFitmentType,
   EngineFuelType,
+  TransmissionType,
+  DriveType,
   PartnerType,
   CustomerCategory,
   SaleStatus,
@@ -677,7 +679,7 @@ export class Engine {
   updatedAt!: Date;
 }
 
-@ObjectType("Car", { description: "Aplicación vehicular: cada combinación modelo + años + motor + transmisión + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes" })
+@ObjectType("Car", { description: "Aplicación vehicular: cada combinación modelo + años + motor + transmisión + tracción + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes" })
 export class Car {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;
@@ -697,8 +699,11 @@ export class Car {
   @Field(() => BigIntScalar, { name: "engineId", description: "v2.3: reemplaza engine varchar. Motorización (RF-01.2)" })
   engineId!: bigint;
 
-  @Field(() => String, { name: "transmission", nullable: true, description: "Automático, Sincrónico" })
-  transmission?: string | null;
+  @Field(() => TransmissionType, { name: "transmission", nullable: true, description: "Automática, sincrónica o dual" })
+  transmission?: TransmissionType | null;
+
+  @Field(() => DriveType, { name: "driveType", nullable: true, description: "Tracción: 4x2, 4x4 o integral" })
+  driveType?: DriveType | null;
 
   @Field(() => String, { name: "versionTrim", nullable: true, description: "Versión o serie" })
   versionTrim?: string | null;
@@ -830,6 +835,27 @@ export class ProductCategory {
   updatedAt!: Date;
 }
 
+@ObjectType("Manufacturer", { description: "Fabricante o marca de los productos, tanto repuestos específicos como genéricos (aceites, bombillos, aditivos)" })
+export class Manufacturer {
+  @Field(() => BigIntScalar, { name: "id" })
+  id!: bigint;
+
+  @Field(() => String, { name: "publicId", description: "UUIDv7" })
+  publicId!: string;
+
+  @Field(() => String, { name: "name", description: "Ej: Denso, Gabriel, Moog, Shell, Philips" })
+  name!: string;
+
+  @Field(() => Boolean, { name: "isActive" })
+  isActive!: boolean;
+
+  @Field(() => GraphQLISODateTime, { name: "createdAt" })
+  createdAt!: Date;
+
+  @Field(() => GraphQLISODateTime, { name: "updatedAt" })
+  updatedAt!: Date;
+}
+
 @ObjectType("Product")
 export class Product {
   @Field(() => BigIntScalar, { name: "id" })
@@ -859,8 +885,8 @@ export class Product {
   @Field(() => String, { name: "description", nullable: true })
   description?: string | null;
 
-  @Field(() => String, { name: "manufacturerBrand", description: "Marca del fabricante de la pieza ej: Denso, Gabriel, Moog" })
-  manufacturerBrand!: string;
+  @Field(() => BigIntScalar, { name: "manufacturerId", description: "Fabricante del repuesto o del producto genérico" })
+  manufacturerId!: bigint;
 
   @Field(() => ProductFitmentType, { name: "fitmentType", description: "UNIVERSAL: aparece en la búsqueda por vehículo de su categoría sin filas de compatibilidad. SPECIFIC sin compatibilidades = pendiente de cargar, no se muestra en búsqueda por vehículo (v2.3)" })
   fitmentType!: ProductFitmentType;

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
 import { Prisma } from '../generated/prisma/client.js';
+import type { DriveType, TransmissionType } from '../generated/prisma/enums.js';
 import { validationError } from '../common/validation-error.js';
 import '../i18n/translations.js';
 import { normalizeCode } from './code.js';
@@ -230,9 +231,17 @@ const asResult = (result: ProductSearchResult): VehicleSearchResult => ({
   ...result,
 });
 
-/** "1.6L 4A-FE · Sincrónico · XLi" (transmission and trim are database values) */
+const TRANSMISSION_LABELS: Record<TransmissionType, string> = { AUTOMATIC: 'Automática', MANUAL: 'Sincrónica', DUAL: 'Dual' };
+const DRIVE_TYPE_LABELS: Record<DriveType, string> = { FOUR_BY_TWO: '4x2', FOUR_BY_FOUR: '4x4', AWD: 'AWD' };
+
+/** "1.6L 4A-FE · Sincrónica · 4x4 · XLi" (the trim is a database value) */
 function carLabel(car: CarRecord): string {
-  return [`${car.engine.displacementL}L ${car.engine.code}`, car.transmission, car.versionTrim]
+  return [
+    `${car.engine.displacementL}L ${car.engine.code}`,
+    car.transmission && TRANSMISSION_LABELS[car.transmission],
+    car.driveType && DRIVE_TYPE_LABELS[car.driveType],
+    car.versionTrim,
+  ]
     .filter(Boolean)
     .join(' · ');
 }

@@ -17,6 +17,7 @@ const car = (id: bigint, engineId: bigint, engineCode: string, displacementL: st
   yearFrom: 2003,
   yearTo: 2008,
   transmission: null,
+  driveType: null,
   versionTrim: null,
   engine: { code: engineCode, displacementL, fuelType: 'GASOLINE' },
   ...extra,
@@ -60,8 +61,8 @@ describe('StockService.searchByVehicle', () => {
 
   it('with several engines asks for the variant and returns no parts', async () => {
     repo.cars.push(
-      car(100n, 7n, '4A-FE', '1.6', { transmission: 'Sincrónico' }),
-      car(101n, 8n, '3S-FE', '2.0', { transmission: 'Automático', versionTrim: 'GLi' }),
+      car(100n, 7n, '4A-FE', '1.6', { transmission: 'MANUAL' }),
+      car(101n, 8n, '3S-FE', '2.0', { transmission: 'AUTOMATIC', driveType: 'FOUR_BY_FOUR', versionTrim: 'GLi' }),
     );
     const p = product();
     repo.products.push(p);
@@ -75,8 +76,8 @@ describe('StockService.searchByVehicle', () => {
       field: 'carId',
       variable: 'Engine',
       options: [
-        { value: '100', label: '1.6L 4A-FE · Sincrónico' },
-        { value: '101', label: '2.0L 3S-FE · Automático · GLi' },
+        { value: '100', label: '1.6L 4A-FE · Sincrónica' },
+        { value: '101', label: '2.0L 3S-FE · Automática · 4x4 · GLi' },
       ],
     });
   });

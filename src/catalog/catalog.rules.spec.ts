@@ -71,7 +71,7 @@ describe('productData', () => {
     oemCode: ' 04465-02220 ',
     internalSku: 'frn-001',
     name: 'Pastillas de freno',
-    manufacturerBrand: 'Bosch',
+    manufacturerId: 3n,
     priceUsd: '25.50',
   };
 
@@ -79,7 +79,7 @@ describe('productData', () => {
     expect(productData(valid, true)).toMatchObject({ oemCode: '04465-02220', internalSku: 'FRN-001', priceUsd: '25.50' });
   });
 
-  it.each(['categoryId', 'unitMeasureId', 'oemCode', 'internalSku', 'name', 'manufacturerBrand', 'priceUsd'])(
+  it.each(['categoryId', 'unitMeasureId', 'oemCode', 'internalSku', 'name', 'manufacturerId', 'priceUsd'])(
     'requires %s on create',
     async (field) => {
       await expectValidationError(fail(() => productData({ ...valid, [field]: null }, true)), field, 'REQUIRED');

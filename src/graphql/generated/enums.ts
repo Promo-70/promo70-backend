@@ -4,6 +4,8 @@ import { registerEnumType } from '@nestjs/graphql';
 import {
   ProductFitmentType,
   EngineFuelType,
+  TransmissionType,
+  DriveType,
   PartnerType,
   CustomerCategory,
   SaleStatus,
@@ -32,6 +34,8 @@ import {
 
 registerEnumType(ProductFitmentType, { name: "ProductFitmentType" });
 registerEnumType(EngineFuelType, { name: "EngineFuelType" });
+registerEnumType(TransmissionType, { name: "TransmissionType" });
+registerEnumType(DriveType, { name: "DriveType" });
 registerEnumType(PartnerType, { name: "PartnerType" });
 registerEnumType(CustomerCategory, { name: "CustomerCategory" });
 registerEnumType(SaleStatus, { name: "SaleStatus" });
@@ -60,6 +64,8 @@ registerEnumType(ImportStatus, { name: "ImportStatus" });
 export {
   ProductFitmentType,
   EngineFuelType,
+  TransmissionType,
+  DriveType,
   PartnerType,
   CustomerCategory,
   SaleStatus,

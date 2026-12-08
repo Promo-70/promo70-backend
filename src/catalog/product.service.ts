@@ -60,6 +60,9 @@ export class ProductService {
     if (data.unitMeasureId != null) {
       await mustExist('unitMeasureId', this.prisma.unitMeasure.findUnique({ where: { id: data.unitMeasureId }, ...id }));
     }
+    if (data.manufacturerId != null) {
+      await mustExist('manufacturerId', this.prisma.manufacturer.findUnique({ where: { id: data.manufacturerId }, ...id }));
+    }
     if (data.taxId != null) {
       await mustExist('taxId', this.prisma.tax.findUnique({ where: { id: data.taxId }, ...id }));
     }
@@ -88,8 +91,9 @@ function where(filter: ProductFilter): Prisma.ProductWhereInput {
     categoryId: filter.categoryId ?? undefined,
     isActive: filter.isActive ?? undefined,
     fitmentType: filter.fitmentType ?? undefined,
+    manufacturerId: filter.manufacturerId ?? undefined,
     OR: search
-      ? [{ name: contains }, { oemCode: contains }, { internalSku: contains }, { manufacturerBrand: contains }]
+      ? [{ name: contains }, { oemCode: contains }, { internalSku: contains }, { manufacturer: { name: contains } }]
       : undefined,
   };
 }
