@@ -1,10 +1,8 @@
-import { Public } from '@nestjs/authentication';
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
 import { DatabaseHealthIndicator } from './database.health.js';
 
-/** Probes for infrastructure (load balancers, orchestrators, uptime monitors). */
-@Public()
+/** Probes for infrastructure (load balancers, orchestrators, uptime monitors). Public via src/rbac/public-routes.ts. */
 @Controller()
 export class HealthController {
   constructor(

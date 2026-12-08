@@ -234,6 +234,22 @@ async function main() {
     create: { username: 'seed', email: 'seed@karsys.local', fullName: 'Datos semilla' },
   });
 
+  const wildcardPermission = await prisma.permission.upsert({
+    where: { code: '*' },
+    update: { module: 'system', description: 'Acceso total al sistema' },
+    create: { code: '*', module: 'system', description: 'Acceso total al sistema' },
+  });
+  const adminRole = await prisma.role.upsert({
+    where: { code: 'ADMIN' },
+    update: { name: 'Administrador', description: 'Acceso completo al sistema', isActive: true },
+    create: { code: 'ADMIN', name: 'Administrador', description: 'Acceso completo al sistema', isActive: true },
+  });
+  await prisma.rolePermission.upsert({
+    where: { roleId_permissionId: { roleId: adminRole.id, permissionId: wildcardPermission.id } },
+    update: {},
+    create: { roleId: adminRole.id, permissionId: wildcardPermission.id },
+  });
+
   const usd = await prisma.currency.upsert({
     where: { code: 'USD' },
     update: {},

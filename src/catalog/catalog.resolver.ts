@@ -1,5 +1,5 @@
 import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { CurrentUser } from '@nestjs/authentication';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { requireAuthor } from '../common/input.js';
 import {
@@ -34,11 +34,8 @@ const TAKE = { type: () => Int, nullable: true, description: 'Maximum 500; defau
 
 /**
  * Catalog administration: categories, products and their codes, equivalences and
- * compatibilities. Open without sign-in until role permissions exist; operations
- * that record their author (alternate codes, equivalences, compatibilities) need a
- * bearer token, since those columns must name a real user.
+ * compatibilities. Access rules live in `src/rbac/rules.ts`.
  */
-@Authenticate({ optional: true })
 @Resolver()
 export class CatalogResolver {
   constructor(

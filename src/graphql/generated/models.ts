@@ -1738,7 +1738,7 @@ export class PurchaseLine {
   createdAt!: Date;
 }
 
-@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\r\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\r\n2. Regla del producto con el mayor min_qty <= cantidad.\r\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\r\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\r\nEl precio resultante se congela en SaleLine.unit_price_usd." })
+@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\n2. Regla del producto con el mayor min_qty <= cantidad.\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\nEl precio resultante se congela en SaleLine.unit_price_usd." })
 export class PriceList {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;

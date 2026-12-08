@@ -148,8 +148,7 @@ for (const t of model.tables) {
   const related = [...new Set([t.name, ...outgoing.map((r) => r.toTable), ...incoming.map((r) => r.fromTable)])];
   const propOf = (table, col) => model.tables.find((x) => x.name === table).fields.find((f) => f.name === col).prop;
 
-  let ts = HEADER + `import { Public } from '@nestjs/authentication';
-${owned
+  let ts = HEADER + `${owned
     ? `import { ${incoming.some((r) => !r.oneToOne) ? 'Args, Int, ' : ''}Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 `
@@ -159,8 +158,7 @@ import { BigIntScalar } from '../../scalars.js';
 `}${owned ? '' : `import { ${t.name}CreateInput, ${t.name}UpdateInput, ${t.name}WhereInput } from '../inputs.js';
 `}import { ${related.join(', ')} } from '../models.js';
 
-${owned ? '// Relation fields only: queries and mutations live in a hand-written module.' : '// Open on purpose until role permissions exist: no sign-in required.'}
-@Public()
+${owned ? '// Relation fields only: queries and mutations live in a hand-written module.' : '// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).'}
 @Resolver(() => ${t.name})
 export class ${t.name}Resolver {
   constructor(private readonly crud: CrudService) {}

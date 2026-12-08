@@ -1,11 +1,9 @@
-import { Public } from '@nestjs/authentication';
 import { Args, Int, Query, Resolver } from '@nestjs/graphql';
 import { BigIntScalar } from '../graphql/scalars.js';
 import { StockService } from './stock.service.js';
 import { ProductSearchResult, VehicleOption, VehicleSearchInput, VehicleSearchResult } from './stock.types.js';
 
-/** Public part search for Web (SE-01). */
-@Public()
+/** Public part search for Web (SE-01). Controlled via src/rbac/public-routes.ts. */
 @Resolver()
 export class StockResolver {
   constructor(private readonly search: StockService) {}

@@ -1,14 +1,12 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Public } from '@nestjs/authentication';
 import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
 import { InvoiceCreateInput, InvoiceUpdateInput, InvoiceWhereInput } from '../inputs.js';
 import { Invoice, Sale, Purchase, WarrantyClaim, Partner, Rate, InvoiceLine, PaymentPartial } from '../models.js';
 
-// Open on purpose until role permissions exist: no sign-in required.
-@Public()
+// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
 @Resolver(() => Invoice)
 export class InvoiceResolver {
   constructor(private readonly crud: CrudService) {}
