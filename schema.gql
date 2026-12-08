@@ -193,7 +193,7 @@ enum Availability {
 scalar BigInt
 
 """
-Aplicación vehicular: cada combinación modelo + años + motor + transmisión + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
+Aplicación vehicular: cada combinación modelo + años + motor + transmisión + tracción + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
 """
 type Car {
   carModel: CarModel!
@@ -204,6 +204,9 @@ type Car {
   carModelId: BigInt!
   clientCars(skip: Int, take: Int): [ClientCar!]!
   createdAt: DateTime!
+
+  """Tracción: 4x2, 4x4 o integral"""
+  driveType: DriveType
   engine: Engine!
 
   """v2.3: reemplaza engine varchar. Motorización (RF-01.2)"""
@@ -215,8 +218,8 @@ type Car {
   """UUIDv7"""
   publicId: String!
 
-  """Automático, Sincrónico"""
-  transmission: String
+  """Automática, sincrónica o dual"""
+  transmission: TransmissionType
   updatedAt: DateTime!
 
   """Versión o serie"""
@@ -270,6 +273,9 @@ input CarCreateInput {
   """
   carModelId: BigInt!
 
+  """Tracción: 4x2, 4x4 o integral"""
+  driveType: DriveType
+
   """v2.3: reemplaza engine varchar. Motorización (RF-01.2)"""
   engineId: BigInt!
   isActive: Boolean
@@ -277,8 +283,8 @@ input CarCreateInput {
   """UUIDv7"""
   publicId: String
 
-  """Automático, Sincrónico"""
-  transmission: String
+  """Automática, sincrónica o dual"""
+  transmission: TransmissionType
 
   """Versión o serie"""
   versionTrim: String
@@ -335,9 +341,10 @@ input CarModelWhereInput {
 
 input CarUpdateInput {
   carModelId: BigInt
+  driveType: DriveType
   engineId: BigInt
   isActive: Boolean
-  transmission: String
+  transmission: TransmissionType
   versionTrim: String
   yearFrom: Int
   yearTo: Int
@@ -347,11 +354,12 @@ input CarUpdateInput {
 input CarWhereInput {
   carModelId: BigInt
   createdAt: DateTime
+  driveType: DriveType
   engineId: BigInt
   id: BigInt
   isActive: Boolean
   publicId: String
-  transmission: String
+  transmission: TransmissionType
   updatedAt: DateTime
   versionTrim: String
   yearFrom: Int
@@ -672,6 +680,12 @@ enum DevicePlatform {
   ANDROID
   IOS
   WEB
+}
+
+enum DriveType {
+  AWD
+  FOUR_BY_FOUR
+  FOUR_BY_TWO
 }
 
 """
@@ -1136,6 +1150,48 @@ input LotWhereInput {
   qty: Decimal
 }
 
+"""
+Fabricante o marca de los productos, tanto repuestos específicos como genéricos (aceites, bombillos, aditivos)
+"""
+type Manufacturer {
+  createdAt: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+
+  """Ej: Denso, Gabriel, Moog, Shell, Philips"""
+  name: String!
+  products(skip: Int, take: Int): [Product!]!
+
+  """UUIDv7"""
+  publicId: String!
+  updatedAt: DateTime!
+}
+
+input ManufacturerCreateInput {
+  isActive: Boolean
+
+  """Ej: Denso, Gabriel, Moog, Shell, Philips"""
+  name: String!
+
+  """UUIDv7"""
+  publicId: String
+}
+
+input ManufacturerUpdateInput {
+  isActive: Boolean
+  name: String
+}
+
+"""Equality filter; the given fields are combined with AND"""
+input ManufacturerWhereInput {
+  createdAt: DateTime
+  id: BigInt
+  isActive: Boolean
+  name: String
+  publicId: String
+  updatedAt: DateTime
+}
+
 """The signed-in user"""
 type Me {
   email: String!
@@ -1166,6 +1222,7 @@ type Mutation {
   createInvoice(data: InvoiceCreateInput!): Invoice!
   createInvoiceLine(data: InvoiceLineCreateInput!): InvoiceLine!
   createLot(data: LotCreateInput!): Lot!
+  createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
   createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
   createPOS(data: POSCreateInput!): POS!
   createPOSSession(data: POSSessionCreateInput!): POSSession!
@@ -1243,6 +1300,7 @@ type Mutation {
   deleteInvoiceLine(id: BigInt!): InvoiceLine!
   deleteKnowledgeChunk(id: BigInt!): KnowledgeChunk!
   deleteLot(id: BigInt!): Lot!
+  deleteManufacturer(id: BigInt!): Manufacturer!
   deleteNotificationLog(id: BigInt!): NotificationLog!
   deletePOS(id: BigInt!): POS!
   deletePOSSession(id: BigInt!): POSSession!
@@ -1330,6 +1388,7 @@ type Mutation {
   updateInvoiceLine(data: InvoiceLineUpdateInput!, id: BigInt!): InvoiceLine!
   updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
+  updateManufacturer(data: ManufacturerUpdateInput!, id: BigInt!): Manufacturer!
   updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
   updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
   updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
@@ -2477,9 +2536,10 @@ type Product {
   invoiceLines(skip: Int, take: Int): [InvoiceLine!]!
   isActive: Boolean!
   lots(skip: Int, take: Int): [Lot!]!
+  manufacturer: Manufacturer!
 
-  """Marca del fabricante de la pieza ej: Denso, Gabriel, Moog"""
-  manufacturerBrand: String!
+  """Fabricante del repuesto o del producto genérico"""
+  manufacturerId: BigInt!
   name: String!
 
   """Código original OEM (RF-01.1)"""
@@ -2754,8 +2814,8 @@ input ProductCreateInput {
   """Default true"""
   isActive: Boolean
 
-  """Part maker, e.g. Denso, Gabriel, Moog"""
-  manufacturerBrand: String
+  """Manufacturer of the part or generic product (Manufacturer)"""
+  manufacturerId: BigInt
 
   """Up to 250 characters"""
   name: String
@@ -2817,7 +2877,12 @@ input ProductFilter {
   fitmentType: ProductFitmentType
   isActive: Boolean
 
-  """Part of the name, OEM code, internal SKU or brand, any case"""
+  """Products of this manufacturer"""
+  manufacturerId: BigInt
+
+  """
+  Part of the name, OEM code, internal SKU or manufacturer name, any case
+  """
   search: String
 }
 
@@ -2852,8 +2917,8 @@ input ProductUpdateInput {
   """Default true"""
   isActive: Boolean
 
-  """Part maker, e.g. Denso, Gabriel, Moog"""
-  manufacturerBrand: String
+  """Manufacturer of the part or generic product (Manufacturer)"""
+  manufacturerId: BigInt
 
   """Up to 250 characters"""
   name: String
@@ -3344,6 +3409,15 @@ type Query {
     where: LotWhereInput
   ): [Lot!]!
   lotsCount(where: LotWhereInput): Int!
+  manufacturer(id: BigInt!): Manufacturer
+  manufacturers(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    where: ManufacturerWhereInput
+  ): [Manufacturer!]!
+  manufacturersCount(where: ManufacturerWhereInput): Int!
 
   """The signed-in user. Requires a bearer access token"""
   me: Me!
@@ -5450,6 +5524,12 @@ input TechnicalSourceWhereInput {
   updatedAt: DateTime
   uploadedBy: BigInt
   version: String
+}
+
+enum TransmissionType {
+  AUTOMATIC
+  DUAL
+  MANUAL
 }
 
 type UnitMeasure {

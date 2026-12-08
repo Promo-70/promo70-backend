@@ -6,6 +6,8 @@ import { BigIntScalar, DecimalScalar } from '../scalars.js';
 import {
   ProductFitmentType,
   EngineFuelType,
+  TransmissionType,
+  DriveType,
   PartnerType,
   CustomerCategory,
   SaleStatus,
@@ -1588,8 +1590,11 @@ export class CarCreateInput {
   @Field(() => BigIntScalar, { name: "engineId", description: "v2.3: reemplaza engine varchar. Motorización (RF-01.2)" })
   engineId!: bigint;
 
-  @Field(() => String, { name: "transmission", nullable: true, description: "Automático, Sincrónico" })
-  transmission?: string | null;
+  @Field(() => TransmissionType, { name: "transmission", nullable: true, description: "Automática, sincrónica o dual" })
+  transmission?: TransmissionType | null;
+
+  @Field(() => DriveType, { name: "driveType", nullable: true, description: "Tracción: 4x2, 4x4 o integral" })
+  driveType?: DriveType | null;
 
   @Field(() => String, { name: "versionTrim", nullable: true, description: "Versión o serie" })
   versionTrim?: string | null;
@@ -1612,8 +1617,11 @@ export class CarUpdateInput {
   @Field(() => BigIntScalar, { name: "engineId", nullable: true })
   engineId?: bigint;
 
-  @Field(() => String, { name: "transmission", nullable: true })
-  transmission?: string | null;
+  @Field(() => TransmissionType, { name: "transmission", nullable: true })
+  transmission?: TransmissionType | null;
+
+  @Field(() => DriveType, { name: "driveType", nullable: true })
+  driveType?: DriveType | null;
 
   @Field(() => String, { name: "versionTrim", nullable: true })
   versionTrim?: string | null;
@@ -1642,8 +1650,11 @@ export class CarWhereInput {
   @Field(() => BigIntScalar, { name: "engineId", nullable: true })
   engineId?: bigint;
 
-  @Field(() => String, { name: "transmission", nullable: true })
-  transmission?: string;
+  @Field(() => TransmissionType, { name: "transmission", nullable: true })
+  transmission?: TransmissionType;
+
+  @Field(() => DriveType, { name: "driveType", nullable: true })
+  driveType?: DriveType;
 
   @Field(() => String, { name: "versionTrim", nullable: true })
   versionTrim?: string;
@@ -1848,6 +1859,48 @@ export class UnitMeasureWhereInput {
 
   @Field(() => GraphQLISODateTime, { name: "createdAt", nullable: true })
   createdAt?: Date;
+}
+
+@InputType("ManufacturerCreateInput")
+export class ManufacturerCreateInput {
+  @Field(() => String, { name: "publicId", nullable: true, description: "UUIDv7" })
+  publicId?: string;
+
+  @Field(() => String, { name: "name", description: "Ej: Denso, Gabriel, Moog, Shell, Philips" })
+  name!: string;
+
+  @Field(() => Boolean, { name: "isActive", nullable: true })
+  isActive?: boolean;
+}
+
+@InputType("ManufacturerUpdateInput")
+export class ManufacturerUpdateInput {
+  @Field(() => String, { name: "name", nullable: true })
+  name?: string;
+
+  @Field(() => Boolean, { name: "isActive", nullable: true })
+  isActive?: boolean;
+}
+
+@InputType("ManufacturerWhereInput", { description: 'Equality filter; the given fields are combined with AND' })
+export class ManufacturerWhereInput {
+  @Field(() => BigIntScalar, { name: "id", nullable: true })
+  id?: bigint;
+
+  @Field(() => String, { name: "publicId", nullable: true })
+  publicId?: string;
+
+  @Field(() => String, { name: "name", nullable: true })
+  name?: string;
+
+  @Field(() => Boolean, { name: "isActive", nullable: true })
+  isActive?: boolean;
+
+  @Field(() => GraphQLISODateTime, { name: "createdAt", nullable: true })
+  createdAt?: Date;
+
+  @Field(() => GraphQLISODateTime, { name: "updatedAt", nullable: true })
+  updatedAt?: Date;
 }
 
 @InputType("TechnicalSourceCreateInput")

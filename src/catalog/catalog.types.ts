@@ -74,8 +74,8 @@ export class ProductCreateInput {
   @Field(() => String, { nullable: true })
   description?: string | null;
 
-  @Field(() => String, { nullable: true, description: 'Part maker, e.g. Denso, Gabriel, Moog' })
-  manufacturerBrand?: string | null;
+  @Field(() => BigIntScalar, { nullable: true, description: 'Manufacturer of the part or generic product (Manufacturer)' })
+  manufacturerId?: bigint | null;
 
   @Field(() => ProductFitmentType, { nullable: true, description: 'Default SPECIFIC' })
   fitmentType?: ProductFitmentType | null;
@@ -109,7 +109,10 @@ export class ProductFilter {
   @Field(() => ProductFitmentType, { nullable: true })
   fitmentType?: ProductFitmentType | null;
 
-  @Field(() => String, { nullable: true, description: 'Part of the name, OEM code, internal SKU or brand, any case' })
+  @Field(() => BigIntScalar, { nullable: true, description: 'Products of this manufacturer' })
+  manufacturerId?: bigint | null;
+
+  @Field(() => String, { nullable: true, description: 'Part of the name, OEM code, internal SKU or manufacturer name, any case' })
   search?: string | null;
 }
 

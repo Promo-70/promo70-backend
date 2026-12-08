@@ -90,7 +90,7 @@ export function productData(input: ProductCreateInput, create: boolean) {
     internalSku: text('internalSku', input.internalSku, 100, create)?.toUpperCase(),
     name: text('name', input.name, 250, create),
     description: optionalText('description', input.description, 10_000),
-    manufacturerBrand: text('manufacturerBrand', input.manufacturerBrand, 100, create),
+    manufacturerId: present('manufacturerId', input.manufacturerId, create),
     fitmentType: present<ProductFitmentType>('fitmentType', input.fitmentType, false),
     technicalSpecs,
     priceUsd: priceUsd === undefined ? undefined : decimal('priceUsd', priceUsd, MONEY),

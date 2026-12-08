@@ -1,3 +1,5 @@
+import type { DriveType, TransmissionType } from '../generated/prisma/enums.js';
+
 /** Data StockService needs from the database. The Prisma implementation is in prisma-stock.repository.ts. */
 
 export interface ProductRecord {
@@ -20,7 +22,8 @@ export interface CarRecord {
   engineId: bigint;
   yearFrom: number;
   yearTo: number | null;
-  transmission: string | null;
+  transmission: TransmissionType | null;
+  driveType: DriveType | null;
   versionTrim: string | null;
   engine: { code: string; displacementL: string; fuelType: string };
 }

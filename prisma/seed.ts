@@ -5,7 +5,7 @@
 //   pnpm db:seed
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, type ProductFitmentType } from '../src/generated/prisma/client.js';
+import { PrismaClient, type ProductFitmentType, type TransmissionType } from '../src/generated/prisma/client.js';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set');
@@ -30,30 +30,30 @@ const ENGINES = [
 ] as const;
 type EngineCode = (typeof ENGINES)[number]['code'];
 
-const VEHICLES: Record<string, Record<string, Array<[number, number | null, EngineCode, string, string]>>> = {
+const VEHICLES: Record<string, Record<string, Array<[number, number | null, EngineCode, TransmissionType, string]>>> = {
   Toyota: {
     Corolla: [
-      [2003, 2008, '1ZZ-FE', 'Sincrónico', 'XLi'],
-      [2003, 2008, '1ZZ-FE', 'Automático', 'SEG'],
-      [2009, 2014, '2ZR-FE', 'Sincrónico', 'XLi'],
-      [2009, 2014, '2ZR-FE', 'Automático', 'GLi'],
+      [2003, 2008, '1ZZ-FE', 'MANUAL', 'XLi'],
+      [2003, 2008, '1ZZ-FE', 'AUTOMATIC', 'SEG'],
+      [2009, 2014, '2ZR-FE', 'MANUAL', 'XLi'],
+      [2009, 2014, '2ZR-FE', 'AUTOMATIC', 'GLi'],
     ],
     Yaris: [
-      [2006, 2013, '1NZ-FE', 'Sincrónico', 'Sport'],
-      [2006, 2013, '2NZ-FE', 'Sincrónico', 'Base'],
+      [2006, 2013, '1NZ-FE', 'MANUAL', 'Sport'],
+      [2006, 2013, '2NZ-FE', 'MANUAL', 'Base'],
     ],
   },
   Chevrolet: {
     Aveo: [
-      [2005, 2015, 'F16D3', 'Sincrónico', 'LS'],
-      [2005, 2015, 'F16D3', 'Automático', 'LT'],
+      [2005, 2015, 'F16D3', 'MANUAL', 'LS'],
+      [2005, 2015, 'F16D3', 'AUTOMATIC', 'LT'],
     ],
-    Optra: [[2006, 2012, 'F18D3', 'Sincrónico', 'Design']],
+    Optra: [[2006, 2012, 'F18D3', 'MANUAL', 'Design']],
   },
   Ford: {
     Fiesta: [
-      [2004, 2011, 'Rocam', 'Sincrónico', 'Power'],
-      [2012, null, 'Sigma Ti-VCT', 'Sincrónico', 'Move'],
+      [2004, 2011, 'Rocam', 'MANUAL', 'Power'],
+      [2012, null, 'Sigma Ti-VCT', 'MANUAL', 'Move'],
     ],
   },
 };
@@ -87,7 +87,7 @@ const SOURCES = [
 type SourceKey = (typeof SOURCES)[number]['key'];
 
 /** A vehicle as [brand, model, yearFrom, engine, transmission]. */
-type CarRef = [string, string, number, EngineCode, string];
+type CarRef = [string, string, number, EngineCode, TransmissionType];
 type Fitment =
   | { engine: EngineCode; source: SourceKey }
   | { car: CarRef; position?: string; source: SourceKey };
@@ -110,9 +110,9 @@ interface ProductSeed {
   fits?: Fitment[];
 }
 
-const COROLLA_1 = (t: string): CarRef => ['Toyota', 'Corolla', 2003, '1ZZ-FE', t];
-const COROLLA_2 = (t: string): CarRef => ['Toyota', 'Corolla', 2009, '2ZR-FE', t];
-const AVEO = (t: string): CarRef => ['Chevrolet', 'Aveo', 2005, 'F16D3', t];
+const COROLLA_1 = (t: TransmissionType): CarRef => ['Toyota', 'Corolla', 2003, '1ZZ-FE', t];
+const COROLLA_2 = (t: TransmissionType): CarRef => ['Toyota', 'Corolla', 2009, '2ZR-FE', t];
+const AVEO = (t: TransmissionType): CarRef => ['Chevrolet', 'Aveo', 2005, 'F16D3', t];
 const onEngines = (source: SourceKey, ...engines: EngineCode[]): Fitment[] => engines.map((engine) => ({ engine, source }));
 const onCars = (source: SourceKey, position: string | undefined, ...cars: CarRef[]): Fitment[] =>
   cars.map((car) => ({ car, position, source }));
@@ -152,45 +152,45 @@ const PRODUCTS: ProductSeed[] = [
     sku: 'SEED-006', oem: '04465-02220', name: 'Pastillas de freno delanteras Toyota Corolla', brand: 'Toyota',
     category: 'frenos/pastillas', unit: 'JGO', price: '32.00', cost: '15.00', qty: 8,
     alternates: [['D923', 'Wagner', 'wagner']],
-    fits: onCars('toyota', 'Delantero', COROLLA_1('Sincrónico'), COROLLA_1('Automático')),
+    fits: onCars('toyota', 'Delantero', COROLLA_1('MANUAL'), COROLLA_1('AUTOMATIC')),
   },
   {
     sku: 'SEED-007', oem: '04466-02070', name: 'Pastillas de freno traseras Toyota Corolla', brand: 'Toyota',
     category: 'frenos/pastillas', unit: 'JGO', price: '28.00', cost: '13.00', qty: 0,
     description: 'Sin existencia: aparece como agotado.',
-    fits: onCars('toyota', 'Trasero', COROLLA_1('Sincrónico'), COROLLA_1('Automático')),
+    fits: onCars('toyota', 'Trasero', COROLLA_1('MANUAL'), COROLLA_1('AUTOMATIC')),
   },
   {
     sku: 'SEED-008', oem: 'MKD923', name: 'Pastillas delanteras Wagner ThermoQuiet', brand: 'Wagner',
     category: 'frenos/pastillas', unit: 'JGO', price: '24.50', cost: '11.20', qty: 15,
-    fits: onCars('wagner', 'Delantero', COROLLA_1('Sincrónico'), COROLLA_1('Automático')),
+    fits: onCars('wagner', 'Delantero', COROLLA_1('MANUAL'), COROLLA_1('AUTOMATIC')),
   },
   {
     sku: 'SEED-009', oem: '43512-02170', name: 'Disco de freno delantero Toyota Corolla', brand: 'Toyota',
     category: 'frenos/discos', unit: 'UND', price: '45.00', cost: '21.00', qty: 6,
-    fits: onCars('toyota', 'Delantero', COROLLA_1('Sincrónico'), COROLLA_1('Automático'), COROLLA_2('Sincrónico'), COROLLA_2('Automático')),
+    fits: onCars('toyota', 'Delantero', COROLLA_1('MANUAL'), COROLLA_1('AUTOMATIC'), COROLLA_2('MANUAL'), COROLLA_2('AUTOMATIC')),
   },
   {
     sku: 'SEED-010', oem: '96534653', name: 'Pastillas de freno delanteras Chevrolet Aveo', brand: 'GM',
     category: 'frenos/pastillas', unit: 'JGO', price: '19.90', cost: '9.00', qty: 20,
-    fits: onCars('wagner', 'Delantero', AVEO('Sincrónico'), AVEO('Automático')),
+    fits: onCars('wagner', 'Delantero', AVEO('MANUAL'), AVEO('AUTOMATIC')),
   },
   {
     sku: 'SEED-011', oem: '96549788', name: 'Disco de freno delantero Chevrolet Aveo', brand: 'GM',
     category: 'frenos/discos', unit: 'UND', price: '0', cost: '18.00', qty: 3,
     description: 'Sin precio registrado: se muestra "Solicitar cotización".',
-    fits: onCars('wagner', 'Delantero', AVEO('Sincrónico'), AVEO('Automático')),
+    fits: onCars('wagner', 'Delantero', AVEO('MANUAL'), AVEO('AUTOMATIC')),
   },
   {
     sku: 'SEED-012', oem: 'G54119', name: 'Amortiguador delantero Gabriel Chevrolet Aveo', brand: 'Gabriel',
     category: 'suspension/amortiguadores', unit: 'UND', price: '38.00', cost: '17.50', qty: 4, reserved: 4,
     description: 'Toda la existencia está reservada: aparece como agotado.',
-    fits: onCars('gabriel', 'Delantero', AVEO('Sincrónico')),
+    fits: onCars('gabriel', 'Delantero', AVEO('MANUAL')),
   },
   {
     sku: 'SEED-013', oem: 'G63540', name: 'Amortiguador trasero Gabriel Chevrolet Aveo', brand: 'Gabriel',
     category: 'suspension/amortiguadores', unit: 'UND', price: '33.00', cost: '15.00', qty: 6,
-    fits: onCars('gabriel', 'Trasero', AVEO('Sincrónico'), AVEO('Automático')),
+    fits: onCars('gabriel', 'Trasero', AVEO('MANUAL'), AVEO('AUTOMATIC')),
   },
   {
     sku: 'SEED-014', oem: 'HX3-15W40-1L', name: 'Aceite de motor 15W40 mineral 1 L', brand: 'Shell',
@@ -318,11 +318,16 @@ async function main() {
 
   const products = new Map<string, bigint>();
   let compatibilities = 0;
+  const manufacturers = new Map<string, bigint>();
+  for (const name of new Set(PRODUCTS.map((p) => p.brand))) {
+    const manufacturer = await prisma.manufacturer.upsert({ where: { name }, update: {}, create: { name } });
+    manufacturers.set(name, manufacturer.id);
+  }
   for (const p of PRODUCTS) {
     const data = {
       oemCode: p.oem,
       name: p.name,
-      manufacturerBrand: p.brand,
+      manufacturerId: manufacturers.get(p.brand)!,
       description: p.description ?? null,
       categoryId: categories.get(p.category)!,
       unitMeasureId: units[p.unit],

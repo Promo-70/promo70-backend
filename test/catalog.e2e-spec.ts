@@ -12,7 +12,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
   let prisma: PrismaService;
   let token: string;
   const s = Date.now().toString(36);
-  const fixtures = { unitMeasureId: '', technicalSourceId: '', carId: '' };
+  const fixtures = { unitMeasureId: '', manufacturerId: '', technicalSourceId: '', carId: '' };
   const created = { categories: [] as string[], products: [] as string[], lists: [] as string[] };
 
   const gql = async (query: string, variables: Record<string, unknown> = {}, auth = true) => {
@@ -45,12 +45,16 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    const [unit, source, car] = await Promise.all([
+    const [unit, manufacturer, source, car] = await Promise.all([
       prisma.unitMeasure.findFirstOrThrow({ select: { id: true } }),
+      prisma.manufacturer.findFirstOrThrow({ select: { id: true } }),
       prisma.technicalSource.findFirstOrThrow({ where: { isActive: true }, select: { id: true } }),
       prisma.car.findFirstOrThrow({ select: { id: true } }),
     ]);
-    Object.assign(fixtures, { unitMeasureId: String(unit.id), technicalSourceId: String(source.id), carId: String(car.id) });
+    Object.assign(fixtures, {
+      unitMeasureId: String(unit.id),
+      manufacturerId: String(manufacturer.id),
+      technicalSourceId: String(source.id), carId: String(car.id) });
 
     const registered = await gql(
       `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
@@ -98,7 +102,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     expect((await ok(`query($f: ProductCategoryFilter) { productCategoriesCount(filter: $f) }`, { f: { parentId: root.id } })).productCategoriesCount).toBe(1);
 
     // Products
-    const base = { categoryId: child.id, unitMeasureId: fixtures.unitMeasureId, manufacturerBrand: 'E2E', priceUsd: '25.50' };
+    const base = { categoryId: child.id, unitMeasureId: fixtures.unitMeasureId, manufacturerId: fixtures.manufacturerId, priceUsd: '25.50' };
     const product = (
       await ok(CREATE_PRODUCT, { d: { ...base, oemCode: ` e2e-oem-${s} `, internalSku: `e2e-a-${s}`, name: 'Pastilla E2E A' } })
     ).createProduct;
@@ -116,6 +120,14 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       code: 'VAL-001',
       details: { field: 'categoryId', reason: 'INVALID' },
     });
+    expect(await errorOf(CREATE_PRODUCT, { d: { ...base, manufacturerId: '999999999', oemCode: 'X', internalSku: `e2e-d-${s}`, name: 'X' } })).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'manufacturerId', reason: 'INVALID' },
+    });
+    expect(
+      (await ok(`query($f: ProductFilter) { productsCount(filter: $f) }`, { f: { manufacturerId: fixtures.manufacturerId, search: `e2e-oem-${s}` } }))
+        .productsCount,
+    ).toBe(1);
     expect((await ok(UPDATE_PRODUCT, { id: product.id, d: { name: 'Pastilla E2E A+', priceUsd: '30' } })).updateProduct).toMatchObject({
       name: 'Pastilla E2E A+',
       priceUsd: '30',

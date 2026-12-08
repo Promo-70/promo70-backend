@@ -97,7 +97,7 @@ docs {
 
   ## When it asks for a variant
 
-  1. **Engine** (`kind: VEHICLE`, `field: "carId"`, `variable: "Engine"`): the model year has more than one engine and no `carId` was sent. With `Accept-Language: es`, `variable` is "Motorización". Example label (database value, not translated): `1.6L 4A-FE · Sincrónico · GLi`.
+  1. **Engine** (`kind: VEHICLE`, `field: "carId"`, `variable: "Engine"`): the model year has more than one engine and no `carId` was sent. With `Accept-Language: es`, `variable` is "Motorización". Example label: `1.6L 4A-FE · Sincrónica · 4x4 · GLi` (engine, transmission and drive type in Spanish, then the trim as stored).
   2. **Technical variable** (`kind: TECHNICAL`, `field: "determinantValue"`): the category defines a determinant variable (e.g. the database value `Posición`), the candidates have more than one value and no `determinantValue` was sent. Options sorted alphabetically.
 
   To continue, repeat the query with the `field` field set to one of `options[].value`. This request stores the first option in the matching variable.

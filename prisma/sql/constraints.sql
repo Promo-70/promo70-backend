@@ -5,6 +5,7 @@ ALTER TABLE "Engine" ADD CONSTRAINT "motor_cilindrada" CHECK (displacement_l > 0
 ALTER TABLE "Engine" ADD CONSTRAINT "motor_cilindros" CHECK (cylinders IS NULL OR cylinders > 0);
 ALTER TABLE "Car" ADD CONSTRAINT "car_anios" CHECK (year_to IS NULL OR year_to >= year_from);
 ALTER TABLE "ProductCategory" ADD CONSTRAINT "categoria_no_es_su_padre" CHECK (parent_id IS NULL OR parent_id <> id);
+CREATE UNIQUE INDEX "fabricante_nombre_unico" ON "Manufacturer" (lower(name));
 ALTER TABLE "TechnicalSource" ADD CONSTRAINT "fuente_no_se_reemplaza" CHECK (replaces_source_id <> id);
 ALTER TABLE "TechnicalSource" ADD CONSTRAINT "fuente_activa_publicada" CHECK (NOT is_active OR (control_queries_passed AND published_by IS NOT NULL AND published_at IS NOT NULL));
 CREATE UNIQUE INDEX "equiv_par_unico" ON "ProductEquivalence" (LEAST(product_id, equivalent_product_id), GREATEST(product_id, equivalent_product_id)) WHERE "is_bidirectional";

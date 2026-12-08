@@ -26,6 +26,7 @@ import { ClientCarResolver } from './resolvers/client-car.resolver.js';
 import { CategoryUnitMeasureResolver } from './resolvers/category-unit-measure.resolver.js';
 import { UnitMeasureResolver } from './resolvers/unit-measure.resolver.js';
 import { ProductCategoryResolver } from './resolvers/product-category.resolver.js';
+import { ManufacturerResolver } from './resolvers/manufacturer.resolver.js';
 import { ProductResolver } from './resolvers/product.resolver.js';
 import { TechnicalSourceResolver } from './resolvers/technical-source.resolver.js';
 import { ProductAlternateCodeResolver } from './resolvers/product-alternate-code.resolver.js';
@@ -95,6 +96,7 @@ export const GENERATED_RESOLVERS = [
   CategoryUnitMeasureResolver,
   UnitMeasureResolver,
   ProductCategoryResolver,
+  ManufacturerResolver,
   ProductResolver,
   TechnicalSourceResolver,
   ProductAlternateCodeResolver,
