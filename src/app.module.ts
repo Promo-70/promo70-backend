@@ -10,6 +10,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { formatGraphQLError } from './common/format-error.js';
+import { validateEnv } from './config/env.validation.js';
 import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
@@ -21,7 +22,7 @@ import { StockModule } from './stock/stock.module.js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     I18nModule.forRoot(i18nOptions()),
     PrismaModule,
     AuthModule,

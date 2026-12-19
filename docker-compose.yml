@@ -28,6 +28,20 @@ services:
       timeout: 3s
       retries: 20
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD:-karsys}']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "${REDIS_PASSWORD:-karsys}" ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
     image: node:26-bookworm-slim
     working_dir: /app
@@ -40,6 +54,8 @@ services:
       PORT: 3000
       # Points at the db service, whatever DATABASE_URL says in .env (that one is for the host).
       DATABASE_URL: postgresql://karsys:karsys@db:5432/karsys?schema=public
+      REDIS_URL: redis://default:${REDIS_PASSWORD:-karsys}@redis:6379
+      RBAC_CACHE_TTL: ${RBAC_CACHE_TTL:-600}
     ports:
       - '${API_PORT:-3000}:3000'
     volumes:
@@ -51,9 +67,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   db-data:
+  redis-data:
   node-modules:
   generated:
   pnpm-store:

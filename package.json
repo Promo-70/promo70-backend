@@ -52,6 +52,7 @@
     "dotenv": "^18.0.10",
     "graphql": "^16.15.0",
     "graphql-scalars": "^2.0.1",
+    "ioredis": "^6.2.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"

@@ -1,13 +1,33 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../auth/auth.repository.js';
+import { DEFAULT_RBAC_CACHE_TTL } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PERMISSION_CACHE, type PermissionCache } from './cache/permission-cache.interface.js';
 import type { RbacContext } from './rbac.types.js';
+
+const FALLBACK_WARNING_INTERVAL_MS = 60_000;
 
 @Injectable()
 export class RbacService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(RbacService.name);
+  private readonly ttlSeconds: number;
+  private lastFallbackWarnAt = 0;
 
-  async loadUserPermissions(publicId: string): Promise<Set<string>> {
+  /** Clock, replaceable in unit tests for rate-limit assertions. */
+  now = () => Date.now();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(PERMISSION_CACHE) private readonly cache: PermissionCache,
+    config: ConfigService,
+  ) {
+    const raw = config.get<number | string>('RBAC_CACHE_TTL');
+    const parsed = Number(raw);
+    this.ttlSeconds = Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_RBAC_CACHE_TTL;
+  }
+
+  async loadUserPermissionsFromDb(publicId: string): Promise<Set<string>> {
     const rows = await this.prisma.userRole.findMany({
       where: { user: { publicId, isActive: true }, role: { isActive: true } },
       select: {
@@ -28,6 +48,56 @@ export class RbacService {
   }
 
   /**
+   * Loads effective permissions from cache first, falling back to PostgreSQL on miss or cache outage.
+   * Never grants extra permissions on error.
+   */
+  async loadUserPermissions(publicId: string): Promise<Set<string>> {
+    try {
+      const cached = await this.cache.get(publicId);
+      if (cached !== null) return cached;
+    } catch (error) {
+      this.warnFallback(error);
+    }
+
+    const fromDb = await this.loadUserPermissionsFromDb(publicId);
+    try {
+      await this.cache.set(publicId, fromDb, this.ttlSeconds);
+    } catch (error) {
+      this.warnFallback(error);
+    }
+    return fromDb;
+  }
+
+  /**
+   * Loads fresh permissions from PostgreSQL and stores them in cache (used on login).
+   */
+  async warmUserPermissions(publicId: string): Promise<Set<string>> {
+    const fromDb = await this.loadUserPermissionsFromDb(publicId);
+    try {
+      await this.cache.set(publicId, fromDb, this.ttlSeconds);
+    } catch (error) {
+      this.warnFallback(error);
+    }
+    return fromDb;
+  }
+
+  async invalidateUser(publicId: string): Promise<void> {
+    try {
+      await this.cache.invalidateUser(publicId);
+    } catch (error) {
+      this.warnFallback(error);
+    }
+  }
+
+  async invalidateAll(): Promise<void> {
+    try {
+      await this.cache.invalidateAll();
+    } catch (error) {
+      this.warnFallback(error);
+    }
+  }
+
+  /**
    * Computes effective permissions at most once per GraphQL request and stores them on `ctx.permissions`.
    */
   async getPermissionsForContext(ctx: RbacContext, user: AuthUser): Promise<Set<string>> {
@@ -35,5 +105,15 @@ export class RbacService {
     const loaded = await this.loadUserPermissions(user.publicId);
     ctx.permissions = loaded;
     return loaded;
+  }
+
+  private warnFallback(error: unknown): void {
+    const current = this.now();
+    if (this.lastFallbackWarnAt > 0 && current - this.lastFallbackWarnAt < FALLBACK_WARNING_INTERVAL_MS) {
+      return;
+    }
+    this.lastFallbackWarnAt = current;
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.warn(`Permission cache unavailable, falling back to PostgreSQL: ${message}`);
   }
 }

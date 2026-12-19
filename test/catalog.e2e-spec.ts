@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { RbacService } from './../src/rbac/rbac.service.js';
 
 // Runs against the database in DATABASE_URL (Dev) and deletes everything it creates.
 describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
@@ -79,8 +80,9 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       update: {},
       create: { roleId: adminRole.id, permissionId: wildcard.id },
     });
-    const user = await prisma.user.findUniqueOrThrow({ where: { username: `cat-${s}` }, select: { id: true } });
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: `cat-${s}` }, select: { id: true, publicId: true } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: adminRole.id } });
+    await app.get(RbacService).invalidateUser(user.publicId);
   });
 
   afterAll(async () => {

@@ -35,6 +35,11 @@ export function asUser(initialCodes: readonly string[] = []) {
     async loadUserPermissions() {
       return new Set(current);
     },
+    async warmUserPermissions() {
+      return new Set(current);
+    },
+    async invalidateUser() {},
+    async invalidateAll() {},
     async getPermissionsForContext(ctx: RbacContext) {
       if (ctx.permissions) return ctx.permissions;
       ctx.permissions = new Set(current);
