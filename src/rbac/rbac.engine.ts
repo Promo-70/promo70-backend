@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { FieldMiddleware, MiddlewareContext, NextFn } from '@nestjs/graphql';
 import { t } from '@nestjs/i18n';
-import { GraphQLError } from 'graphql';
+import { GraphQLError, isNonNullType, type GraphQLOutputType } from 'graphql';
 import '../i18n/translations.js';
 import { GENERATED_RULES } from './generated/rules.js';
 import { isPublicCoordinate, PUBLIC_COORDINATES } from './public-routes.js';
@@ -39,9 +39,42 @@ export class RbacEngine {
       const parentName = info.parentType.name;
       const isRoot = parentName === 'Query' || parentName === 'Mutation';
       const coordinate = `${parentName}.${info.fieldName}`;
-      await this.authorizeCoordinate(coordinate, isRoot, context);
-      return next();
+      if (isRoot) {
+        await this.authorizeCoordinate(coordinate, true, context);
+        return next();
+      }
+      const allowed = await this.authorizeField(coordinate, info.returnType, context);
+      return allowed ? next() : null;
     };
+  }
+
+  async authorizeField(coordinate: string, returnType: GraphQLOutputType, context: RbacContext): Promise<boolean> {
+    const rule = this.rules.get(coordinate);
+    if (!rule) {
+      return true;
+    }
+
+    const user = context?.req?.user ?? null;
+    if (!user) {
+      if (!isNonNullType(returnType)) return false;
+      throw new GraphQLError(t('errors.auth.unauthenticated'), {
+        extensions: { code: 'UNAUTHENTICATED', field: coordinate },
+      });
+    }
+
+    if (rule === ANY_AUTHENTICATED) {
+      return true;
+    }
+
+    const permissions = await this.rbac.getPermissionsForContext(context, user);
+    if (hasAnyPermission(permissions, rule)) {
+      return true;
+    }
+
+    if (!isNonNullType(returnType)) {
+      return false;
+    }
+    throw this.forbiddenError(rule, coordinate);
   }
 
   async authorizeCoordinate(coordinate: string, isRoot: boolean, context: RbacContext): Promise<void> {
@@ -76,10 +109,11 @@ export class RbacEngine {
     throw this.forbiddenError(rule);
   }
 
-  private forbiddenError(required?: readonly string[]): GraphQLError {
+  private forbiddenError(required?: readonly string[], field?: string): GraphQLError {
     return new GraphQLError(t('errors.auth.forbidden'), {
       extensions: {
         code: 'FORBIDDEN',
+        ...(field ? { field } : {}),
         ...(!this.isProduction && required ? { required: [...required] } : {}),
       },
     });

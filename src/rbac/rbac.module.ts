@@ -5,9 +5,11 @@ import { resolveRedisUrl } from '../config/env.validation.js';
 import { MemoryPermissionCache } from './cache/memory-permission-cache.js';
 import { PERMISSION_CACHE } from './cache/permission-cache.interface.js';
 import { RedisPermissionCache } from './cache/redis-permission-cache.js';
+import { RbacAdminService } from './rbac-admin.service.js';
 import { RbacAuditService } from './rbac.audit.js';
 import { RbacEngine } from './rbac.engine.js';
 import { RbacGuard } from './rbac.guard.js';
+import { RbacResolver } from './rbac.resolver.js';
 import { RbacService } from './rbac.service.js';
 
 @Global()
@@ -40,10 +42,12 @@ import { RbacService } from './rbac.service.js';
       },
     },
     RbacService,
+    RbacAdminService,
     RbacEngine,
     RbacAuditService,
+    RbacResolver,
     { provide: APP_GUARD, useClass: RbacGuard },
   ],
-  exports: [PERMISSION_CACHE, RbacService, RbacEngine, RbacAuditService],
+  exports: [PERMISSION_CACHE, RbacService, RbacAdminService, RbacEngine, RbacAuditService],
 })
 export class RbacModule {}

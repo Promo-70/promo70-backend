@@ -1,0 +1,39 @@
+meta {
+  name: Revoke permission
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RevokePermission($roleCode: String!, $permissionCode: String!) {
+    revokePermission(roleCode: $roleCode, permissionCode: $permissionCode)
+  }
+}
+
+body:graphql:vars {
+  {
+    "roleCode": "VENDEDOR",
+    "permissionCode": "pricing.cost.read"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # revokePermission
+
+  Revokes a permission from a role and increments `rbac:version` so all users reload permissions immediately. Requires `rbac.manage`.
+}

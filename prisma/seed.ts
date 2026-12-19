@@ -291,7 +291,8 @@ const BASE_ROLES: ReadonlyArray<{
     description: 'Atención comercial, consulta de catálogo y gestión de ventas',
     permissions: [
       'catalog.*.read',
-      'pricing.*.read',
+      P.pricing.priceList.read,
+      P.pricing.priceListRule.read,
       'vehicles.*.read',
       P.inventory.stockQuant.read,
       P.inventory.stockReservation.read,
@@ -341,7 +342,8 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.paymentMethod.read,
       P.finance.paymentTerm.read,
       P.finance.tax.read,
-      'pricing.*.read',
+      P.pricing.priceList.read,
+      P.pricing.priceListRule.read,
     ],
   },
   {

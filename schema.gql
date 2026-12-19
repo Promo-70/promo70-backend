@@ -1207,6 +1207,10 @@ type Me {
 }
 
 type Mutation {
+  """
+  Assigns a role to a user and invalidates that user cache. Requires rbac.manage
+  """
+  assignRole(roleCode: String!, userId: BigInt!): UserRole!
   createAssistantQuery(data: AssistantQueryCreateInput!): AssistantQuery!
   createAuditLog(data: AuditLogCreateInput!): AuditLog!
   createCar(data: CarCreateInput!): Car!
@@ -1233,7 +1237,6 @@ type Mutation {
   createPaymentPartial(data: PaymentPartialCreateInput!): PaymentPartial!
   createPaymentTerm(data: PaymentTermCreateInput!): PaymentTerm!
   createPaymentTermLine(data: PaymentTermLineCreateInput!): PaymentTermLine!
-  createPermission(data: PermissionCreateInput!): Permission!
 
   """Requires a bearer token: records the author"""
   createPriceList(data: PriceListCreateInput!): PriceList!
@@ -1260,8 +1263,6 @@ type Mutation {
   createRate(data: RateCreateInput!): Rate!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
-  createRole(data: RoleCreateInput!): Role!
-  createRolePermission(data: RolePermissionCreateInput!): RolePermission!
   createSale(data: SaleCreateInput!): Sale!
   createSaleLine(data: SaleLineCreateInput!): SaleLine!
   createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
@@ -1281,7 +1282,6 @@ type Mutation {
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
   createUser(data: UserCreateInput!): User!
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
-  createUserRole(data: UserRoleCreateInput!): UserRole!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
   createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
   deleteAssistantQuery(id: BigInt!): AssistantQuery!
@@ -1311,7 +1311,6 @@ type Mutation {
   deletePaymentPartial(id: BigInt!): PaymentPartial!
   deletePaymentTerm(id: BigInt!): PaymentTerm!
   deletePaymentTermLine(id: BigInt!): PaymentTermLine!
-  deletePermission(id: BigInt!): Permission!
 
   """
   Deletes the list and its rules. Fails while customers or sales use it; deactivate it instead
@@ -1340,8 +1339,6 @@ type Mutation {
   deleteRate(id: BigInt!): Rate!
   deleteReasonStockMove(id: BigInt!): ReasonStockMove!
   deleteRepositionRule(id: BigInt!): RepositionRule!
-  deleteRole(id: BigInt!): Role!
-  deleteRolePermission(id: BigInt!): RolePermission!
   deleteSale(id: BigInt!): Sale!
   deleteSaleLine(id: BigInt!): SaleLine!
   deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
@@ -1361,9 +1358,13 @@ type Mutation {
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
   deleteUser(id: BigInt!): User!
   deleteUserDevice(id: BigInt!): UserDevice!
-  deleteUserRole(id: BigInt!): UserRole!
   deleteWarehouse(id: BigInt!): Warehouse!
   deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
+
+  """
+  Grants a permission to a role and bumps cache version. Requires rbac.manage
+  """
+  grantPermission(permissionCode: String!, roleCode: String!): RolePermission!
 
   """
   Signs in with email or username. 5 failed attempts lock the account for 15 minutes
@@ -1372,6 +1373,16 @@ type Mutation {
 
   """Creates a customer account (no roles) and signs it in"""
   register(input: RegisterInput!): AuthPayload!
+
+  """
+  Revokes a permission from a role and bumps cache version. Requires rbac.manage
+  """
+  revokePermission(permissionCode: String!, roleCode: String!): Boolean!
+
+  """
+  Revokes a role from a user and invalidates that user cache. Requires rbac.manage
+  """
+  revokeRole(roleCode: String!, userId: BigInt!): Boolean!
   updateAssistantQuery(data: AssistantQueryUpdateInput!, id: BigInt!): AssistantQuery!
   updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
@@ -1399,7 +1410,6 @@ type Mutation {
   updatePaymentPartial(data: PaymentPartialUpdateInput!, id: BigInt!): PaymentPartial!
   updatePaymentTerm(data: PaymentTermUpdateInput!, id: BigInt!): PaymentTerm!
   updatePaymentTermLine(data: PaymentTermLineUpdateInput!, id: BigInt!): PaymentTermLine!
-  updatePermission(data: PermissionUpdateInput!, id: BigInt!): Permission!
   updatePriceList(data: PriceListUpdateInput!, id: BigInt!): PriceList!
   updatePriceListRule(data: PriceListRuleUpdateInput!, id: BigInt!): PriceListRule!
   updateProcedureDocument(data: ProcedureDocumentUpdateInput!, id: BigInt!): ProcedureDocument!
@@ -1420,8 +1430,6 @@ type Mutation {
   updateRate(data: RateUpdateInput!, id: BigInt!): Rate!
   updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
   updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
-  updateRole(data: RoleUpdateInput!, id: BigInt!): Role!
-  updateRolePermission(data: RolePermissionUpdateInput!, id: BigInt!): RolePermission!
   updateSale(data: SaleUpdateInput!, id: BigInt!): Sale!
   updateSaleLine(data: SaleLineUpdateInput!, id: BigInt!): SaleLine!
   updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
@@ -1441,7 +1449,6 @@ type Mutation {
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
   updateUser(data: UserUpdateInput!, id: BigInt!): User!
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
-  updateUserRole(data: UserRoleUpdateInput!, id: BigInt!): UserRole!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
 }
@@ -2188,32 +2195,6 @@ type Permission {
   rolePermissions(skip: Int, take: Int): [RolePermission!]!
 }
 
-input PermissionCreateInput {
-  """Ej: purchase.approve, stock.adjust, credit.override"""
-  code: String!
-  description: String
-  module: String!
-
-  """UUIDv7"""
-  publicId: String
-}
-
-input PermissionUpdateInput {
-  code: String
-  description: String
-  module: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input PermissionWhereInput {
-  code: String
-  createdAt: DateTime
-  description: String
-  id: BigInt
-  module: String
-  publicId: String
-}
-
 enum PickingStatus {
   CANCELLED
   COMPLETED
@@ -2528,7 +2509,7 @@ type Product {
   controlQueries(skip: Int, take: Int): [ControlQuery!]!
 
   """Oculto al público (RN-19)"""
-  costUsd: Decimal!
+  costUsd: Decimal
   createdAt: DateTime!
   description: String
 
@@ -3428,6 +3409,9 @@ type Query {
 
   """The signed-in user. Requires a bearer access token"""
   me: Me!
+
+  """Effective permissions of the signed-in user with wildcards expanded"""
+  myPermissions: [String!]!
   notificationLog(id: BigInt!): NotificationLog
   notificationLogs(
     skip: Int
@@ -3491,15 +3475,9 @@ type Query {
     where: PaymentWhereInput
   ): [Payment!]!
   paymentsCount(where: PaymentWhereInput): Int!
-  permission(id: BigInt!): Permission
-  permissions(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: PermissionWhereInput
-  ): [Permission!]!
-  permissionsCount(where: PermissionWhereInput): Int!
+  """Lists permissions ordered by module and code. Requires rbac.manage"""
+  permissions(module: String): [Permission!]!
   pos(id: BigInt!): POS
   posSession(id: BigInt!): POSSession
   posSessionLine(id: BigInt!): POSSessionLine
@@ -3663,24 +3641,9 @@ type Query {
     where: RepositionRuleWhereInput
   ): [RepositionRule!]!
   repositionRulesCount(where: RepositionRuleWhereInput): Int!
-  role(id: BigInt!): Role
-  rolePermission(id: BigInt!): RolePermission
-  rolePermissions(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: RolePermissionWhereInput
-  ): [RolePermission!]!
-  rolePermissionsCount(where: RolePermissionWhereInput): Int!
-  roles(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: RoleWhereInput
-  ): [Role!]!
-  rolesCount(where: RoleWhereInput): Int!
+  """Lists roles ordered by code. Requires rbac.manage"""
+  roles(isActive: Boolean): [Role!]!
   sale(id: BigInt!): Sale
   saleLine(id: BigInt!): SaleLine
   saleLines(
@@ -3852,15 +3815,6 @@ type Query {
     where: UserDeviceWhereInput
   ): [UserDevice!]!
   userDevicesCount(where: UserDeviceWhereInput): Int!
-  userRole(id: BigInt!): UserRole
-  userRoles(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: UserRoleWhereInput
-  ): [UserRole!]!
-  userRolesCount(where: UserRoleWhereInput): Int!
   users(
     skip: Int
 
@@ -4108,17 +4062,6 @@ type Role {
   userRoles(skip: Int, take: Int): [UserRole!]!
 }
 
-input RoleCreateInput {
-  """Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE"""
-  code: String!
-  description: String
-  isActive: Boolean
-  name: String!
-
-  """UUIDv7"""
-  publicId: String
-}
-
 type RolePermission {
   createdAt: DateTime!
   id: BigInt!
@@ -4129,47 +4072,6 @@ type RolePermission {
   publicId: String!
   role: Role!
   roleId: BigInt!
-}
-
-input RolePermissionCreateInput {
-  permissionId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  roleId: BigInt!
-}
-
-input RolePermissionUpdateInput {
-  permissionId: BigInt
-  roleId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input RolePermissionWhereInput {
-  createdAt: DateTime
-  id: BigInt
-  permissionId: BigInt
-  publicId: String
-  roleId: BigInt
-}
-
-input RoleUpdateInput {
-  code: String
-  description: String
-  isActive: Boolean
-  name: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input RoleWhereInput {
-  code: String
-  createdAt: DateTime
-  description: String
-  id: BigInt
-  isActive: Boolean
-  name: String
-  publicId: String
-  updatedAt: DateTime
 }
 
 type Sale {
@@ -5746,33 +5648,6 @@ type UserRole {
   roleId: BigInt!
   user: User!
   userId: BigInt!
-}
-
-input UserRoleCreateInput {
-  assignedAt: DateTime
-  assignedBy: BigInt
-
-  """UUIDv7"""
-  publicId: String
-  roleId: BigInt!
-  userId: BigInt!
-}
-
-input UserRoleUpdateInput {
-  assignedAt: DateTime
-  assignedBy: BigInt
-  roleId: BigInt
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input UserRoleWhereInput {
-  assignedAt: DateTime
-  assignedBy: BigInt
-  id: BigInt
-  publicId: String
-  roleId: BigInt
-  userId: BigInt
 }
 
 input UserUpdateInput {

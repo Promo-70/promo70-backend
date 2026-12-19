@@ -897,8 +897,8 @@ export class Product {
   @Field(() => DecimalScalar, { name: "priceUsd", description: "Precio de lista en USD" })
   priceUsd!: string;
 
-  @Field(() => DecimalScalar, { name: "costUsd", description: "Oculto al público (RN-19)" })
-  costUsd!: string;
+  @Field(() => DecimalScalar, { name: "costUsd", nullable: true, description: "Oculto al público (RN-19)" })
+  costUsd?: string | null;
 
   @Field(() => DecimalScalar, { name: "qtyAvailable", description: "Copia de lectura rápida; la fuente de verdad es StockQuant y se recalcula en la misma transacción" })
   qtyAvailable!: string;

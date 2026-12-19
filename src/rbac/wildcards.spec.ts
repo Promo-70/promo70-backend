@@ -1,4 +1,4 @@
-import { hasAnyPermission, matchesPermission } from './wildcards.js';
+import { expandPermissions, hasAnyPermission, matchesPermission } from './wildcards.js';
 
 describe('RBAC wildcards', () => {
   it('matches exact permission codes', () => {
@@ -32,5 +32,27 @@ describe('RBAC wildcards', () => {
     expect(hasAnyPermission(['*.*.read'], ['catalog.product.create', 'pricing.priceList.read'])).toBe(true);
     expect(hasAnyPermission(['*.*.read'], ['catalog.product.create'])).toBe(false);
     expect(hasAnyPermission(['*'], [])).toBe(false);
+  });
+
+  it('expands wildcards against the concrete permission catalog', () => {
+    const catalog = [
+      'catalog.product.read',
+      'catalog.product.create',
+      'pricing.priceList.read',
+      'pricing.cost.read',
+      'rbac.manage',
+    ];
+    expect(expandPermissions(['*'], catalog)).toEqual([...catalog].sort());
+    expect(expandPermissions(['catalog.*'], catalog)).toEqual([
+      'catalog.product.create',
+      'catalog.product.read',
+    ]);
+    expect(expandPermissions(['*.*.read'], catalog)).toEqual([
+      'catalog.product.read',
+      'pricing.cost.read',
+      'pricing.priceList.read',
+    ]);
+    expect(expandPermissions(['rbac.manage'], catalog)).toEqual(['rbac.manage']);
+    expect(expandPermissions([], catalog)).toEqual([]);
   });
 });

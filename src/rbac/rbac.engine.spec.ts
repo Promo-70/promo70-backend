@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import type { MiddlewareContext } from '@nestjs/graphql';
-import { GraphQLError } from 'graphql';
+import { GraphQLError, GraphQLNonNull, GraphQLString, type GraphQLOutputType } from 'graphql';
 import type { I18nContext } from '@nestjs/i18n';
 import { createI18nContext } from '../i18n/testing/i18n-context.js';
 import { RbacEngine } from './rbac.engine.js';
@@ -8,12 +8,17 @@ import type { RbacService } from './rbac.service.js';
 import type { RbacContext } from './rbac.types.js';
 import { TEST_USER, withPermissions } from './testing/rbac-test.helpers.js';
 
-function mockCtx(parentType: string, fieldName: string, context: RbacContext): MiddlewareContext<unknown, RbacContext> {
+function mockCtx(
+  parentType: string,
+  fieldName: string,
+  context: RbacContext,
+  returnType: GraphQLOutputType = GraphQLString,
+): MiddlewareContext<unknown, RbacContext> {
   return {
     source: {},
     args: {},
     context,
-    info: { parentType: { name: parentType }, fieldName } as unknown as MiddlewareContext['info'],
+    info: { parentType: { name: parentType }, fieldName, returnType } as unknown as MiddlewareContext['info'],
   };
 }
 
@@ -123,5 +128,51 @@ describe('RbacEngine', () => {
 
     expect(loadUserPermissions).toHaveBeenCalledTimes(1);
     expect(sharedCtx.permissions).toEqual(new Set(['catalog.*']));
+  });
+
+  it('masks nullable sensitive fields to null and rejects non-null sensitive fields with FORBIDDEN + extensions.field', async () => {
+    const { engine } = makeEngine('development');
+    const mw = engine.middleware();
+
+    // Nullable Product.costUsd without pricing.cost.read -> null, next never runs
+    const hiddenNext = vi.fn().mockResolvedValue('12.50');
+    await expect(
+      mw(mockCtx('Product', 'costUsd', withPermissions(['catalog.product.read']), GraphQLString), hiddenNext),
+    ).resolves.toBeNull();
+    expect(hiddenNext).not.toHaveBeenCalled();
+
+    // Allowed user sees the real value
+    const allowedNext = vi.fn().mockResolvedValue('12.50');
+    await expect(
+      mw(mockCtx('Product', 'costUsd', withPermissions(['pricing.cost.read']), GraphQLString), allowedNext),
+    ).resolves.toBe('12.50');
+    expect(allowedNext).toHaveBeenCalledTimes(1);
+
+    // Non-null return type -> FORBIDDEN with extensions.field
+    const nonNullErr = (await i18n.run('en', () =>
+      mw(
+        mockCtx('Product', 'costUsd', withPermissions(['catalog.product.read']), new GraphQLNonNull(GraphQLString)),
+        vi.fn(),
+      ).catch((e: unknown) => e),
+    )) as GraphQLError;
+    expect(nonNullErr).toBeInstanceOf(GraphQLError);
+    expect(nonNullErr.extensions).toMatchObject({
+      code: 'FORBIDDEN',
+      field: 'Product.costUsd',
+      required: ['pricing.cost.read'],
+    });
+  });
+
+  it('loads permissions only once across a root query and multiple sensitive fields', async () => {
+    const loadUserPermissions = vi.fn().mockResolvedValue(new Set(['catalog.product.read']));
+    const { engine } = makeEngine('development', { loadUserPermissions });
+    const mw = engine.middleware();
+    const sharedCtx: RbacContext = { req: { user: TEST_USER } };
+
+    await mw(mockCtx('Query', 'products', sharedCtx), vi.fn().mockResolvedValue([]));
+    await expect(mw(mockCtx('Product', 'costUsd', sharedCtx, GraphQLString), vi.fn().mockResolvedValue('10.00'))).resolves.toBeNull();
+    await expect(mw(mockCtx('Product', 'costUsd', sharedCtx, GraphQLString), vi.fn().mockResolvedValue('20.00'))).resolves.toBeNull();
+
+    expect(loadUserPermissions).toHaveBeenCalledTimes(1);
   });
 });

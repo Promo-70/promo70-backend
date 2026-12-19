@@ -16,7 +16,11 @@ const HIDDEN_TABLES = new Set(['UserSecurity', 'UserToken']);
 const MODULE_OWNED = new Set([
   'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
   'PriceList', 'PriceListRule', // src/price-lists
+  'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
 ]);
+// Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
+// (RF-04) while keeping the underlying database column NOT NULL.
+const SENSITIVE_NULLABLE_FIELDS = new Set(['Product.costUsd']);
 const fullModel = loadModel();
 const model = { ...fullModel, tables: fullModel.tables.filter((t) => !HIDDEN_TABLES.has(t.name)) };
 const relations = buildRelations(fullModel).filter((r) => !HIDDEN_TABLES.has(r.fromTable) && !HIDDEN_TABLES.has(r.toTable));
@@ -98,8 +102,9 @@ for (const t of model.tables) {
   for (const f of t.fields) {
     const g = gqlType(f);
     if (!g) continue;
-    const nullable = !f.notNull ? ', nullable: true' : '';
-    modelsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}${nullable}${desc(f.note)} })\n  ${f.prop}${f.notNull ? '!' : '?'}: ${g.ts}${f.notNull ? '' : ' | null'};\n\n`;
+    const isNullable = !f.notNull || SENSITIVE_NULLABLE_FIELDS.has(`${t.name}.${f.prop}`);
+    const nullable = isNullable ? ', nullable: true' : '';
+    modelsTs += `  @Field(() => ${g.fn}, { name: ${str(f.prop)}${nullable}${desc(f.note)} })\n  ${f.prop}${isNullable ? '?' : '!'}: ${g.ts}${isNullable ? ' | null' : ''};\n\n`;
   }
   modelsTs = modelsTs.trimEnd() + '\n}\n';
 }

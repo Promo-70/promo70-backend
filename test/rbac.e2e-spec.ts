@@ -229,6 +229,102 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
       await prisma.user.delete({ where: { id: user.id } });
     }
   });
+
+  it('masks Product.costUsd for VENDEDOR and shows it to ADMIN, reusing cache once per request', async () => {
+    const rbac = app.get(RbacService);
+    const loadSpy = vi.spyOn(rbac, 'loadUserPermissions');
+
+    const vendorRes = await gql(`{ products(take: 3) { id name costUsd } }`, vendedorToken);
+    expect(vendorRes.errors).toBeUndefined();
+    expect(vendorRes.data!.products.length).toBeGreaterThan(0);
+    for (const p of vendorRes.data!.products) {
+      expect(p.name).toBeTruthy();
+      expect(p.costUsd).toBeNull();
+    }
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    loadSpy.mockRestore();
+
+    const adminRes = await gql(`{ products(take: 1) { id name costUsd } }`, adminToken);
+    expect(adminRes.errors).toBeUndefined();
+    expect(adminRes.data!.products[0].costUsd).not.toBeNull();
+  });
+
+  it('returns expanded effective permissions from Query.myPermissions', async () => {
+    const vendorPerms = await gql(`{ myPermissions }`, vendedorToken);
+    expect(vendorPerms.errors).toBeUndefined();
+    const list: string[] = vendorPerms.data!.myPermissions;
+    expect(list.some((c) => c.includes('*'))).toBe(false);
+    expect(list).toContain('catalog.product.read');
+    expect(list).not.toContain('catalog.product.create');
+    expect(list).not.toContain('rbac.manage');
+
+    const adminPerms = await gql(`{ myPermissions }`, adminToken);
+    expect(adminPerms.errors).toBeUndefined();
+    const adminList: string[] = adminPerms.data!.myPermissions;
+    expect(adminList.some((c) => c.includes('*'))).toBe(false);
+    expect(adminList).toContain('rbac.manage');
+    expect(adminList).toContain('pricing.cost.read');
+    expect(adminList).toContain('catalog.product.delete');
+  });
+
+  it('enforces rbac.manage on admin operations and takes effect immediately on role/permission changes', async () => {
+    // VENDEDOR cannot query roles or call assignRole
+    expect((await gql(`{ roles { code } }`, vendedorToken)).errors![0].extensions).toMatchObject({
+      code: 'FORBIDDEN',
+      required: ['rbac.manage'],
+    });
+    expect(
+      (await gql(`mutation { assignRole(userId: "1", roleCode: "ADMIN") { id } }`, vendedorToken)).errors![0].extensions.code,
+    ).toBe('FORBIDDEN');
+
+    // ADMIN can list roles and permissions
+    expect((await gql(`{ roles { code } }`, adminToken)).errors).toBeUndefined();
+    expect((await gql(`{ permissions(module: "catalog") { code } }`, adminToken)).errors).toBeUndefined();
+
+    // Create a temporary user and role to test immediate assign/revoke + grant/revoke
+    const uname = `adm-${s}`;
+    const roleCode = `TMP_${s}`.toUpperCase();
+    const reg = await gql(
+      `mutation { register(input: { username: "${uname}", email: "${uname}@example.test", fullName: "Admin Target", password: "clave-de-prueba-1" }) { accessToken user { id } } }`,
+    );
+    const targetToken = reg.data!.register.accessToken as string;
+    const targetPublicId = reg.data!.register.user.id as string;
+    const targetUser = await prisma.user.findUniqueOrThrow({ where: { publicId: targetPublicId }, select: { id: true } });
+    const tempRole = await prisma.role.create({ data: { code: roleCode, name: 'Temp Role', isActive: true } });
+
+    try {
+      // Initially denied
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors![0].extensions.code).toBe('FORBIDDEN');
+
+      // assignRole(ADMIN) takes effect immediately
+      expect((await gql(`mutation { assignRole(userId: "${targetUser.id}", roleCode: "ADMIN") { id } }`, adminToken)).errors).toBeUndefined();
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors).toBeUndefined();
+
+      // revokeRole(ADMIN) takes effect immediately
+      expect((await gql(`mutation { revokeRole(userId: "${targetUser.id}", roleCode: "ADMIN") }`, adminToken)).errors).toBeUndefined();
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors![0].extensions.code).toBe('FORBIDDEN');
+
+      // Assign empty temp role, then grantPermission -> immediate access -> revokePermission -> immediate denial
+      await gql(`mutation { assignRole(userId: "${targetUser.id}", roleCode: "${roleCode}") { id } }`, adminToken);
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors![0].extensions.code).toBe('FORBIDDEN');
+
+      expect(
+        (await gql(`mutation { grantPermission(roleCode: "${roleCode}", permissionCode: "vehicles.carBrand.read") { id } }`, adminToken)).errors,
+      ).toBeUndefined();
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors).toBeUndefined();
+
+      expect(
+        (await gql(`mutation { revokePermission(roleCode: "${roleCode}", permissionCode: "vehicles.carBrand.read") }`, adminToken)).errors,
+      ).toBeUndefined();
+      expect((await gql(`{ carBrands(take: 1) { id } }`, targetToken)).errors![0].extensions.code).toBe('FORBIDDEN');
+    } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId: tempRole.id } });
+      await prisma.userRole.deleteMany({ where: { OR: [{ userId: targetUser.id }, { roleId: tempRole.id }] } });
+      await prisma.role.deleteMany({ where: { id: tempRole.id } });
+      await prisma.userSecurity.deleteMany({ where: { userId: targetUser.id } });
+      await prisma.user.deleteMany({ where: { id: targetUser.id } });
+    }
+  });
 });
 
 describe('RBAC Redis outage fallback (e2e)', { timeout: 120_000 }, () => {

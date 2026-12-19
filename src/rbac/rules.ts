@@ -6,8 +6,18 @@ import { ANY_AUTHENTICATED, type RuleMap } from './rbac.types.js';
  * and field-level permissions. Coordinates follow GraphQL schema coordinates (`Type.field`).
  */
 export const MANUAL_RULES: RuleMap = {
-  // Auth
+  // Auth & RBAC self/admin
   'Query.me': ANY_AUTHENTICATED,
+  'Query.myPermissions': ANY_AUTHENTICATED,
+  'Query.roles': ['rbac.manage'],
+  'Query.permissions': ['rbac.manage'],
+  'Mutation.assignRole': ['rbac.manage'],
+  'Mutation.revokeRole': ['rbac.manage'],
+  'Mutation.grantPermission': ['rbac.manage'],
+  'Mutation.revokePermission': ['rbac.manage'],
+
+  // Sensitive fields (RF-04)
+  'Product.costUsd': ['pricing.cost.read'],
 
   // Catalog: categories
   'Query.productCategories': [P.catalog.productCategory.read],

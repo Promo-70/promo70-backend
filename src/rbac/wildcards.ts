@@ -30,3 +30,27 @@ export function hasAnyPermission(userPermissions: Iterable<string>, required: re
   }
   return false;
 }
+
+/**
+ * Expands granted permission codes (including wildcards such as `*`, `catalog.*`, `*.*.read`)
+ * against the catalog of concrete non-wildcard permissions. Returns a sorted, deduplicated list.
+ */
+export function expandPermissions(granted: Iterable<string>, concreteCatalog: Iterable<string>): string[] {
+  const grantedList = [...granted];
+  const expanded = new Set<string>();
+
+  for (const code of grantedList) {
+    if (code && !code.includes('*')) {
+      expanded.add(code);
+    }
+  }
+
+  for (const candidate of concreteCatalog) {
+    if (!candidate || candidate.includes('*')) continue;
+    if (grantedList.some((pattern) => matchesPermission(pattern, candidate))) {
+      expanded.add(candidate);
+    }
+  }
+
+  return [...expanded].sort();
+}

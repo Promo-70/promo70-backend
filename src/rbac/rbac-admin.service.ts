@@ -1,0 +1,135 @@
+import { Injectable } from '@nestjs/common';
+import type { AuthUser } from '../auth/auth.repository.js';
+import { db, mustExist } from '../common/errors.js';
+import { requiredText } from '../common/input.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { GENERATED_PERMISSIONS } from './generated/permissions.js';
+import { RbacService } from './rbac.service.js';
+import type { RbacContext } from './rbac.types.js';
+import { expandPermissions } from './wildcards.js';
+
+const EXTRA_CONCRETE_PERMISSIONS = ['rbac.manage', 'pricing.cost.read'] as const;
+
+@Injectable()
+export class RbacAdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rbac: RbacService,
+  ) {}
+
+  listRoles(isActive?: boolean | null) {
+    return db(() =>
+      this.prisma.role.findMany({
+        where: { isActive: isActive ?? undefined },
+        orderBy: { code: 'asc' },
+      }),
+    );
+  }
+
+  listPermissions(module?: string | null) {
+    const trimmed = module?.trim();
+    return db(() =>
+      this.prisma.permission.findMany({
+        where: { module: trimmed || undefined },
+        orderBy: [{ module: 'asc' }, { code: 'asc' }],
+      }),
+    );
+  }
+
+  async assignRole(userId: bigint, roleCodeInput: string, assignedBy: bigint) {
+    const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const user = await mustExist(
+      'userId',
+      this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, publicId: true } }),
+    );
+    const role = await mustExist(
+      'roleCode',
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+    );
+
+    const assignment = await db(() =>
+      this.prisma.userRole.upsert({
+        where: { userId_roleId: { userId: user.id, roleId: role.id } },
+        update: { assignedBy },
+        create: { userId: user.id, roleId: role.id, assignedBy },
+      }),
+    );
+    await this.rbac.invalidateUser(user.publicId);
+    return assignment;
+  }
+
+  async revokeRole(userId: bigint, roleCodeInput: string): Promise<boolean> {
+    const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const user = await mustExist(
+      'userId',
+      this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, publicId: true } }),
+    );
+    const role = await mustExist(
+      'roleCode',
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+    );
+
+    const result = await db(() =>
+      this.prisma.userRole.deleteMany({
+        where: { userId: user.id, roleId: role.id },
+      }),
+    );
+    await this.rbac.invalidateUser(user.publicId);
+    return result.count > 0;
+  }
+
+  async grantPermission(roleCodeInput: string, permissionCodeInput: string) {
+    const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const permissionCode = requiredText('permissionCode', permissionCodeInput, 100);
+    const role = await mustExist(
+      'roleCode',
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+    );
+    const permission = await mustExist(
+      'permissionCode',
+      this.prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } }),
+    );
+
+    const granted = await db(() =>
+      this.prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: permission.id },
+      }),
+    );
+    await this.rbac.invalidateAll();
+    return granted;
+  }
+
+  async revokePermission(roleCodeInput: string, permissionCodeInput: string): Promise<boolean> {
+    const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const permissionCode = requiredText('permissionCode', permissionCodeInput, 100);
+    const role = await mustExist(
+      'roleCode',
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+    );
+    const permission = await mustExist(
+      'permissionCode',
+      this.prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } }),
+    );
+
+    const result = await db(() =>
+      this.prisma.rolePermission.deleteMany({
+        where: { roleId: role.id, permissionId: permission.id },
+      }),
+    );
+    await this.rbac.invalidateAll();
+    return result.count > 0;
+  }
+
+  async expandedPermissionsForUser(ctx: RbacContext, user: AuthUser): Promise<string[]> {
+    const granted = await this.rbac.getPermissionsForContext(ctx, user);
+    const dbRows = await db(() => this.prisma.permission.findMany({ select: { code: true } }));
+    const catalog = new Set<string>([
+      ...GENERATED_PERMISSIONS.map((p) => p.code),
+      ...EXTRA_CONCRETE_PERMISSIONS,
+      ...dbRows.map((r) => r.code).filter((code) => !code.includes('*')),
+    ]);
+    return expandPermissions(granted, catalog);
+  }
+}
