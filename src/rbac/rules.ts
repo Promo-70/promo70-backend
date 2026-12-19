@@ -1,3 +1,4 @@
+import { P } from './generated/permissions.js';
 import { ANY_AUTHENTICATED, type RuleMap } from './rbac.types.js';
 
 /**
@@ -9,51 +10,51 @@ export const MANUAL_RULES: RuleMap = {
   'Query.me': ANY_AUTHENTICATED,
 
   // Catalog: categories
-  'Query.productCategories': ['catalog.productCategory.read'],
-  'Query.productCategoriesCount': ['catalog.productCategory.read'],
-  'Query.productCategory': ['catalog.productCategory.read'],
-  'Mutation.createProductCategory': ['catalog.productCategory.create'],
-  'Mutation.updateProductCategory': ['catalog.productCategory.update'],
-  'Mutation.deleteProductCategory': ['catalog.productCategory.delete'],
+  'Query.productCategories': [P.catalog.productCategory.read],
+  'Query.productCategoriesCount': [P.catalog.productCategory.read],
+  'Query.productCategory': [P.catalog.productCategory.read],
+  'Mutation.createProductCategory': [P.catalog.productCategory.create],
+  'Mutation.updateProductCategory': [P.catalog.productCategory.update],
+  'Mutation.deleteProductCategory': [P.catalog.productCategory.delete],
 
   // Catalog: products
-  'Query.products': ['catalog.product.read'],
-  'Query.productsCount': ['catalog.product.read'],
-  'Query.product': ['catalog.product.read'],
-  'Mutation.createProduct': ['catalog.product.create'],
-  'Mutation.updateProduct': ['catalog.product.update'],
-  'Mutation.deleteProduct': ['catalog.product.delete'],
+  'Query.products': [P.catalog.product.read],
+  'Query.productsCount': [P.catalog.product.read],
+  'Query.product': [P.catalog.product.read],
+  'Mutation.createProduct': [P.catalog.product.create],
+  'Mutation.updateProduct': [P.catalog.product.update],
+  'Mutation.deleteProduct': [P.catalog.product.delete],
 
   // Catalog: alternate codes
-  'Query.productAlternateCodes': ['catalog.productAlternateCode.read'],
-  'Mutation.createProductAlternateCode': ['catalog.productAlternateCode.create'],
-  'Mutation.updateProductAlternateCode': ['catalog.productAlternateCode.update'],
-  'Mutation.deleteProductAlternateCode': ['catalog.productAlternateCode.delete'],
+  'Query.productAlternateCodes': [P.catalog.productAlternateCode.read],
+  'Mutation.createProductAlternateCode': [P.catalog.productAlternateCode.create],
+  'Mutation.updateProductAlternateCode': [P.catalog.productAlternateCode.update],
+  'Mutation.deleteProductAlternateCode': [P.catalog.productAlternateCode.delete],
 
   // Catalog: equivalences
-  'Query.productEquivalences': ['catalog.productEquivalence.read'],
-  'Mutation.createProductEquivalence': ['catalog.productEquivalence.create'],
-  'Mutation.updateProductEquivalence': ['catalog.productEquivalence.update'],
-  'Mutation.deleteProductEquivalence': ['catalog.productEquivalence.delete'],
+  'Query.productEquivalences': [P.catalog.productEquivalence.read],
+  'Mutation.createProductEquivalence': [P.catalog.productEquivalence.create],
+  'Mutation.updateProductEquivalence': [P.catalog.productEquivalence.update],
+  'Mutation.deleteProductEquivalence': [P.catalog.productEquivalence.delete],
 
   // Catalog: compatibilities
-  'Query.productCompatibilities': ['catalog.productCompatibility.read'],
-  'Mutation.createProductCompatibility': ['catalog.productCompatibility.create'],
-  'Mutation.updateProductCompatibility': ['catalog.productCompatibility.update'],
-  'Mutation.deleteProductCompatibility': ['catalog.productCompatibility.delete'],
+  'Query.productCompatibilities': [P.catalog.productCompatibility.read],
+  'Mutation.createProductCompatibility': [P.catalog.productCompatibility.create],
+  'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
+  'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
 
   // Price lists
-  'Query.priceLists': ['pricing.priceList.read'],
-  'Query.priceListsCount': ['pricing.priceList.read'],
-  'Query.priceList': ['pricing.priceList.read'],
-  'Mutation.createPriceList': ['pricing.priceList.create'],
-  'Mutation.updatePriceList': ['pricing.priceList.update'],
-  'Mutation.deletePriceList': ['pricing.priceList.delete'],
+  'Query.priceLists': [P.pricing.priceList.read],
+  'Query.priceListsCount': [P.pricing.priceList.read],
+  'Query.priceList': [P.pricing.priceList.read],
+  'Mutation.createPriceList': [P.pricing.priceList.create],
+  'Mutation.updatePriceList': [P.pricing.priceList.update],
+  'Mutation.deletePriceList': [P.pricing.priceList.delete],
 
   // Price list rules
-  'Query.priceListRules': ['pricing.priceListRule.read'],
-  'Query.priceListRule': ['pricing.priceListRule.read'],
-  'Mutation.createPriceListRule': ['pricing.priceListRule.create'],
-  'Mutation.updatePriceListRule': ['pricing.priceListRule.update'],
-  'Mutation.deletePriceListRule': ['pricing.priceListRule.delete'],
+  'Query.priceListRules': [P.pricing.priceListRule.read],
+  'Query.priceListRule': [P.pricing.priceListRule.read],
+  'Mutation.createPriceListRule': [P.pricing.priceListRule.create],
+  'Mutation.updatePriceListRule': [P.pricing.priceListRule.update],
+  'Mutation.deletePriceListRule': [P.pricing.priceListRule.delete],
 };

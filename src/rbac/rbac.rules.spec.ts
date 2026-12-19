@@ -1,4 +1,7 @@
+import { GENERATED_RULES } from './generated/rules.js';
+import { PUBLIC_COORDINATES } from './public-routes.js';
 import { mergeRules } from './rbac.types.js';
+import { MANUAL_RULES } from './rules.js';
 
 describe('mergeRules', () => {
   const pub = new Set(['Mutation.login', 'Query.searchByCode']);
@@ -11,6 +14,14 @@ describe('mergeRules', () => {
     );
     expect(merged.get('Query.carBrands')).toEqual(['vehicles.carBrand.read']);
     expect(merged.get('Query.products')).toEqual(['catalog.product.read']);
+  });
+
+  it('merges the real GENERATED_RULES, MANUAL_RULES, and PUBLIC_COORDINATES with zero conflicts', () => {
+    const merged = mergeRules(GENERATED_RULES, MANUAL_RULES, PUBLIC_COORDINATES);
+    expect(merged.get('Query.carBrands')).toEqual(['vehicles.carBrand.read']);
+    expect(merged.get('Mutation.createManufacturer')).toEqual(['catalog.manufacturer.create']);
+    expect(merged.get('Query.products')).toEqual(['catalog.product.read']);
+    expect(merged.get('Mutation.createPriceList')).toEqual(['pricing.priceList.create']);
   });
 
   it('throws if generated and manual maps define the same coordinate', () => {

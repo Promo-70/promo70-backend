@@ -6,6 +6,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type ProductFitmentType, type TransmissionType } from '../src/generated/prisma/client.js';
+import { GENERATED_PERMISSIONS, P, type PermissionSeedEntry } from '../src/rbac/generated/permissions.js';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set');
@@ -227,6 +228,138 @@ const EQUIVALENCES: Array<[string, string, SourceKey]> = [
 
 // --- Seeding ----------------------------------------------------------------
 
+const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
+  { code: '*', module: 'system', description: 'Acceso total al sistema' },
+  { code: '*.*.read', module: 'system', description: 'Lectura global en todos los módulos' },
+  { code: 'rbac.manage', module: 'security', description: 'Administrar roles y permisos' },
+  { code: 'pricing.cost.read', module: 'pricing', description: 'Ver costos de productos' },
+  { code: 'catalog.*', module: 'catalog', description: 'Acceso total al módulo de catálogo' },
+  { code: 'catalog.*.read', module: 'catalog', description: 'Lectura en el módulo de catálogo' },
+  { code: 'pricing.*', module: 'pricing', description: 'Acceso total al módulo de precios' },
+  { code: 'pricing.*.read', module: 'pricing', description: 'Lectura en el módulo de precios' },
+  { code: 'sales.*', module: 'sales', description: 'Acceso total al módulo de ventas' },
+  { code: 'purchasing.*', module: 'purchasing', description: 'Acceso total al módulo de compras' },
+  { code: 'inventory.*', module: 'inventory', description: 'Acceso total al módulo de inventario' },
+  { code: 'billing.*', module: 'billing', description: 'Acceso total al módulo de facturación y pagos' },
+  { code: 'pos.*', module: 'pos', description: 'Acceso total al módulo de caja (POS)' },
+  { code: 'partners.*', module: 'partners', description: 'Acceso total al módulo de clientes y proveedores' },
+  { code: 'vehicles.*', module: 'vehicles', description: 'Acceso total al módulo de vehículos' },
+  { code: 'vehicles.*.read', module: 'vehicles', description: 'Lectura en el módulo de vehículos' },
+  { code: 'warranty.*', module: 'warranty', description: 'Acceso total al módulo de garantías' },
+  { code: 'finance.*', module: 'finance', description: 'Acceso total al módulo financiero' },
+  { code: 'hr.*', module: 'hr', description: 'Acceso total al módulo de talento humano' },
+  { code: 'assistant.*', module: 'assistant', description: 'Acceso total al módulo de asistente' },
+];
+
+const BASE_ROLES: ReadonlyArray<{
+  code: string;
+  name: string;
+  description: string;
+  permissions: readonly string[];
+}> = [
+  {
+    code: 'ADMIN',
+    name: 'Administrador',
+    description: 'Acceso completo al sistema',
+    permissions: ['*'],
+  },
+  {
+    code: 'GERENTE',
+    name: 'Gerente',
+    description: 'Gestión operativa y lectura global sin administración de seguridad',
+    permissions: [
+      '*.*.read',
+      'catalog.*',
+      'pricing.*',
+      'pricing.cost.read',
+      'sales.*',
+      'purchasing.*',
+      'inventory.*',
+      'billing.*',
+      'pos.*',
+      'partners.*',
+      'vehicles.*',
+      'warranty.*',
+      'finance.*',
+      'hr.*',
+      'assistant.*',
+    ],
+  },
+  {
+    code: 'VENDEDOR',
+    name: 'Vendedor',
+    description: 'Atención comercial, consulta de catálogo y gestión de ventas',
+    permissions: [
+      'catalog.*.read',
+      'pricing.*.read',
+      'vehicles.*.read',
+      P.inventory.stockQuant.read,
+      P.inventory.stockReservation.read,
+      P.inventory.stockReservation.create,
+      P.inventory.stockReservation.update,
+      P.partners.partner.read,
+      P.partners.partner.create,
+      P.partners.partner.update,
+      P.sales.sale.read,
+      P.sales.sale.create,
+      P.sales.sale.update,
+      P.sales.saleLine.read,
+      P.sales.saleLine.create,
+      P.sales.saleLine.update,
+      P.sales.saleLine.delete,
+      P.sales.promotion.read,
+      P.sales.promotionLine.read,
+      P.warranty.warrantyClaim.read,
+      P.warranty.warrantyClaim.create,
+      P.assistant.assistantQuery.read,
+      P.assistant.assistantQuery.create,
+      P.finance.currency.read,
+      P.finance.rate.read,
+      P.finance.paymentMethod.read,
+      P.finance.paymentTerm.read,
+      P.finance.tax.read,
+    ],
+  },
+  {
+    code: 'CATALOGO',
+    name: 'Catálogo',
+    description: 'Administración técnica de productos, vehículos y asistente',
+    permissions: ['catalog.*', 'vehicles.*', 'assistant.*'],
+  },
+  {
+    code: 'CAJERO',
+    name: 'Cajero',
+    description: 'Operación de caja, cobros y facturación',
+    permissions: [
+      'pos.*',
+      'billing.*',
+      P.sales.sale.read,
+      P.sales.saleLine.read,
+      P.partners.partner.read,
+      P.finance.currency.read,
+      P.finance.rate.read,
+      P.finance.paymentMethod.read,
+      P.finance.paymentTerm.read,
+      P.finance.tax.read,
+      'pricing.*.read',
+    ],
+  },
+  {
+    code: 'ALMACENISTA',
+    name: 'Almacenista',
+    description: 'Control de inventario, recepciones y despachos',
+    permissions: [
+      'inventory.*',
+      P.purchasing.purchase.read,
+      P.purchasing.purchaseLine.read,
+      'catalog.*.read',
+      'vehicles.*.read',
+      P.sales.sale.read,
+      P.sales.saleLine.read,
+    ],
+  },
+];
+
 async function main() {
   const user = await prisma.user.upsert({
     where: { username: 'seed' },
@@ -234,21 +367,39 @@ async function main() {
     create: { username: 'seed', email: 'seed@karsys.local', fullName: 'Datos semilla' },
   });
 
-  const wildcardPermission = await prisma.permission.upsert({
-    where: { code: '*' },
-    update: { module: 'system', description: 'Acceso total al sistema' },
-    create: { code: '*', module: 'system', description: 'Acceso total al sistema' },
-  });
-  const adminRole = await prisma.role.upsert({
-    where: { code: 'ADMIN' },
-    update: { name: 'Administrador', description: 'Acceso completo al sistema', isActive: true },
-    create: { code: 'ADMIN', name: 'Administrador', description: 'Acceso completo al sistema', isActive: true },
-  });
-  await prisma.rolePermission.upsert({
-    where: { roleId_permissionId: { roleId: adminRole.id, permissionId: wildcardPermission.id } },
-    update: {},
-    create: { roleId: adminRole.id, permissionId: wildcardPermission.id },
-  });
+  const allPermissions = [...EXTRA_PERMISSIONS, ...GENERATED_PERMISSIONS];
+  const permissionIds = new Map<string, bigint>();
+  for (const entry of allPermissions) {
+    const permission = await prisma.permission.upsert({
+      where: { code: entry.code },
+      update: { module: entry.module, description: entry.description },
+      create: { code: entry.code, module: entry.module, description: entry.description },
+    });
+    permissionIds.set(entry.code, permission.id);
+  }
+
+  for (const r of BASE_ROLES) {
+    const role = await prisma.role.upsert({
+      where: { code: r.code },
+      update: { name: r.name, description: r.description, isActive: true },
+      create: { code: r.code, name: r.name, description: r.description, isActive: true },
+    });
+    const desiredPermissionIds = r.permissions.map((code) => {
+      const id = permissionIds.get(code);
+      if (id == null) fail(`Unknown permission code in BASE_ROLES: ${code}`);
+      return id;
+    });
+    await prisma.rolePermission.deleteMany({
+      where: { roleId: role.id, permissionId: { notIn: desiredPermissionIds } },
+    });
+    for (const permissionId of desiredPermissionIds) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId } },
+        update: {},
+        create: { roleId: role.id, permissionId },
+      });
+    }
+  }
 
   const usd = await prisma.currency.upsert({
     where: { code: 'USD' },

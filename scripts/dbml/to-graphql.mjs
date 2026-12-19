@@ -21,7 +21,41 @@ const fullModel = loadModel();
 const model = { ...fullModel, tables: fullModel.tables.filter((t) => !HIDDEN_TABLES.has(t.name)) };
 const relations = buildRelations(fullModel).filter((r) => !HIDDEN_TABLES.has(r.fromTable) && !HIDDEN_TABLES.has(r.toTable));
 const OUT = new URL('../../src/graphql/generated/', import.meta.url);
+const RBAC_OUT = new URL('../../src/rbac/generated/', import.meta.url);
 const HEADER = `// GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml\n// Do not edit by hand: change the DBML and run pnpm db:generate\n`;
+
+const SECTION_MODULES = {
+  1: 'security',
+  2: 'finance',
+  3: 'vehicles',
+  4: 'catalog',
+  5: 'assistant',
+  6: 'inventory',
+  7: 'purchasing',
+  8: 'sales',
+  9: 'billing',
+  10: 'warranty',
+  11: 'hr',
+};
+const TABLE_MODULE_OVERRIDES = {
+  Partner: 'partners',
+  PriceList: 'pricing',
+  PriceListRule: 'pricing',
+  POS: 'pos',
+  POSSession: 'pos',
+  POSSessionLine: 'pos',
+};
+const ACTION_LABELS = {
+  read: 'Leer',
+  create: 'Crear',
+  update: 'Actualizar',
+  delete: 'Eliminar',
+};
+function moduleOf(table) {
+  const mod = TABLE_MODULE_OVERRIDES[table.name] ?? SECTION_MODULES[table.section];
+  if (!mod) throw new Error(`No RBAC module mapped for table ${table.name} (section: ${table.section})`);
+  return mod;
+}
 
 const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').toLowerCase();
 const delegateOf = (name) => name.charAt(0).toLowerCase() + name.slice(1); // Prisma rule: POS -> pOS
@@ -134,13 +168,35 @@ function writeIfChanged(url, content) {
   writeFileSync(url, content);
 }
 const resolverIndex = [];
+const rbacTree = new Map();
+const generatedPermissions = [];
+const generatedRules = [];
 
 for (const t of model.tables) {
   const owned = MODULE_OWNED.has(t.name);
+  const mod = moduleOf(t);
+  const entity = lcfirst(t.name);
+  const canCreate = owned || !notCreatable.has(t.name);
+  const actions = canCreate ? ['read', 'create', 'update', 'delete'] : ['read', 'update', 'delete'];
+
+  if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
+  const entityMap = rbacTree.get(mod);
+  if (!entityMap.has(entity)) entityMap.set(entity, {});
+  for (const action of actions) {
+    const code = `${mod}.${entity}.${action}`;
+    entityMap.get(entity)[action] = code;
+    generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+  }
+
   const one = lcfirst(t.name);
   const many = plural(lcfirst(t.name));
   const count = `${many}Count`;
-  if (!owned) [one, many, count].forEach(claim);
+  if (!owned) {
+    [one, many, count].forEach(claim);
+    generatedRules.push([`Query.${many}`, `P.${mod}.${entity}.read`]);
+    generatedRules.push([`Query.${count}`, `P.${mod}.${entity}.read`]);
+    generatedRules.push([`Query.${one}`, `P.${mod}.${entity}.read`]);
+  }
   const del = delegateOf(t.name);
   const touch = t.fields.some((f) => f.name === 'updated_at');
   const outgoing = relations.filter((r) => r.fromTable === t.name);
@@ -183,15 +239,22 @@ ${owned ? '' : `
   }
 `}`;
   if (!owned && !notCreatable.has(t.name)) {
+    const createOp = claim(`create${t.name}`);
+    generatedRules.push([`Mutation.${createOp}`, `P.${mod}.${entity}.create`]);
     ts += `
-  @Mutation(() => ${t.name}, { name: ${str(claim(`create${t.name}`))} })
+  @Mutation(() => ${t.name}, { name: ${str(createOp)} })
   create${t.name}(@Args('data', { type: () => ${t.name}CreateInput }) data: ${t.name}CreateInput) {
     return this.crud.create(${str(del)}, data);
   }
 `;
   }
-  if (!owned) ts += `
-  @Mutation(() => ${t.name}, { name: ${str(claim(`update${t.name}`))} })
+  if (!owned) {
+    const updateOp = claim(`update${t.name}`);
+    const deleteOp = claim(`delete${t.name}`);
+    generatedRules.push([`Mutation.${updateOp}`, `P.${mod}.${entity}.update`]);
+    generatedRules.push([`Mutation.${deleteOp}`, `P.${mod}.${entity}.delete`]);
+    ts += `
+  @Mutation(() => ${t.name}, { name: ${str(updateOp)} })
   update${t.name}(
     @Args('id', { type: () => BigIntScalar }) id: bigint,
     @Args('data', { type: () => ${t.name}UpdateInput }) data: ${t.name}UpdateInput,
@@ -199,11 +262,12 @@ ${owned ? '' : `
     return this.crud.update(${str(del)}, id, data, ${touch});
   }
 
-  @Mutation(() => ${t.name}, { name: ${str(claim(`delete${t.name}`))} })
+  @Mutation(() => ${t.name}, { name: ${str(deleteOp)} })
   delete${t.name}(@Args('id', { type: () => BigIntScalar }) id: bigint) {
     return this.crud.delete(${str(del)}, id);
   }
 `;
+  }
 
   for (const r of outgoing) {
     const fkProp = propOf(t.name, r.fk);
@@ -255,4 +319,37 @@ writeIfChanged(new URL('index.ts', OUT), indexTs);
 for (const name of readdirSync(new URL('resolvers/', OUT))) {
   if (!written.has(name)) rmSync(new URL(`resolvers/${name}`, OUT), { force: true });
 }
+
+mkdirSync(RBAC_OUT, { recursive: true });
+const sortedModules = [...rbacTree.keys()].sort();
+let permsTs = HEADER + `export interface PermissionSeedEntry {\n  readonly code: string;\n  readonly module: string;\n  readonly description: string;\n}\n\nexport const P = {\n`;
+for (const mod of sortedModules) {
+  permsTs += `  ${mod}: {\n`;
+  const entities = [...rbacTree.get(mod).keys()].sort();
+  for (const entity of entities) {
+    const acts = rbacTree.get(mod).get(entity);
+    permsTs += `    ${entity}: {\n`;
+    for (const action of ['read', 'create', 'update', 'delete']) {
+      if (acts[action]) permsTs += `      ${action}: ${str(acts[action])},\n`;
+    }
+    permsTs += `    },\n`;
+  }
+  permsTs += `  },\n`;
+}
+permsTs += `} as const;\n\nexport const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [\n`;
+for (const entry of [...generatedPermissions].sort((a, b) => a.code.localeCompare(b.code))) {
+  permsTs += `  { code: ${str(entry.code)}, module: ${str(entry.module)}, description: ${str(entry.description)} },\n`;
+}
+permsTs += `];\n`;
+
+let rulesTs = HEADER + `import type { RuleMap } from '../rbac.types.js';\nimport { P } from './permissions.js';\n\nexport const GENERATED_RULES: RuleMap = {\n`;
+for (const [coord, ref] of generatedRules) {
+  rulesTs += `  ${str(coord)}: [${ref}],\n`;
+}
+rulesTs += `};\n`;
+
+writeIfChanged(new URL('permissions.ts', RBAC_OUT), permsTs);
+writeIfChanged(new URL('rules.ts', RBAC_OUT), rulesTs);
+
 console.log(`GraphQL: ${model.tables.length} types, ${resolverIndex.length} resolvers, ${relations.length * 2} relation fields; without create: ${[...notCreatable].join(', ') || 'none'}`);
+console.log(`RBAC: ${generatedPermissions.length} permissions, ${generatedRules.length} generated rules across ${sortedModules.length} modules`);

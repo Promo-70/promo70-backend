@@ -32,7 +32,8 @@
     "db:migrate:patch": "node scripts/dbml/patch-migration.mjs",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:seed:dev": "tsx prisma/seed-dev.ts"
   },
   "dependencies": {
     "@apollo/server": "^5.5.3",
