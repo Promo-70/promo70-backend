@@ -74,6 +74,9 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.approvePurchaseOrder': ['purchasing.order.approve'],
   'Mutation.rejectPurchaseOrder': ['purchasing.order.approve'],
 
+  // Assistant review (SE-02); askAssistant and confirmAssistantCandidate are public
+  'Query.assistantQueries': ['assistant.query.read'],
+
   // Receipts (SE-07)
   'Query.purchaseReceiptPreview': ['inventory.receipt.read'],
   'Query.stockPickings': ['inventory.receipt.read'],

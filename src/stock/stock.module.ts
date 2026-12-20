@@ -12,5 +12,6 @@ import { StockService } from './stock.service.js';
     StockResolver,
     { provide: STOCK_REPOSITORY, useClass: PrismaStockRepository },
   ],
+  exports: [StockService],
 })
 export class StockModule {}

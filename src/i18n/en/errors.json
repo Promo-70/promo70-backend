@@ -69,5 +69,11 @@
     "notReceivable": "The order is neither approved nor partially received.",
     "claimClosed": "The warranty claim is already closed.",
     "returnCondition": "Returned goods can only be in custody or damaged."
+  },
+  "assistant": {
+    "abstain": "There is not enough documented information to suggest a part.",
+    "lowConfidence": "These suggestions have low confidence: check the code before buying.",
+    "fallback": "The assistant is not available right now. Search by code or by vehicle.",
+    "alreadyChosen": "Another part was already confirmed for this query."
   }
 }

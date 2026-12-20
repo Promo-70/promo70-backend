@@ -69,5 +69,11 @@
     "notReceivable": "La orden no está aprobada ni parcialmente recibida.",
     "claimClosed": "El expediente de garantía ya está cerrado.",
     "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada."
+  },
+  "assistant": {
+    "abstain": "No dispongo de información documentada suficiente para sugerir una pieza.",
+    "lowConfidence": "Estas sugerencias tienen poca confianza: verifica el código antes de comprar.",
+    "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
+    "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
   }
 }

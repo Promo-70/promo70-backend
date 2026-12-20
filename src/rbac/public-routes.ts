@@ -19,6 +19,10 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
 
   // Price of a part in both currencies (GC-02)
   'Query.productPrice',
+
+  // Parts assistant, for visitors and customers (SE-02)
+  'Query.askAssistant',
+  'Mutation.confirmAssistantCandidate',
 ]);
 
 /**
@@ -27,6 +31,8 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
  */
 export const OPTIONAL_AUTH_COORDINATES: ReadonlySet<string> = new Set([
   'Query.productPrice',
+  'Query.askAssistant',
+  'Mutation.confirmAssistantCandidate',
 ]);
 
 export interface PublicHttpRoute {

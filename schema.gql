@@ -2,6 +2,70 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+input AskAssistantInput {
+  """Vehicle chosen in the selectors"""
+  carId: BigInt
+
+  """WEB by default"""
+  channel: SalesChannel
+
+  """What the customer describes, up to 1000 characters"""
+  text: String
+
+  """
+  Vehicle as free text, e.g. "Corolla 2008 1.8"
+  """
+  vehicleText: String
+}
+
+type AssistantAnswer {
+  """Up to 5, by confidence; empty unless ANSWER"""
+  candidates: [AssistantCandidate!]!
+
+  """The question to ask the customer when status is CLARIFY"""
+  clarification: String
+
+  """
+  The assistant did not answer in 10 s or is down: offer the conventional search
+  """
+  fallback: Boolean!
+
+  """searchByCode and searchByVehicle when fallback is true"""
+  fallbackOperations: [String!]!
+  interpretation: JSON
+
+  """Best confidence between 0.50 and 0.70: show the warning"""
+  lowConfidence: Boolean!
+
+  """Text for the customer: abstention, low confidence or fallback"""
+  message: String
+
+  """Public id of the stored question; pass it to confirmAssistantCandidate"""
+  queryId: ID!
+
+  """ANSWER, CLARIFY (asks first) or ABSTAIN (not enough information)"""
+  status: AssistantQueryStatus!
+}
+
+"""A suggested part; not a confirmed compatibility"""
+type AssistantCandidate {
+  """0 to 1"""
+  confidence: Float!
+  product: PublicProductSummary!
+  sources: [AssistantSource!]!
+
+  """Always true: show it apart from confirmed compatibilities"""
+  suggestion: Boolean!
+}
+
+type AssistantConfirmation {
+  confirmed: Boolean!
+
+  """Public id of the chosen part"""
+  productId: ID!
+  queryId: ID!
+}
+
 type AssistantQuery {
   """Candidatos con confianza y fuentes citadas"""
   candidates: JSON
@@ -34,66 +98,18 @@ type AssistantQuery {
   userId: BigInt
 }
 
-input AssistantQueryCreateInput {
-  """Candidatos con confianza y fuentes citadas"""
-  candidates: JSON
-  channel: SalesChannel!
-
-  """Decisión humana: candidato confirmado"""
-  chosenProductId: BigInt
-
-  """Texto escrito o transcrito"""
-  inputText: String
-
-  """TEXT, VOICE, IMAGE"""
-  inputType: String!
-
-  """Datos extraídos de la consulta"""
-  interpretation: JSON
-
-  """UUIDv7"""
-  publicId: String
-  responseMs: Int
-  status: AssistantQueryStatus!
-  traceId: String!
-
-  """Nulo para visitantes"""
-  userId: BigInt
-}
-
 enum AssistantQueryStatus {
   ABSTAIN
   ANSWER
   CLARIFY
 }
 
-input AssistantQueryUpdateInput {
-  candidates: JSON
-  channel: SalesChannel
-  chosenProductId: BigInt
-  inputText: String
-  inputType: String
-  interpretation: JSON
-  responseMs: Int
-  status: AssistantQueryStatus
-  traceId: String
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input AssistantQueryWhereInput {
-  channel: SalesChannel
-  chosenProductId: BigInt
-  createdAt: DateTime
-  id: BigInt
-  inputText: String
-  inputType: String
-  publicId: String
-  responseMs: Int
-  status: AssistantQueryStatus
-  traceId: String
-  updatedAt: DateTime
-  userId: BigInt
+"""Authorized document a suggestion is based on"""
+type AssistantSource {
+  page: Float
+  section: String
+  title: String!
+  version: String!
 }
 
 """
@@ -1238,7 +1254,9 @@ type Mutation {
   Assigns a role to a user and invalidates that user cache. Requires rbac.manage
   """
   assignRole(roleCode: String!, userId: BigInt!): UserRole!
-  createAssistantQuery(data: AssistantQueryCreateInput!): AssistantQuery!
+
+  """The customer's explicit choice of a suggested part"""
+  confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
   createAuditLog(data: AuditLogCreateInput!): AuditLog!
   createCar(data: CarCreateInput!): Car!
   createCarBrand(data: CarBrandCreateInput!): CarBrand!
@@ -1302,7 +1320,6 @@ type Mutation {
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
   createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
-  deleteAssistantQuery(id: BigInt!): AssistantQuery!
   deleteAuditLog(id: BigInt!): AuditLog!
   deleteCar(id: BigInt!): Car!
   deleteCarBrand(id: BigInt!): CarBrand!
@@ -1419,7 +1436,6 @@ type Mutation {
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
   """
   syncBcvRate: RateRegistration!
-  updateAssistantQuery(data: AssistantQueryUpdateInput!, id: BigInt!): AssistantQuery!
   updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
@@ -3233,15 +3249,13 @@ enum PurchaseStatus {
 }
 
 type Query {
-  assistantQueries(
-    skip: Int
+  """
+  Suggests up to 5 parts from authorized sources, or asks, abstains or falls back
+  """
+  askAssistant(input: AskAssistantInput!): AssistantAnswer!
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: AssistantQueryWhereInput
-  ): [AssistantQuery!]!
-  assistantQueriesCount(where: AssistantQueryWhereInput): Int!
-  assistantQuery(id: BigInt!): AssistantQuery
+  """Stored questions for staff review, newest first"""
+  assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
   auditLog(id: BigInt!): AuditLog
   auditLogs(
     skip: Int

@@ -597,6 +597,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Registrar recepciones de compra y devoluciones',
   },
   {
+    code: 'assistant.query.read',
+    module: 'assistant',
+    description: 'Revisar las consultas hechas al asistente',
+  },
+  {
     code: 'catalog.*',
     module: 'catalog',
     description: 'Acceso total al módulo de catálogo',

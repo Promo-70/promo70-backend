@@ -235,6 +235,13 @@ export class StockService {
     return asResult(await this.buildResult([...byProduct.keys()], byProduct));
   }
 
+  /** Public summaries of the active products among `ids` (inactive ones are left out). */
+  async summaries(ids: bigint[]): Promise<Map<bigint, PublicProductSummary>> {
+    if (ids.length === 0) return new Map();
+    const [products, rate] = await Promise.all([this.repo.findProducts(ids), this.repo.findLatestRate()]);
+    return new Map(products.map((p) => [p.id, toSummary(p, rate)]));
+  }
+
   /** Builds the public response for the given products, in the given order. */
   private async buildResult(
     ids: bigint[],

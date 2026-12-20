@@ -90,6 +90,13 @@ export function auditActor(
   return { userId: user.id, traceId: traceIdOf(context?.req?.headers) };
 }
 
+/** The request's trace id, also for visitors (no user needed). */
+export function requestTraceId(context?: {
+  req?: { headers?: Record<string, string | string[] | undefined> };
+}): string {
+  return traceIdOf(context?.req?.headers);
+}
+
 function traceIdOf(
   headers: Record<string, string | string[] | undefined> = {},
 ): string {
