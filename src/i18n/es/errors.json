@@ -36,5 +36,12 @@
     "codeTaken": "Otra lista de precios ya usa ese código.",
     "customerCategoryTaken": "Otra lista ya es la predeterminada de esa categoría de cliente.",
     "ruleExists": "La lista ya tiene una regla para ese destino y esa cantidad mínima."
+  },
+  "transaction": {
+    "busy": "El sistema está ocupado con otra operación sobre los mismos datos. Intenta de nuevo.",
+    "idempotencyMismatch": "Ese identificador ya se usó en otra solicitud con datos distintos."
+  },
+  "stock": {
+    "insufficient": "No hay existencias suficientes del repuesto para esta operación."
   }
 }

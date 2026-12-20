@@ -36,5 +36,12 @@
     "codeTaken": "Another price list already uses that code.",
     "customerCategoryTaken": "Another price list is already the default for that customer category.",
     "ruleExists": "The list already has a rule for that target and minimum quantity."
+  },
+  "transaction": {
+    "busy": "The system is busy with another operation on the same data. Try again.",
+    "idempotencyMismatch": "That identifier was already used by another request with different data."
+  },
+  "stock": {
+    "insufficient": "There is not enough stock of the part for this operation."
   }
 }
