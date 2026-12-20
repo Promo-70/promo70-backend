@@ -1,0 +1,73 @@
+import { P } from './generated/permissions.js';
+import { ANY_AUTHENTICATED, type RuleMap } from './rbac.types.js';
+
+/**
+ * Hand-written authorization rules for custom modules (auth, catalog, price-lists)
+ * and field-level permissions. Coordinates follow GraphQL schema coordinates (`Type.field`).
+ */
+export const MANUAL_RULES: RuleMap = {
+  // Auth & RBAC self/admin
+  'Query.me': ANY_AUTHENTICATED,
+  'Query.myPermissions': ANY_AUTHENTICATED,
+  'Query.roles': ['rbac.manage'],
+  'Query.permissions': ['rbac.manage'],
+  'Mutation.assignRole': ['rbac.manage'],
+  'Mutation.revokeRole': ['rbac.manage'],
+  'Mutation.grantPermission': ['rbac.manage'],
+  'Mutation.revokePermission': ['rbac.manage'],
+
+  // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
+  'Product.costUsd': ['pricing.cost.read'],
+  'StockMove.unitCostUsd': ['pricing.cost.read'],
+  'StockLayer.unitCostUsd': ['pricing.cost.read'],
+  'PurchaseLine.unitCostUsd': ['pricing.cost.read'],
+
+  // Catalog: categories
+  'Query.productCategories': [P.catalog.productCategory.read],
+  'Query.productCategoriesCount': [P.catalog.productCategory.read],
+  'Query.productCategory': [P.catalog.productCategory.read],
+  'Mutation.createProductCategory': [P.catalog.productCategory.create],
+  'Mutation.updateProductCategory': [P.catalog.productCategory.update],
+  'Mutation.deleteProductCategory': [P.catalog.productCategory.delete],
+
+  // Catalog: products
+  'Query.products': [P.catalog.product.read],
+  'Query.productsCount': [P.catalog.product.read],
+  'Query.product': [P.catalog.product.read],
+  'Mutation.createProduct': [P.catalog.product.create],
+  'Mutation.updateProduct': [P.catalog.product.update],
+  'Mutation.deleteProduct': [P.catalog.product.delete],
+
+  // Catalog: alternate codes
+  'Query.productAlternateCodes': [P.catalog.productAlternateCode.read],
+  'Mutation.createProductAlternateCode': [P.catalog.productAlternateCode.create],
+  'Mutation.updateProductAlternateCode': [P.catalog.productAlternateCode.update],
+  'Mutation.deleteProductAlternateCode': [P.catalog.productAlternateCode.delete],
+
+  // Catalog: equivalences
+  'Query.productEquivalences': [P.catalog.productEquivalence.read],
+  'Mutation.createProductEquivalence': [P.catalog.productEquivalence.create],
+  'Mutation.updateProductEquivalence': [P.catalog.productEquivalence.update],
+  'Mutation.deleteProductEquivalence': [P.catalog.productEquivalence.delete],
+
+  // Catalog: compatibilities
+  'Query.productCompatibilities': [P.catalog.productCompatibility.read],
+  'Mutation.createProductCompatibility': [P.catalog.productCompatibility.create],
+  'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
+  'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
+
+  // Price lists
+  'Query.priceLists': [P.pricing.priceList.read],
+  'Query.priceListsCount': [P.pricing.priceList.read],
+  'Query.priceList': [P.pricing.priceList.read],
+  'Mutation.createPriceList': [P.pricing.priceList.create],
+  'Mutation.updatePriceList': [P.pricing.priceList.update],
+  'Mutation.deletePriceList': [P.pricing.priceList.delete],
+
+  // Price list rules
+  'Query.priceListRules': [P.pricing.priceListRule.read],
+  'Query.priceListRule': [P.pricing.priceListRule.read],
+  'Mutation.createPriceListRule': [P.pricing.priceListRule.create],
+  'Mutation.updatePriceListRule': [P.pricing.priceListRule.update],
+  'Mutation.deletePriceListRule': [P.pricing.priceListRule.delete],
+};

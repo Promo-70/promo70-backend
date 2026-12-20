@@ -1,5 +1,5 @@
 import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { CurrentUser } from '@nestjs/authentication';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { requireAuthor } from '../common/input.js';
 import { PriceList, PriceListRule } from '../graphql/generated/models.js';
@@ -19,10 +19,8 @@ const SKIP = { type: () => Int, nullable: true };
 const TAKE = { type: () => Int, nullable: true, description: 'Maximum 500; default 50' };
 
 /**
- * Price lists and their rules. Open without sign-in until role permissions exist;
- * creating a list or a rule needs a bearer token, since created_by must name a real user.
+ * Price lists and their rules. Access rules live in `src/rbac/rules.ts`.
  */
-@Authenticate({ optional: true })
 @Resolver()
 export class PriceListResolver {
   constructor(private readonly service: PriceListService) {}

@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { RbacService } from './../src/rbac/rbac.service.js';
 
 // Runs against the database in DATABASE_URL (Dev) and deletes everything it creates.
 describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
@@ -62,6 +63,26 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       false,
     );
     token = registered.data!.register.accessToken;
+
+    // Assign ADMIN (*) role so the test exercises real SQL RBAC permissions.
+    const wildcard = await prisma.permission.upsert({
+      where: { code: '*' },
+      update: {},
+      create: { code: '*', module: 'system', description: 'Full access' },
+    });
+    const adminRole = await prisma.role.upsert({
+      where: { code: 'ADMIN' },
+      update: { isActive: true },
+      create: { code: 'ADMIN', name: 'Administrador', isActive: true },
+    });
+    await prisma.rolePermission.upsert({
+      where: { roleId_permissionId: { roleId: adminRole.id, permissionId: wildcard.id } },
+      update: {},
+      create: { roleId: adminRole.id, permissionId: wildcard.id },
+    });
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: `cat-${s}` }, select: { id: true, publicId: true } });
+    await prisma.userRole.create({ data: { userId: user.id, roleId: adminRole.id } });
+    await app.get(RbacService).invalidateUser(user.publicId);
   });
 
   afterAll(async () => {
@@ -75,6 +96,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     for (const id of [...created.categories].reverse()) await prisma.productCategory.deleteMany({ where: { id: BigInt(id) } });
     const user = await prisma.user.findUnique({ where: { username: `cat-${s}` }, select: { id: true } });
     if (user) {
+      await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
       await prisma.user.delete({ where: { id: user.id } });
     }

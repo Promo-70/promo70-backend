@@ -897,8 +897,8 @@ export class Product {
   @Field(() => DecimalScalar, { name: "priceUsd", description: "Precio de lista en USD" })
   priceUsd!: string;
 
-  @Field(() => DecimalScalar, { name: "costUsd", description: "Oculto al público (RN-19)" })
-  costUsd!: string;
+  @Field(() => DecimalScalar, { name: "costUsd", nullable: true, description: "Oculto al público (RN-19)" })
+  costUsd?: string | null;
 
   @Field(() => DecimalScalar, { name: "qtyAvailable", description: "Copia de lectura rápida; la fuente de verdad es StockQuant y se recalcula en la misma transacción" })
   qtyAvailable!: string;
@@ -1503,8 +1503,8 @@ export class StockMove {
   @Field(() => DecimalScalar, { name: "doneQty", description: "Cantidad física real recibida/movida" })
   doneQty!: string;
 
-  @Field(() => DecimalScalar, { name: "unitCostUsd" })
-  unitCostUsd!: string;
+  @Field(() => DecimalScalar, { name: "unitCostUsd", nullable: true })
+  unitCostUsd?: string | null;
 
   @Field(() => BigIntScalar, { name: "purchaseLineId", nullable: true, description: "Línea de compra que atiende (D4)" })
   purchaseLineId?: bigint | null;
@@ -1641,8 +1641,8 @@ export class StockLayer {
   @Field(() => DecimalScalar, { name: "remainingQty" })
   remainingQty!: string;
 
-  @Field(() => DecimalScalar, { name: "unitCostUsd" })
-  unitCostUsd!: string;
+  @Field(() => DecimalScalar, { name: "unitCostUsd", nullable: true })
+  unitCostUsd?: string | null;
 
   @Field(() => GraphQLISODateTime, { name: "createdAt" })
   createdAt!: Date;
@@ -1725,8 +1725,8 @@ export class PurchaseLine {
   @Field(() => DecimalScalar, { name: "receivedQty" })
   receivedQty!: string;
 
-  @Field(() => DecimalScalar, { name: "unitCostUsd" })
-  unitCostUsd!: string;
+  @Field(() => DecimalScalar, { name: "unitCostUsd", nullable: true })
+  unitCostUsd?: string | null;
 
   @Field(() => DecimalScalar, { name: "subtotalWithTaxUsd" })
   subtotalWithTaxUsd!: string;

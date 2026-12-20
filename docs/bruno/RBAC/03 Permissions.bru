@@ -1,0 +1,43 @@
+meta {
+  name: Permissions
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query Permissions($module: String) {
+    permissions(module: $module) {
+      id
+      code
+      module
+      description
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "module": "catalog"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # permissions
+
+  Lists permission codes (optionally filtered by module). Requires `rbac.manage`.
+}

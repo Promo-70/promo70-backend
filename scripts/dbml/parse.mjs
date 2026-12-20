@@ -48,6 +48,20 @@ export const EXTRA_SQL = [
 
 export function loadModel() {
   const source = readFileSync(DBML_PATH, 'utf8');
+  const tableSections = new Map();
+  let currentSection = null;
+  for (const line of source.split(/\r?\n/)) {
+    const sectionMatch = line.match(/^\/\/\s*(\d+)\.\s*(.+)$/);
+    if (sectionMatch) {
+      currentSection = Number(sectionMatch[1]);
+      continue;
+    }
+    const tableMatch = line.match(/^Table\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+    if (tableMatch) {
+      tableSections.set(tableMatch[1], currentSection);
+    }
+  }
+
   const db = new Parser().parse(source, 'dbmlv2');
   const schema = db.schemas[0];
 
@@ -56,6 +70,7 @@ export function loadModel() {
 
   const tables = schema.tables.map((t) => ({
     name: t.name,
+    section: tableSections.get(t.name) ?? null,
     note: t.note ?? null,
     fields: t.fields.map((f) => ({
       name: f.name,

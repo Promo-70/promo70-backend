@@ -65,8 +65,9 @@ docs {
   - **Stock**: public parts search (SE-01) for Web. No authentication; returns only publicly visible fields (RN-19).
   - **Health**: REST probes for infrastructure (`GET /health`, `GET /ready`).
   - **Auth**: sign-up and sign-in with JWT access tokens (1 hour, no refresh tokens yet). Run Register or Login first: they store the token in the environment, and protected operations send `Authorization: Bearer {{accessToken}}`.
-  - **Catalog**: categories, products, alternate codes, equivalences and compatibilities, with validation and business rules. Open; creating links needs a token (author).
-  - **Price lists**: lists in USD and their rules by product or category. Open; creating a list or a rule needs a token (author).
+  - **Catalog**: categories, products, alternate codes, equivalences and compatibilities, protected by `catalog.*` permissions.
+  - **Price lists**: lists in USD and their rules by product or category, protected by `pricing.*` permissions.
+  - **RBAC**: `myPermissions` (any authenticated user) and role/permission management (`roles`, `permissions`, `assignRole`, `revokeRole`, `grantPermission`, `revokePermission`, requiring `rbac.manage`).
 
-  The other tables keep the generated CRUD (`<entity>`, `<entities>`, `<entities>Count`, `create/update/delete<Entity>`), open until role permissions exist.
+  Use the per-role environments (`Admin`, `Gerente`, `Vendedor`, `Catalogo`, `Cajero`, `Almacenista`) after running `pnpm db:seed` and `pnpm db:seed:dev`. Run **Auth → Login** to store `accessToken` in the active environment.
 }

@@ -1,9 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PasswordHasher, TokenService, type AccessTokenResult } from '@nestjs/authentication';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import { validationError } from '../common/validation-error.js';
 import '../i18n/translations.js';
+import { RbacService } from '../rbac/rbac.service.js';
 import { AUTH_REPOSITORY, type AuthAccount, type AuthRepository, type AuthUser } from './auth.repository.js';
 
 export const MAX_FAILED_ATTEMPTS = 5;
@@ -44,6 +45,7 @@ export class AuthService {
     @Inject(AUTH_REPOSITORY) private readonly repo: AuthRepository,
     private readonly hasher: PasswordHasher,
     @Inject(TokenService) private readonly tokens: TokenIssuer,
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   /** Public sign-up: creates a customer account without roles and signs it in. */
@@ -95,6 +97,7 @@ export class AuthService {
 
   private async signIn(account: AuthAccount): Promise<AuthResult> {
     const tokens = await this.tokens.issue(account.publicId, { method: 'password' });
+    await this.rbac?.warmUserPermissions(account.publicId);
     return { tokens, user: toUser(account) };
   }
 
