@@ -62,6 +62,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.syncBcvRate': ['pricing.rate.register'],
   'Mutation.updateRate': ['pricing.rate.update'],
 
+  // Purchasing (SE-05)
+  'Query.repositionSuggestions': ['purchasing.suggestion.read'],
+  'Query.purchaseOrders': ['purchasing.order.read'],
+  'Query.purchaseOrder': ['purchasing.order.read'],
+  'Query.suppliers': ['purchasing.supplier.read'],
+  'Mutation.issuePurchaseOrder': ['purchasing.order.create'],
+  'Mutation.updateSupplierTerms': ['purchasing.supplier.update'],
+
   // Business parameters (PL-17)
   'Query.systemParameters': [P.security.systemParameter.read],
   'Query.systemParameter': [P.security.systemParameter.read],

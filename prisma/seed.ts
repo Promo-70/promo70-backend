@@ -550,6 +550,31 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Borrar una tasa no usada',
   },
   {
+    code: 'purchasing.suggestion.read',
+    module: 'purchasing',
+    description: 'Ver sugerencias de reposición',
+  },
+  {
+    code: 'purchasing.order.read',
+    module: 'purchasing',
+    description: 'Ver órdenes de compra',
+  },
+  {
+    code: 'purchasing.order.create',
+    module: 'purchasing',
+    description: 'Emitir órdenes de compra',
+  },
+  {
+    code: 'purchasing.supplier.read',
+    module: 'purchasing',
+    description: 'Ver proveedores',
+  },
+  {
+    code: 'purchasing.supplier.update',
+    module: 'purchasing',
+    description: 'Cambiar plazo y condiciones de un proveedor',
+  },
+  {
     code: 'catalog.*',
     module: 'catalog',
     description: 'Acceso total al módulo de catálogo',
@@ -739,6 +764,9 @@ const BASE_ROLES: ReadonlyArray<{
       'inventory.*',
       P.purchasing.purchase.read,
       P.purchasing.purchaseLine.read,
+      'purchasing.suggestion.read',
+      'purchasing.order.read',
+      'purchasing.supplier.read',
       'catalog.*.read',
       'vehicles.*.read',
       P.sales.sale.read,

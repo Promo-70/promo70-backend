@@ -55,5 +55,9 @@
   },
   "systemParameters": {
     "missing": "Parameter {key} is missing: run the seed."
+  },
+  "purchasing": {
+    "supplierNotActive": "The supplier does not exist, is inactive or is not a supplier.",
+    "rateMissing": "There is no official rate for an order in bolivars."
   }
 }

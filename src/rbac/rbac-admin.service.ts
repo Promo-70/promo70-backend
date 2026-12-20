@@ -18,6 +18,11 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'pricing.rate.register',
   'pricing.rate.update',
   'pricing.rate.delete',
+  'purchasing.suggestion.read',
+  'purchasing.order.read',
+  'purchasing.order.create',
+  'purchasing.supplier.read',
+  'purchasing.supplier.update',
 ] as const;
 
 @Injectable()

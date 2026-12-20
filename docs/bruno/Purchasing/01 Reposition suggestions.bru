@@ -1,0 +1,44 @@
+meta {
+  name: Reposition suggestions
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query RepositionSuggestions {
+    repositionSuggestions(take: 50) {
+      productId
+      productName
+      internalSku
+      warehouseId
+      preferredSupplierId
+      available
+      pending
+      minQty
+      maxQty
+      rotationIndex
+      suggestedQty
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # repositionSuggestions(warehouseId, skip, take)
+
+  Parts below their reorder point. Needs `purchasing.suggestion.read` (Gerente or Almacenista environment). Filter by `warehouseId` to see one warehouse.
+}

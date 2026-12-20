@@ -55,5 +55,9 @@
   },
   "systemParameters": {
     "missing": "Falta el parámetro {key}: ejecuta el seed."
+  },
+  "purchasing": {
+    "supplierNotActive": "El proveedor no existe, está inactivo o no es proveedor.",
+    "rateMissing": "No hay tasa oficial registrada para una orden en bolívares."
   }
 }

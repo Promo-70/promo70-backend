@@ -1,0 +1,44 @@
+meta {
+  name: Issue without supplier VAL-001
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation IssueWithoutSupplier($input: IssuePurchaseOrderInput!) {
+    issuePurchaseOrder(input: $input) {
+      id
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "currencyId": "1",
+      "lines": [{ "productId": "1", "orderedQty": "1", "unitCostUsd": "1" }]
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq supplierId
+}
+
+docs {
+  # Missing supplier
+
+  Expected: `VAL-001` with `details.field = supplierId` and `reason = REQUIRED`. Nothing is written.
+}
