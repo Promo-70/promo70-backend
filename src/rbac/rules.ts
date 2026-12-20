@@ -56,6 +56,11 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
   'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
 
+  // Official rate (GC-01); Query.currentRate is public
+  'Query.rates': ['pricing.rate.read'],
+  'Mutation.registerRate': ['pricing.rate.register'],
+  'Mutation.syncBcvRate': ['pricing.rate.register'],
+
   // Price lists
   'Query.priceLists': [P.pricing.priceList.read],
   'Query.priceListsCount': [P.pricing.priceList.read],

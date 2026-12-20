@@ -406,7 +406,7 @@ export class Currency {
   updatedAt!: Date;
 }
 
-@ObjectType("Rate", { description: "Tabla PostgreSQL con índice por effective_date" })
+@ObjectType("Rate", { description: "Solo inserción (GC-01): un cambio es una fila nueva. Una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura" })
 export class Rate {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;

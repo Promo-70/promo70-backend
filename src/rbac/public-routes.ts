@@ -13,6 +13,9 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
   'Query.vehicleBrands',
   'Query.vehicleModels',
   'Query.vehicleYears',
+
+  // Official rate shown next to prices (GC-01)
+  'Query.currentRate',
 ]);
 
 export interface PublicHttpRoute {

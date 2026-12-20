@@ -10,6 +10,8 @@ import {
   ProductEquivalence,
 } from '../graphql/generated/models.js';
 import { BigIntScalar } from '../graphql/scalars.js';
+import { RbacService } from '../rbac/rbac.service.js';
+import { hasAnyPermission } from '../rbac/wildcards.js';
 import {
   ProductAlternateCodeCreateInput,
   ProductAlternateCodeUpdateInput,
@@ -49,6 +51,7 @@ export class CatalogResolver {
     private readonly categories: ProductCategoryService,
     private readonly productService: ProductService,
     private readonly links: ProductLinksService,
+    private readonly rbac: RbacService,
   ) {}
 
   // ---------- categories ----------
@@ -147,14 +150,25 @@ export class CatalogResolver {
     return this.productService.create(data, auditActor(user, ctx));
   }
 
-  @Mutation(() => Product)
-  updateProduct(
+  @Mutation(() => Product, {
+    description:
+      'Changing priceUsd needs pricing.price.update and costUsd pricing.cost.update (FORBIDDEN otherwise)',
+  })
+  async updateProduct(
     @Args('id', ID) id: bigint,
     @Args('data', { type: () => ProductUpdateInput }) data: ProductUpdateInput,
     @CurrentUser() user: AuthUser | null,
     @Context() ctx: GqlContext,
   ) {
-    return this.productService.update(id, data, auditActor(user, ctx));
+    const actor = auditActor(user, ctx);
+    const granted = await this.rbac.getPermissionsForContext(
+      ctx as object,
+      user!,
+    );
+    return this.productService.update(id, data, actor, {
+      price: hasAnyPermission(granted, ['pricing.price.update']),
+      cost: hasAnyPermission(granted, ['pricing.cost.update']),
+    });
   }
 
   @Mutation(() => Product, {

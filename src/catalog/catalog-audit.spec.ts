@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import type { AuditActor, AuditRecorder } from '../common/audit.js';
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { TransactionService } from '../common/transaction.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ProductLinksService } from './product-links.service.js';
@@ -271,5 +272,39 @@ describe('Catalog writes: audit log (who, when, before and after)', () => {
     ).rejects.toThrow('audit log unavailable');
     expect(tx.productEquivalence.create).toHaveBeenCalled();
     expect(committed()).toBe(false);
+  });
+});
+
+describe('Catalog writes: price and cost need their own permission (GC-01)', () => {
+  const current = { id: 1n, publicId: 'p-1', fitmentType: 'SPECIFIC', priceUsd: new Prisma.Decimal('10.00'), costUsd: new Prisma.Decimal('4.00') };
+  const noPricing = { price: false, cost: false };
+
+  it('rejects a new price or a new cost from a user without pricing permissions, naming the field', async () => {
+    const { products, tx } = setup();
+    tx.product.findUnique.mockResolvedValue(current);
+    for (const [input, field] of [
+      [{ priceUsd: '12.00' }, 'priceUsd'],
+      [{ costUsd: '5.00' }, 'costUsd'],
+    ] as const) {
+      const error = await products.update(1n, input, ACTOR, noPricing).catch((e: unknown) => e);
+      expect((error as { extensions: unknown }).extensions).toMatchObject({ code: 'FORBIDDEN', field });
+    }
+    expect(tx.product.update).not.toHaveBeenCalled();
+  });
+
+  it('lets the same user send the values the product already has, and change other fields', async () => {
+    const { products, tx } = setup();
+    tx.product.findUnique.mockResolvedValue(current);
+    tx.product.update.mockResolvedValue({ ...current, name: 'Nuevo' });
+    await products.update(1n, { priceUsd: '10', costUsd: '4', name: 'Nuevo' }, ACTOR, noPricing);
+    expect(tx.product.update).toHaveBeenCalled();
+  });
+
+  it('lets a user with pricing.price.update change the price', async () => {
+    const { products, tx } = setup();
+    tx.product.findUnique.mockResolvedValue(current);
+    tx.product.update.mockResolvedValue({ ...current, priceUsd: new Prisma.Decimal('12') });
+    await products.update(1n, { priceUsd: '12.00' }, ACTOR, { price: true, cost: false });
+    expect(tx.product.update).toHaveBeenCalled();
   });
 });

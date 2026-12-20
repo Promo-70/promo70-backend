@@ -233,6 +233,10 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: '*.*.read', module: 'system', description: 'Lectura global en todos los módulos' },
   { code: 'rbac.manage', module: 'security', description: 'Administrar roles y permisos' },
   { code: 'pricing.cost.read', module: 'pricing', description: 'Ver costos de productos' },
+  { code: 'pricing.cost.update', module: 'pricing', description: 'Cambiar el costo de un producto' },
+  { code: 'pricing.price.update', module: 'pricing', description: 'Cambiar el precio en USD de un producto' },
+  { code: 'pricing.rate.read', module: 'pricing', description: 'Ver el historial de tasas' },
+  { code: 'pricing.rate.register', module: 'pricing', description: 'Registrar la tasa oficial' },
   { code: 'catalog.*', module: 'catalog', description: 'Acceso total al módulo de catálogo' },
   { code: 'catalog.*.read', module: 'catalog', description: 'Lectura en el módulo de catálogo' },
   { code: 'pricing.*', module: 'pricing', description: 'Acceso total al módulo de precios' },
@@ -370,6 +374,12 @@ async function main() {
     where: { username: 'seed' },
     update: {},
     create: { username: 'seed', email: 'seed@karsys.local', fullName: 'Datos semilla' },
+  });
+  // Signs the automatic BCV rate sync (src/pricing). No password and no roles: it cannot sign in.
+  await prisma.user.upsert({
+    where: { username: 'sistema' },
+    update: {},
+    create: { username: 'sistema', email: 'sistema@karsys.local', fullName: 'Procesos automáticos' },
   });
 
   const allPermissions = [...EXTRA_PERMISSIONS, ...GENERATED_PERMISSIONS];

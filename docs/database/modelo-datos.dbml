@@ -406,7 +406,17 @@ Table Rate {
   effective_date timestamptz [not null]
   registered_by bigint [ref: > User.id, not null]
   created_at timestamptz [not null, default: `now()`]
-  note: 'Tabla PostgreSQL con índice por effective_date'
+
+  checks {
+    `rate_value > 0` [name: 'tasa_positiva']
+    `from_currency_id <> to_currency_id` [name: 'tasa_monedas_distintas']
+  }
+
+  indexes {
+    (from_currency_id, to_currency_id, effective_date) [unique, name: 'tasa_fecha_unica']
+  }
+
+  note: 'Solo inserción (GC-01): un cambio es una fila nueva. Una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura'
 }
 
 Table PaymentTerm {

@@ -1,0 +1,56 @@
+meta {
+  name: Register rate
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RegisterRate($input: RegisterRateInput!) {
+    registerRate(input: $input) {
+      created
+      rate {
+        id
+        publicId
+        rateValue
+        effectiveDate
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "rateValue": "947.4028"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # registerRate
+
+  Registers the rate by hand, for when the BCV page is down. Needs `pricing.rate.register` (Gerente environment).
+
+  | Field | Rule |
+  |---|---|
+  | `rateValue` | Bolivars per dollar, up to 6 decimals, greater than 0 (`VAL-001` otherwise) |
+  | `effectiveDate` | Optional; now when omitted. A future date is saved and applies when it arrives |
+  | `publicId` | Optional UUIDv7: a retry with the same id returns the same rate |
+
+  The same value for a date already registered returns the existing rate (`created: false`); another value is `CONFLICT` on `effectiveDate`. The rate cannot be edited or deleted afterwards.
+}

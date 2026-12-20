@@ -657,6 +657,15 @@ input CurrencyWhereInput {
   updatedAt: DateTime
 }
 
+"""Rate in force, as shown to customers"""
+type CurrentRate {
+  """When it started to apply (BCV "Fecha Valor")"""
+  effectiveDate: DateTime!
+
+  """Bolivars per dollar"""
+  rateValue: Decimal!
+}
+
 enum CustomerCategory {
   FLEET
   PARTICULAR
@@ -1260,7 +1269,6 @@ type Mutation {
   createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
   createPurchase(data: PurchaseCreateInput!): Purchase!
   createPurchaseLine(data: PurchaseLineCreateInput!): PurchaseLine!
-  createRate(data: RateCreateInput!): Rate!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
   createSale(data: SaleCreateInput!): Sale!
@@ -1336,7 +1344,6 @@ type Mutation {
   deletePromotionLine(id: BigInt!): PromotionLine!
   deletePurchase(id: BigInt!): Purchase!
   deletePurchaseLine(id: BigInt!): PurchaseLine!
-  deleteRate(id: BigInt!): Rate!
   deleteReasonStockMove(id: BigInt!): ReasonStockMove!
   deleteRepositionRule(id: BigInt!): RepositionRule!
   deleteSale(id: BigInt!): Sale!
@@ -1375,6 +1382,11 @@ type Mutation {
   register(input: RegisterInput!): AuthPayload!
 
   """
+  Registers a rate by hand. Audited; the same value for the same date changes nothing
+  """
+  registerRate(input: RegisterRateInput!): RateRegistration!
+
+  """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
   """
   revokePermission(permissionCode: String!, roleCode: String!): Boolean!
@@ -1383,6 +1395,11 @@ type Mutation {
   Revokes a role from a user and invalidates that user cache. Requires rbac.manage
   """
   revokeRole(roleCode: String!, userId: BigInt!): Boolean!
+
+  """
+  Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
+  """
+  syncBcvRate: RateRegistration!
   updateAssistantQuery(data: AssistantQueryUpdateInput!, id: BigInt!): AssistantQuery!
   updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
@@ -1414,6 +1431,10 @@ type Mutation {
   updatePriceListRule(data: PriceListRuleUpdateInput!, id: BigInt!): PriceListRule!
   updateProcedureDocument(data: ProcedureDocumentUpdateInput!, id: BigInt!): ProcedureDocument!
   updateProcedureRoleAccess(data: ProcedureRoleAccessUpdateInput!, id: BigInt!): ProcedureRoleAccess!
+
+  """
+  Changing priceUsd needs pricing.price.update and costUsd pricing.cost.update (FORBIDDEN otherwise)
+  """
   updateProduct(data: ProductUpdateInput!, id: BigInt!): Product!
   updateProductAlternateCode(data: ProductAlternateCodeUpdateInput!, id: BigInt!): ProductAlternateCode!
 
@@ -1427,7 +1448,6 @@ type Mutation {
   updatePromotionLine(data: PromotionLineUpdateInput!, id: BigInt!): PromotionLine!
   updatePurchase(data: PurchaseUpdateInput!, id: BigInt!): Purchase!
   updatePurchaseLine(data: PurchaseLineUpdateInput!, id: BigInt!): PurchaseLine!
-  updateRate(data: RateUpdateInput!, id: BigInt!): Rate!
   updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
   updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
   updateSale(data: SaleUpdateInput!, id: BigInt!): Sale!
@@ -3336,6 +3356,9 @@ type Query {
   ): [Currency!]!
   currenciesCount(where: CurrencyWhereInput): Int!
   currency(id: BigInt!): Currency
+
+  """Public. Rate in force now; null until one is registered"""
+  currentRate: CurrentRate
   engine(id: BigInt!): Engine
   engines(
     skip: Int
@@ -3607,15 +3630,14 @@ type Query {
     where: PurchaseWhereInput
   ): [Purchase!]!
   purchasesCount(where: PurchaseWhereInput): Int!
-  rate(id: BigInt!): Rate
+
+  """History, newest first, future rates included"""
   rates(
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: RateWhereInput
   ): [Rate!]!
-  ratesCount(where: RateWhereInput): Int!
   reasonStockMove(id: BigInt!): ReasonStockMove
   reasonStockMoves(
     skip: Int
@@ -3845,7 +3867,9 @@ type Query {
   warrantyClaimsCount(where: WarrantyClaimWhereInput): Int!
 }
 
-"""Tabla PostgreSQL con índice por effective_date"""
+"""
+Solo inserción (GC-01): un cambio es una fila nueva. Una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura
+"""
 type Rate {
   createdAt: DateTime!
   effectiveDate: DateTime!
@@ -3872,41 +3896,12 @@ type Rate {
   toCurrencyId: BigInt!
 }
 
-input RateCreateInput {
-  effectiveDate: DateTime!
-
-  """USD"""
-  fromCurrencyId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Tasa oficial BCV (RN-05)"""
-  rateValue: Decimal!
-  registeredBy: BigInt!
-
-  """VES"""
-  toCurrencyId: BigInt!
-}
-
-input RateUpdateInput {
-  effectiveDate: DateTime
-  fromCurrencyId: BigInt
-  rateValue: Decimal
-  registeredBy: BigInt
-  toCurrencyId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input RateWhereInput {
-  createdAt: DateTime
-  effectiveDate: DateTime
-  fromCurrencyId: BigInt
-  id: BigInt
-  publicId: String
-  rateValue: Decimal
-  registeredBy: BigInt
-  toCurrencyId: BigInt
+type RateRegistration {
+  """
+  False when that rate was already registered (repeated sync or retry): nothing changed
+  """
+  created: Boolean!
+  rate: Rate!
 }
 
 type ReasonStockMove {
@@ -3965,6 +3960,24 @@ input RegisterInput {
   3 to 50 characters: letters, digits, dot, hyphen or underscore. Stored lowercased
   """
   username: String
+}
+
+"""
+Official USD to VES rate typed by hand (the BCV sync registers it automatically)
+"""
+input RegisterRateInput {
+  """
+  When it applies from; now when omitted. A future date is saved and applies when it arrives
+  """
+  effectiveDate: DateTime
+
+  """
+  UUIDv7 generated by the client: a retry with the same id returns the same rate
+  """
+  publicId: String
+
+  """Bolivars per dollar, up to 6 decimals, greater than 0"""
+  rateValue: Decimal
 }
 
 type RepositionRule {

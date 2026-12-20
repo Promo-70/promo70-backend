@@ -1,0 +1,31 @@
+meta {
+  name: Current rate
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query CurrentRate {
+    currentRate {
+      rateValue
+      effectiveDate
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # currentRate
+
+  Public. The rate in force now: the latest one whose `effectiveDate` is not in the future. A rate brought from the BCV for tomorrow does not show here until tomorrow. `null` until a rate exists.
+}

@@ -43,5 +43,11 @@
   },
   "stock": {
     "insufficient": "There is not enough stock of the part for this operation."
+  },
+  "pricing": {
+    "rateDateTaken": "A rate with another value is already registered for that date.",
+    "currencyMissing": "Currencies USD and VES are missing: run the seed.",
+    "priceForbidden": "You are not allowed to change the price.",
+    "costForbidden": "You are not allowed to change the cost."
   }
 }

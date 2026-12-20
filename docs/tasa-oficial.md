@@ -1,0 +1,55 @@
+# Tasa oficial y permisos de precio (GC-01)
+
+## Qué hace
+
+La API guarda la tasa oficial USD a VES del BCV y la usa para mostrar los precios en bolívares. El módulo vive en `src/pricing/`.
+
+- **`RateService`** es el único lugar que lee o escribe la tabla `Rate`:
+  - `current()` da la tasa vigente: la de `effective_date` más reciente que no esté en el futuro.
+  - `at(fecha)` da la tasa vigente en esa fecha.
+  - `register()` registra una tasa nueva.
+  - La búsqueda pública (`src/stock`) toma la tasa de aquí.
+- **Solo inserción:** una tasa registrada no se edita ni se borra. Un cambio es una fila nueva con su fecha. Desde GC-01 no existen las mutations genéricas `createRate`, `updateRate` ni `deleteRate`. Así, una venta confirmada conserva la tasa con la que se hizo.
+- **Una tasa por fecha:**
+  - Si llega el mismo valor para una fecha ya registrada, se devuelve la tasa existente (`created: false`).
+  - Si llega otro valor para esa fecha, la respuesta es `CONFLICT` sobre `effectiveDate`.
+  - El índice único `tasa_fecha_unica` respalda la regla.
+- **Auditoría:** cada tasa escribe su fila en `AuditLog` (`CREATE`, `Rate`) en la misma transacción. Si la auditoría falla, la tasa no se guarda.
+- **Base de datos:** la migración `20261220170000_tasa_solo_insercion` agrega dos CHECK (`tasa_positiva`, `tasa_monedas_distintas`) y el índice único. Se aplicó en Dev, donde no había filas que los violaran.
+
+## Lectura automática desde el BCV
+
+- **Fuente:** la página principal del BCV (https://www.bcv.org.ve/).
+  - **Valor:** el `<strong>` dentro del bloque `id="dolar"`. Viene con punto de miles y coma decimal (`947,40280000`) y se guarda con 6 decimales (`947.402800`).
+  - **Fecha:** la "Fecha Valor" (`<span property="dc:date" content="2026-12-21T00:00:00-04:00">`). El BCV publica en la tarde la tasa del próximo día hábil, así que esa fecha suele ser mañana: la tasa queda guardada y entra en vigor a las 00:00 de ese día.
+- **Cuándo se lee:** cada hora, de 8:00 a 22:00 (hora de Caracas), y una vez al arrancar (`BcvRateScheduler`, con `@nestjs/schedule`).
+  - Las lecturas que encuentran la tasa ya guardada no cambian nada.
+  - Si la página no responde o cambió su estructura, se registra un aviso en el log, no se guarda nada y sigue vigente la última tasa.
+- **Quién firma:** las tasas automáticas las registra el usuario `sistema`, que crea el seed. Ese usuario no tiene contraseña ni roles, así que no puede iniciar sesión.
+- **Varias instancias:** cada instancia ejecuta la tarea. Un candado por fecha y el índice único mantienen una sola fila.
+- **Desactivar:** `BCV_SYNC_ENABLED=false`. Con `NODE_ENV=test` está siempre desactivada.
+- **Certificado TLS:** el servidor del BCV no envía su certificado intermedio (Sectigo OV R36), y Node rechaza la conexión con `UNABLE_TO_VERIFY_LEAF_SIGNATURE`.
+  - La solución es agregar ese certificado público a las raíces de Node (`src/pricing/bcv-ca.ts`). La verificación TLS sigue completa: no se desactiva.
+  - El certificado vence en 2036. Si el BCV cambia de emisor, hay que reemplazarlo.
+
+## API
+
+| Operación | Acceso | Uso |
+|---|---|---|
+| `currentRate` | Pública | Valor y fecha de la tasa vigente |
+| `rates(skip, take)` | `pricing.rate.read` | Historial, incluidas las tasas futuras |
+| `registerRate(input)` | `pricing.rate.register` | Carga manual: `rateValue`, `effectiveDate` opcional y `publicId` opcional (idempotencia) |
+| `syncBcvRate` | `pricing.rate.register` | Fuerza la lectura del BCV ahora |
+
+## Precio y costo de un repuesto
+
+- Cambiar `priceUsd` en `updateProduct` exige `pricing.price.update`. Cambiar `costUsd` exige `pricing.cost.update`. Sin el permiso, la respuesta es `FORBIDDEN` con `extensions.field`.
+- Enviar el mismo valor que ya tiene el repuesto no cuenta como cambio. Así siguen funcionando los formularios que envían todos los campos.
+- El cambio queda en `AuditLog` con el valor anterior y el nuevo (SE-03).
+- GERENTE y ADMIN tienen estos permisos; CATALOGO y VENDEDOR no.
+- **Por confirmar con negocio:** el precio inicial al crear un repuesto solo exige `catalog.product.create`, para que CATALOGO pueda dar de alta repuestos. También falta definir quién es la persona responsable comercial.
+
+## Fuera de alcance
+
+- El precio por lista y cantidad: GC-02.
+- Congelar la tasa al confirmar una venta: GC-03. La venta ya guarda `exchange_rate_ves` y sus importes, y este módulo no los recalcula. La prueba que lo comprueba queda para cuando exista el flujo de ventas.

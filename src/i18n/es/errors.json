@@ -43,5 +43,11 @@
   },
   "stock": {
     "insufficient": "No hay existencias suficientes del repuesto para esta operación."
+  },
+  "pricing": {
+    "rateDateTaken": "Ya hay una tasa registrada para esa fecha con otro valor.",
+    "currencyMissing": "Faltan las monedas USD y VES: ejecuta el seed.",
+    "priceForbidden": "No tienes permiso para cambiar el precio.",
+    "costForbidden": "No tienes permiso para cambiar el costo."
   }
 }

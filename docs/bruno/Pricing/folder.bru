@@ -1,0 +1,28 @@
+meta {
+  name: Pricing
+  seq: 7
+}
+
+docs {
+  # Pricing: official USD to VES rate and price permissions (GC-01)
+
+  ## Official rate
+
+  The rate comes from the BCV home page (https://www.bcv.org.ve/): the value in the block with `id="dolar"` and its "Fecha Valor".
+
+  - **Automatic:** the API reads it every hour from 8:00 to 22:00 (Caracas time) and once at startup. The BCV publishes the next business day's rate in the afternoon: it is saved with that date and applies from 00:00 of that day. Reading it again changes nothing. Turn it off with `BCV_SYNC_ENABLED=false`.
+  - **By hand:** `registerRate` (for example, if the BCV page is down). `syncBcvRate` forces a read now.
+  - **Insert-only:** a change is a new row with its date. There is no mutation to edit or delete a rate, so confirmed sales keep theirs.
+  - One rate per date: the same value again returns the existing one (`created: false`); another value is `CONFLICT` on `effectiveDate`.
+  - Every rate writes an `AuditLog` row (`CREATE`, `Rate`) in the same transaction.
+
+  | Operation | Access |
+  |---|---|
+  | `currentRate` | Public |
+  | `rates(skip, take)` | `pricing.rate.read` |
+  | `registerRate(input)`, `syncBcvRate` | `pricing.rate.register` (GERENTE, ADMIN) |
+
+  ## Price and cost of a product
+
+  `updateProduct` changing `priceUsd` needs `pricing.price.update`, and changing `costUsd` needs `pricing.cost.update` (GERENTE and ADMIN). Without it: `FORBIDDEN` with `extensions.field`. Sending the value the product already has is not a change. The initial price on `createProduct` only needs `catalog.product.create`.
+}

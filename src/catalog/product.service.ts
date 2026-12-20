@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
+import { GraphQLError } from 'graphql';
 import {
   AUDIT_RECORDER,
   type AuditActor,
@@ -23,6 +24,14 @@ import type {
   ProductFilter,
   ProductUpdateInput,
 } from './catalog.types.js';
+
+/** What the user may change on a product besides catalog data (GC-01). */
+export interface PriceAuthority {
+  /** pricing.price.update */
+  price: boolean;
+  /** pricing.cost.update */
+  cost: boolean;
+}
 
 /**
  * Parts. Every write runs in one transaction with its audit entry (who, when, before and after):
@@ -76,12 +85,26 @@ export class ProductService {
     });
   }
 
-  update(id: bigint, input: ProductUpdateInput, actor: AuditActor) {
+  /**
+   * Changing priceUsd or costUsd needs its own permission (GC-01): sending the value it already has
+   * is not a change, so forms that send every field keep working. The initial price on create only
+   * needs catalog.product.create.
+   */
+  update(
+    id: bigint,
+    input: ProductUpdateInput,
+    actor: AuditActor,
+    authority: PriceAuthority = { price: true, cost: true },
+  ) {
     const data = productData(input, false);
     return this.transactions.run(async (tx) => {
       await lockRow(tx, 'Product', id);
       const current = await tx.product.findUnique({ where: { id } });
       if (!current) throw notFoundError();
+      if (!authority.price && changes(current.priceUsd, data.priceUsd))
+        throw forbidden('priceUsd', 'errors.pricing.priceForbidden');
+      if (!authority.cost && changes(current.costUsd, data.costUsd))
+        throw forbidden('costUsd', 'errors.pricing.costForbidden');
       await checkReferences(tx, data);
       if (data.internalSku) await checkSku(tx, id, data.internalSku);
       if (
@@ -207,4 +230,22 @@ function where(filter: ProductFilter): Prisma.ProductWhereInput {
         ]
       : undefined,
   };
+}
+
+/** Whether an update sets a money field to another value (`undefined` = not sent, `null` = cleared). */
+function changes(
+  current: Prisma.Decimal | null,
+  next: string | null | undefined,
+): boolean {
+  if (next === undefined) return false;
+  if (next === null || current === null)
+    return next !== null || current !== null;
+  return !current.equals(next);
+}
+
+function forbidden(
+  field: string,
+  key: 'errors.pricing.priceForbidden' | 'errors.pricing.costForbidden',
+) {
+  return new GraphQLError(t(key), { extensions: { code: 'FORBIDDEN', field } });
 }
