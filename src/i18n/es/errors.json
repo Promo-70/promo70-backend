@@ -49,6 +49,7 @@
     "currencyMissing": "Faltan las monedas USD y VES: ejecuta el seed.",
     "priceForbidden": "No tienes permiso para cambiar el precio.",
     "costForbidden": "No tienes permiso para cambiar el costo.",
-    "rateInUse": "Esa tasa ya se usó en ventas, compras, facturas o pagos: no se puede cambiar ni borrar. Registra una tasa nueva."
+    "rateInUse": "Esa tasa ya se usó en ventas, compras, facturas o pagos: no se puede cambiar ni borrar. Registra una tasa nueva.",
+    "quoteRequired": "Este repuesto no tiene precio publicado: solicita una cotización."
   }
 }

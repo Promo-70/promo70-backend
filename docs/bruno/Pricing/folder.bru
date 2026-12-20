@@ -4,7 +4,7 @@ meta {
 }
 
 docs {
-  # Pricing: official USD to VES rate and price permissions (GC-01)
+  # Pricing: official USD to VES rate, price in both currencies and price permissions (GC-01, GC-02)
 
   ## Official rate
 
@@ -23,6 +23,10 @@ docs {
   | `registerRate(input)`, `syncBcvRate` | `pricing.rate.register` (GERENTE, ADMIN) |
   | `updateRate(id, input)` | `pricing.rate.update` (GERENTE, ADMIN) |
   | `deleteRate(id)` | `pricing.rate.delete` (GERENTE, ADMIN) |
+
+  ## Price in both currencies (GC-02)
+
+  `productPrice(productId, quantity)` is public. With a customer's token it follows their price list and volume rules (see 07 Product price). The public search uses the same conversion with `Product.priceUsd`.
 
   ## Price and cost of a product
 

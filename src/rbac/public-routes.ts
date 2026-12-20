@@ -16,6 +16,17 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
 
   // Official rate shown next to prices (GC-01)
   'Query.currentRate',
+
+  // Price of a part in both currencies (GC-02)
+  'Query.productPrice',
+]);
+
+/**
+ * Public operations that still read the user when a token is sent (for example, to apply the customer's
+ * price list). Without a token they run as a visitor; an invalid or expired token is UNAUTHENTICATED.
+ */
+export const OPTIONAL_AUTH_COORDINATES: ReadonlySet<string> = new Set([
+  'Query.productPrice',
 ]);
 
 export interface PublicHttpRoute {
@@ -38,6 +49,12 @@ export function isPublicHttpRoute(method: string, url: string): boolean {
   const upper = method.toUpperCase();
   const normalizedMethod = upper === 'HEAD' ? 'GET' : upper;
   const rawPath = url.split('?')[0] || '/';
-  const normalizedPath = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
-  return PUBLIC_HTTP_ROUTES.some((route) => route.method === normalizedMethod && route.path === normalizedPath);
+  const normalizedPath =
+    rawPath.length > 1 && rawPath.endsWith('/')
+      ? rawPath.slice(0, -1)
+      : rawPath;
+  return PUBLIC_HTTP_ROUTES.some(
+    (route) =>
+      route.method === normalizedMethod && route.path === normalizedPath,
+  );
 }

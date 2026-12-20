@@ -1,8 +1,16 @@
-import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  type CanActivate,
+  type ExecutionContext,
+  Injectable,
+} from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { AuthenticationGuard } from '@nestjs/authentication';
 import type { Request } from 'express';
-import { isPublicCoordinate, isPublicHttpRoute } from '../rbac/public-routes.js';
+import {
+  isPublicCoordinate,
+  isPublicHttpRoute,
+  OPTIONAL_AUTH_COORDINATES,
+} from '../rbac/public-routes.js';
 
 /**
  * Global authentication guard backed by the centralized public registry (`src/rbac/public-routes.ts`).
@@ -22,10 +30,23 @@ export class AppAuthenticationGuard implements CanActivate {
         return true;
       }
     } else if (type === 'graphql') {
-      const info = GqlExecutionContext.create(context).getInfo<{ parentType?: { name?: string }; fieldName?: string }>();
+      const gql = GqlExecutionContext.create(context);
+      const info = gql.getInfo<{
+        parentType?: { name?: string };
+        fieldName?: string;
+      }>();
       const parentName = info?.parentType?.name;
       const fieldName = info?.fieldName;
-      if (parentName && fieldName && isPublicCoordinate(`${parentName}.${fieldName}`)) {
+      const coordinate = `${parentName}.${fieldName}`;
+      if (parentName && fieldName && isPublicCoordinate(coordinate)) {
+        const req = gql.getContext<{ req?: Request }>().req;
+        // Optional sign-in: with a token, authenticate so the resolver gets the user
+        if (
+          OPTIONAL_AUTH_COORDINATES.has(coordinate) &&
+          req?.headers?.authorization
+        ) {
+          return this.authGuard.canActivate(context);
+        }
         return true;
       }
     }

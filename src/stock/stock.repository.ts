@@ -60,12 +60,17 @@ export interface StockRepository {
   /** Active products with their category and alternate codes. */
   findProducts(ids: bigint[]): Promise<ProductRecord[]>;
   /** Equivalences of the given products, both ways when the equivalence is bidirectional. */
-  findEquivalences(ids: bigint[]): Promise<Array<{ productId: bigint; equivalentId: bigint }>>;
+  findEquivalences(
+    ids: bigint[],
+  ): Promise<Array<{ productId: bigint; equivalentId: bigint }>>;
   /** Active cars of the brand and model whose year range includes `year`. */
   findCars(filter: VehicleFilter): Promise<CarRecord[]>;
   findCategoryTree(categoryId: bigint): Promise<CategoryTree | null>;
   /** Compatibilities with the car (car_id) or its engine (engine_id), optionally by categories. */
-  findCompatibilities(car: CarRecord, categoryIds?: bigint[]): Promise<CompatibilityRecord[]>;
+  findCompatibilities(
+    car: CarRecord,
+    categoryIds?: bigint[],
+  ): Promise<CompatibilityRecord[]>;
   /** Active products marked UNIVERSAL, optionally by categories. */
   findUniversalProductIds(categoryIds?: bigint[]): Promise<bigint[]>;
   /** Current USD to VES rate (the latest effective date that is not in the future). */
@@ -77,7 +82,9 @@ export interface StockRepository {
   /** Active models of the brand with at least one active car, by name. */
   findModels(brandId: bigint): Promise<NamedRecord[]>;
   /** Year ranges of the model's active cars. */
-  findYearRanges(modelId: bigint): Promise<Array<{ yearFrom: number; yearTo: number | null }>>;
+  findYearRanges(
+    modelId: bigint,
+  ): Promise<Array<{ yearFrom: number; yearTo: number | null }>>;
 }
 
 export interface NamedRecord {

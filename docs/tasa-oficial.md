@@ -1,4 +1,4 @@
-# Tasa oficial y permisos de precio (GC-01)
+# Tasa oficial, precio en dos monedas y permisos de precio (GC-01, GC-02)
 
 ## Qué hace
 
@@ -55,7 +55,23 @@ GERENTE y ADMIN tienen estos permisos.
 - GERENTE y ADMIN tienen estos permisos; CATALOGO y VENDEDOR no.
 - **Por confirmar con negocio:** el precio inicial al crear un repuesto solo exige `catalog.product.create`, para que CATALOGO pueda dar de alta repuestos. También falta definir quién es la persona responsable comercial.
 
+## Precio en dos monedas (GC-02)
+
+`PricingService` (src/pricing) calcula el precio de un repuesto. La query pública `productPrice(productId, quantity)` lo expone.
+
+- **Lista de precios**, según la nota de PriceList del modelo de datos:
+  1. Visitante, o usuario sin Partner: `Product.priceUsd`. Cliente: la lista de su Partner (`price_list_id`) o, si no tiene, la de su `customer_category`. Solo cuentan las listas activas y vigentes; si ninguna aplica, `Product.priceUsd`.
+  2. Regla del producto con el mayor `min_qty` que no supere la cantidad.
+  3. Si no hay, regla de la categoría más cercana del árbol (la propia y luego sus padres, leídos con un CTE recursivo) con el mayor `min_qty` aplicable.
+  4. Si no hay, `Product.priceUsd` ajustado por el `default_adjustment_pct` de la lista.
+  - Una regla con `fixed_price_usd` usa ese precio; una con `adjustment_pct` lo aplica sobre `Product.priceUsd`. Redondeo a 2 decimales, mitad hacia arriba.
+- **Conversión única:** `toQuote` (src/pricing/pricing.rules.ts) es la única conversión de USD a VES: `ves = usd × tasa`, a 2 decimales. La búsqueda pública de src/stock también la usa. Devuelve `rateValue` para que la venta lo congele (GC-03).
+- **Sin precio:** si el precio da 0, la respuesta trae `quoteRequired: true`, ningún importe y `quoteMessage` pidiendo cotización. **Sin tasa:** solo el USD; no se inventa una tasa.
+- **Sin caché:** una tasa nueva se ve en la siguiente consulta.
+- **Sesión opcional:** `productPrice` es pública. Si llega un token, se autentica para aplicar la lista del cliente; un token inválido o vencido responde `UNAUTHENTICATED`. Esto se declara en `OPTIONAL_AUTH_COORDINATES` (src/rbac/public-routes.ts).
+- **Búsqueda pública:** muestra `Product.priceUsd`, sin aplicar la lista del cliente, porque es pública y no lee la sesión.
+- **Por confirmar con negocio:** si existe una lista PUBLICO para los visitantes; hoy se usa `Product.priceUsd`.
+
 ## Fuera de alcance
 
-- El precio por lista y cantidad: GC-02.
 - Congelar la tasa al confirmar una venta: GC-03. La venta ya guarda `exchange_rate_ves` y sus importes, y este módulo no los recalcula. La prueba que lo comprueba queda para cuando exista el flujo de ventas.

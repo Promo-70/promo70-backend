@@ -159,6 +159,12 @@ describe(
         await prisma.auditLog.deleteMany({
           where: { userId: { in: userIds } },
         });
+        await prisma.user.updateMany({
+          where: { id: { in: userIds } },
+          data: { partnerId: null },
+        });
+        await prisma.partner.deleteMany({ where: { taxId: s } });
+        await prisma.priceList.deleteMany({ where: { code: s.toUpperCase() } });
         await prisma.userRole.deleteMany({
           where: { userId: { in: userIds } },
         });
@@ -383,6 +389,98 @@ describe(
       });
       expect(change.oldValues).toMatchObject({ priceUsd: '10' });
       expect(change.newValues).toMatchObject({ priceUsd: '12' });
+    });
+    it('productPrice: public price in both currencies, the customer list with a token (GC-02)', async () => {
+      const PRICE = `query($p: ID!, $q: Float) { productPrice(productId: $p, quantity: $q) { usd ves rateValue rateDate quoteRequired quoteMessage } }`;
+      const product = await prisma.product.findUniqueOrThrow({
+        where: { id: BigInt(ids.product) },
+        select: { id: true, publicId: true },
+      });
+      // The product costs 12.00 after the previous test; rate in force 123.456789
+      expect(
+        (await ok(PRICE, { p: product.publicId }, false)).productPrice,
+      ).toEqual({
+        usd: '12.00',
+        ves: '1481.48',
+        rateValue: '123.456789',
+        rateDate: expect.any(String),
+        quoteRequired: false,
+        quoteMessage: null,
+      });
+
+      // A customer whose partner has a list: 10 % off, and 9.00 from 5 units
+      const username = `${s}-cliente`;
+      const reg = await gql(
+        `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
+        {
+          i: {
+            username,
+            email: `${username}@example.test`,
+            fullName: username,
+            password: 'clave-de-prueba-1',
+          },
+        },
+        false,
+      );
+      const customerToken = reg.data!.register.accessToken as string;
+      const priceList = await prisma.priceList.create({
+        data: {
+          code: s.toUpperCase(),
+          name: `Lista ${s}`,
+          defaultAdjustmentPct: '-10',
+          createdBy: ids.gerente,
+        },
+      });
+      await prisma.priceListRule.create({
+        data: {
+          priceListId: priceList.id,
+          productId: product.id,
+          minQty: '5',
+          fixedPriceUsd: '9.00',
+          createdBy: ids.gerente,
+        },
+      });
+      const partner = await prisma.partner.create({
+        data: {
+          taxId: s,
+          name: `Taller ${s}`,
+          partnerType: 'CUSTOMER',
+          priceListId: priceList.id,
+        },
+      });
+      await prisma.user.update({
+        where: { username },
+        data: { partnerId: partner.id },
+      });
+
+      expect(
+        (await ok(PRICE, { p: product.publicId }, customerToken)).productPrice,
+      ).toMatchObject({ usd: '10.80', ves: '1333.33' });
+      expect(
+        (await ok(PRICE, { p: product.publicId, q: 5 }, customerToken))
+          .productPrice,
+      ).toMatchObject({ usd: '9.00', ves: '1111.11' });
+      // Same query without the token: the public price
+      expect(
+        (await ok(PRICE, { p: product.publicId, q: 5 }, false)).productPrice
+          .usd,
+      ).toBe('12.00');
+
+      expect(
+        (await errorOf(PRICE, { p: product.publicId }, 'not-a-token')).code,
+      ).toBe('UNAUTHENTICATED');
+      expect(
+        await errorOf(PRICE, { p: product.publicId, q: 0 }, false),
+      ).toMatchObject({ code: 'VAL-001', details: { field: 'quantity' } });
+      expect(
+        (
+          await errorOf(
+            PRICE,
+            { p: '01900000-0000-7000-8000-000000000000' },
+            false,
+          )
+        ).code,
+      ).toBe('NOT_FOUND');
     });
   },
 );

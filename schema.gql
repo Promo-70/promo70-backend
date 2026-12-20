@@ -3070,10 +3070,17 @@ type PublicCompatibility {
 Public price. Without a registered price: quoteRequired = true (request a quote)
 """
 type PublicPrice {
+  """Text asking to request a quote when there is no price"""
+  quoteMessage: String
   quoteRequired: Boolean!
 
   """Effective date of the rate used"""
   rateDate: DateTime
+
+  """
+  Bolivars per dollar used for ves; a sale freezes it in Sale.exchange_rate_ves
+  """
+  rateValue: Decimal
   usd: Decimal
 
   """USD × current rate; null when no rate is registered"""
@@ -3601,6 +3608,15 @@ type Query {
 
   """Equivalences where the product is on either side"""
   productEquivalences(productId: BigInt!): [ProductEquivalence!]!
+
+  """
+  Price in USD and VES with the rate used. With a customer token, follows their price list and volume rules. Without a price: quoteRequired. Never shows cost or quantities
+  """
+  productPrice(
+    """Public id (UUID) of the part"""
+    productId: ID!
+    quantity: Float = 1
+  ): PublicPrice!
 
   """Ordered by name"""
   products(

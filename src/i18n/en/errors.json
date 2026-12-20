@@ -49,6 +49,7 @@
     "currencyMissing": "Currencies USD and VES are missing: run the seed.",
     "priceForbidden": "You are not allowed to change the price.",
     "costForbidden": "You are not allowed to change the cost.",
-    "rateInUse": "That rate is already used by sales, purchases, invoices or payments: it cannot be changed or deleted. Register a new rate."
+    "rateInUse": "That rate is already used by sales, purchases, invoices or payments: it cannot be changed or deleted. Register a new rate.",
+    "quoteRequired": "This part has no published price: request a quote."
   }
 }
