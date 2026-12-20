@@ -334,6 +334,9 @@ const BASE_ROLES: ReadonlyArray<{
     permissions: [
       'pos.*',
       'billing.*',
+      // Catalog lookup at the till (SE-03): reading only
+      P.catalog.product.read,
+      P.catalog.productCategory.read,
       P.sales.sale.read,
       P.sales.saleLine.read,
       P.partners.partner.read,

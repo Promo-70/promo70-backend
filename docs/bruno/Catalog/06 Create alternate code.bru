@@ -44,7 +44,7 @@ assert {
 docs {
   # createProductAlternateCode
 
-  Requires a bearer token (the user is recorded as author). The code is stored uppercased; it must differ from the product's OEM code (ignoring spaces and hyphens) and be unique for the product and brand. `technicalSourceId` must be an active technical source.
+  Needs `catalog.productAlternateCode.create`; the user is recorded as author and the creation is audited. The code is stored uppercased; it must differ from the product's OEM code (ignoring spaces and hyphens) and be unique for the product and brand. `technicalSourceId` must be an active technical source.
 
   `productAlternateCodes(productId)` lists them; `updateProductAlternateCode(id, data)` changes `alternateCode`, `brandReference` or `technicalSourceId`; `deleteProductAlternateCode(id)` removes it.
 }

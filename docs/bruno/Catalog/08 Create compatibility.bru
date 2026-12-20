@@ -37,6 +37,11 @@ body:graphql:vars {
   }
 }
 
+script:post-response {
+  const data = res.body.data && res.body.data.createProductCompatibility;
+  if (data) bru.setEnvVar("compatibilityId", data.id);
+}
+
 assert {
   res.status: eq 200
   res.body.errors: isUndefined
@@ -45,7 +50,7 @@ assert {
 docs {
   # createProductCompatibility
 
-  Requires a bearer token (the user is recorded as verifier). Only for `SPECIFIC` products. Send exactly one of `carId` (one vehicle) or `engineId` (every vehicle with that engine).
+  Needs `catalog.productCompatibility.create`; the user is recorded as verifier. Stores the id in `compatibilityId` (used by 09 Update compatibility). Only for `SPECIFIC` products. Send exactly one of `carId` (one vehicle) or `engineId` (every vehicle with that engine).
 
   `determinantVariableValue` is required when the product category defines `determinantVariableName` (RN-01), and must be empty otherwise.
 

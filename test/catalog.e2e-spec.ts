@@ -3,7 +3,11 @@ import type { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { ConfigModule } from '@nestjs/config';
 import { AppModule } from './../src/app.module.js';
+import { ProductService } from './../src/catalog/product.service.js';
+import { AUDIT_RECORDER } from './../src/common/audit.js';
+import { PrismaModule } from './../src/prisma/prisma.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
 
@@ -96,6 +100,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     for (const id of [...created.categories].reverse()) await prisma.productCategory.deleteMany({ where: { id: BigInt(id) } });
     const user = await prisma.user.findUnique({ where: { username: `cat-${s}` }, select: { id: true } });
     if (user) {
+      await prisma.auditLog.deleteMany({ where: { userId: user.id } });
       await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
       await prisma.user.delete({ where: { id: user.id } });
@@ -232,5 +237,217 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
   it('no longer exposes the generic CRUD inputs for these tables', async () => {
     const body = await gql(`{ __type(name: "PriceListWhereInput") { name } }`);
     expect(body.data!.__type).toBeNull();
+  });
+});
+
+// SE-03: catalog writes need the catalog role, are audited, and show up in the public search.
+describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout: 120_000 }, () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  const s = `se03${Date.now().toString(36)}`;
+  const tokens = { catalogo: '', vendedor: '' };
+  const fx = { unitMeasureId: '', manufacturerId: '', sourceId: '', inactiveSourceId: '', carId: '', categoryId: '', catalogoId: 0n };
+  const productIds: string[] = [];
+
+  const gql = async (query: string, variables: Record<string, unknown> = {}, token: string | false = tokens.catalogo) => {
+    let req = request(app.getHttpServer()).post('/graphql').send({ query, variables });
+    if (token) req = req.set('Authorization', `Bearer ${token}`);
+    return (await req).body as { data?: Record<string, any>; errors?: { message: string; extensions: Record<string, any> }[] };
+  };
+  const ok = async (query: string, variables: Record<string, unknown> = {}) => {
+    const body = await gql(query, variables);
+    expect(body.errors).toBeUndefined();
+    return body.data!;
+  };
+  const errorOf = async (query: string, variables: Record<string, unknown> = {}, token: string | false = tokens.catalogo) => {
+    const body = await gql(query, variables, token);
+    expect(body.errors).toBeDefined();
+    return body.errors![0].extensions;
+  };
+
+  async function signUpAs(name: string, roleCode: string) {
+    const username = `${s}-${name}`;
+    const res = await gql(
+      `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
+      { i: { username, email: `${username}@example.test`, fullName: username, password: 'clave-de-prueba-1' } },
+      false,
+    );
+    const user = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true, publicId: true } });
+    const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode }, select: { id: true } });
+    await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
+    await app.get(RbacService).invalidateUser(user.publicId);
+    return { token: res.data!.register.accessToken as string, id: user.id };
+  }
+
+  const CREATE_PRODUCT = `mutation($d: ProductCreateInput!) { createProduct(data: $d) { id publicId oemCode } }`;
+  const productInput = (suffix: string) => ({
+    categoryId: fx.categoryId,
+    unitMeasureId: fx.unitMeasureId,
+    manufacturerId: fx.manufacturerId,
+    oemCode: `${s}${suffix}`,
+    internalSku: `${s}-${suffix}`,
+    name: `Pastilla ${suffix}`,
+    priceUsd: '12.00',
+  });
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(new PasswordHasher({ logN: 10 }))
+      .compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const catalogo = await signUpAs('catalogo', 'CATALOGO');
+    tokens.catalogo = catalogo.token;
+    fx.catalogoId = catalogo.id;
+    tokens.vendedor = (await signUpAs('vendedor', 'VENDEDOR')).token;
+
+    const [unit, manufacturer, source, car] = await Promise.all([
+      prisma.unitMeasure.findFirstOrThrow({ select: { id: true } }),
+      prisma.manufacturer.findFirstOrThrow({ select: { id: true } }),
+      prisma.technicalSource.findFirstOrThrow({ where: { isActive: true }, select: { id: true } }),
+      prisma.car.findFirstOrThrow({ select: { id: true } }),
+    ]);
+    const inactive = await prisma.technicalSource.create({
+      data: { title: `Fuente sin publicar ${s}`, sourceType: 'SUPPLIER_CATALOG', version: '1', uploadedBy: catalogo.id, isActive: false },
+    });
+    const category = await prisma.productCategory.create({
+      data: { name: `Frenos ${s}`, slug: `frenos-${s}`, determinantVariableName: 'Posición' },
+    });
+    Object.assign(fx, {
+      unitMeasureId: String(unit.id),
+      manufacturerId: String(manufacturer.id),
+      sourceId: String(source.id),
+      inactiveSourceId: String(inactive.id),
+      carId: String(car.id),
+      categoryId: String(category.id),
+    });
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      const ids = productIds.map(BigInt);
+      await prisma.productCompatibility.deleteMany({ where: { productId: { in: ids } } });
+      await prisma.productEquivalence.deleteMany({ where: { OR: [{ productId: { in: ids } }, { equivalentProductId: { in: ids } }] } });
+      await prisma.productAlternateCode.deleteMany({ where: { productId: { in: ids } } });
+      await prisma.product.deleteMany({ where: { id: { in: ids } } });
+      if (fx.categoryId) await prisma.productCategory.deleteMany({ where: { id: BigInt(fx.categoryId) } });
+      if (fx.inactiveSourceId) await prisma.technicalSource.deleteMany({ where: { id: BigInt(fx.inactiveSourceId) } });
+      const users = await prisma.user.findMany({ where: { username: { startsWith: `${s}-` } }, select: { id: true } });
+      const userIds = users.map((u) => u.id);
+      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userSecurity.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    }
+    await app?.close();
+  });
+
+  it('rejects catalog writes without a token or without the catalog role, and lets sellers read', async () => {
+    expect((await errorOf(CREATE_PRODUCT, { d: productInput('X') }, false)).code).toBe('UNAUTHENTICATED');
+    expect((await errorOf(CREATE_PRODUCT, { d: productInput('X') }, tokens.vendedor)).code).toBe('FORBIDDEN');
+    expect(
+      (await errorOf(`mutation($id: BigInt!) { deleteProductCategory(id: $id) { id } }`, { id: fx.categoryId }, tokens.vendedor)).code,
+    ).toBe('FORBIDDEN');
+    expect((await gql(`{ products(take: 1) { id } }`, {}, tokens.vendedor)).errors).toBeUndefined();
+  });
+
+  it('a saved active part appears in the public search right away, and its creation is audited', async () => {
+    const product = (await ok(CREATE_PRODUCT, { d: productInput('A') })).createProduct;
+    productIds.push(product.id);
+
+    const search = await gql(`query($c: String) { searchByCode(code: $c) { total items { oemCode } } }`, { c: product.oemCode }, false);
+    expect(search.errors).toBeUndefined();
+    expect(search.data!.searchByCode).toMatchObject({ total: 1, items: [{ oemCode: product.oemCode }] });
+
+    const entry = await prisma.auditLog.findFirstOrThrow({ where: { entityPublicId: product.publicId } });
+    expect(entry).toMatchObject({ action: 'CREATE', entityName: 'Product', userId: fx.catalogoId, oldValues: null });
+    expect(entry.newValues).toMatchObject({ oemCode: product.oemCode, priceUsd: '12' });
+    expect(entry.traceId).toBeTruthy();
+  });
+
+  it('rejects links without a source, or with an inactive one, naming the field', async () => {
+    const [p1, p2] = [(await ok(CREATE_PRODUCT, { d: productInput('B') })).createProduct, (await ok(CREATE_PRODUCT, { d: productInput('C') })).createProduct];
+    productIds.push(p1.id, p2.id);
+
+    const EQ = `mutation($d: ProductEquivalenceCreateInput!) { createProductEquivalence(data: $d) { id } }`;
+    expect(await errorOf(EQ, { d: { productId: p1.id, equivalentProductId: p2.id } })).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'technicalSourceId', reason: 'REQUIRED' },
+    });
+    expect(await errorOf(EQ, { d: { productId: p1.id, equivalentProductId: p2.id, technicalSourceId: fx.inactiveSourceId } })).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'technicalSourceId', reason: 'INVALID' },
+    });
+
+    const ALT = `mutation($d: ProductAlternateCodeCreateInput!) { createProductAlternateCode(data: $d) { id } }`;
+    const alt = (await ok(ALT, { d: { productId: p1.id, alternateCode: `${s}ALT`, technicalSourceId: fx.sourceId } })).createProductAlternateCode;
+    expect(
+      await errorOf(`mutation($id: BigInt!, $d: ProductAlternateCodeUpdateInput!) { updateProductAlternateCode(id: $id, data: $d) { id } }`, {
+        id: alt.id,
+        d: { technicalSourceId: fx.inactiveSourceId },
+      }),
+    ).toMatchObject({ code: 'VAL-001', details: { field: 'technicalSourceId', reason: 'INVALID' } });
+  });
+
+  it('records user, date, old and new value when a compatibility changes, and the full row when a link is deleted', async () => {
+    const product = (await ok(CREATE_PRODUCT, { d: productInput('D') })).createProduct;
+    productIds.push(product.id);
+    const compat = (
+      await ok(`mutation($d: ProductCompatibilityCreateInput!) { createProductCompatibility(data: $d) { id publicId } }`, {
+        d: { productId: product.id, carId: fx.carId, technicalSourceId: fx.sourceId, determinantVariableValue: 'Delantera' },
+      })
+    ).createProductCompatibility;
+
+    const before = new Date(Date.now() - 1000);
+    await ok(`mutation($id: BigInt!, $d: ProductCompatibilityUpdateInput!) { updateProductCompatibility(id: $id, data: $d) { id } }`, {
+      id: compat.id,
+      d: { determinantVariableValue: 'Trasera' },
+    });
+    const change = await prisma.auditLog.findFirstOrThrow({ where: { entityPublicId: compat.publicId, action: 'UPDATE' } });
+    expect(change).toMatchObject({ entityName: 'ProductCompatibility', userId: fx.catalogoId });
+    expect(change.oldValues).toMatchObject({ determinantVariableValue: 'Delantera' });
+    expect(change.newValues).toMatchObject({ determinantVariableValue: 'Trasera', verifiedBy: String(fx.catalogoId) });
+    expect(change.createdAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+
+    await ok(`mutation($id: BigInt!) { deleteProductCompatibility(id: $id) { id } }`, { id: compat.id });
+    const removal = await prisma.auditLog.findFirstOrThrow({ where: { entityPublicId: compat.publicId, action: 'DELETE' } });
+    expect(removal.oldValues).toMatchObject({ determinantVariableValue: 'Trasera', productId: product.id });
+    expect(removal.newValues).toBeNull();
+  });
+});
+
+describe('Catalog audit failure (e2e, SE-03)', { timeout: 120_000 }, () => {
+  it('rolls back the catalog change when the audit entry cannot be written', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule],
+      providers: [ProductService],
+    })
+      .overrideProvider(AUDIT_RECORDER)
+      .useValue({ record: () => Promise.reject(new Error('audit log unavailable')) })
+      .compile();
+    const app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    try {
+      const prisma = app.get(PrismaService);
+      const [category, unit, manufacturer, user] = await Promise.all([
+        prisma.productCategory.findFirstOrThrow({ select: { id: true } }),
+        prisma.unitMeasure.findFirstOrThrow({ select: { id: true } }),
+        prisma.manufacturer.findFirstOrThrow({ select: { id: true } }),
+        prisma.user.findFirstOrThrow({ select: { id: true } }),
+      ]);
+      const sku = `SE03-ROLLBACK-${Date.now().toString(36)}`.toUpperCase();
+      await expect(
+        app.get(ProductService).create(
+          { categoryId: category.id, unitMeasureId: unit.id, manufacturerId: manufacturer.id, oemCode: sku, internalSku: sku, name: 'No debe quedar', priceUsd: '1' },
+          { userId: user.id, traceId: 'e2e-rollback' },
+        ),
+      ).rejects.toThrow('audit log unavailable');
+      expect(await prisma.product.count({ where: { internalSku: sku } })).toBe(0);
+    } finally {
+      await app.close();
+    }
   });
 });

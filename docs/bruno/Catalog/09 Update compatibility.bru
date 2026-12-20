@@ -1,0 +1,60 @@
+meta {
+  name: Update compatibility
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdateCompatibility($id: BigInt!, $data: ProductCompatibilityUpdateInput!) {
+    updateProductCompatibility(id: $id, data: $data) {
+      id
+      determinantVariableValue
+      verifiedBy
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{compatibilityId}}",
+    "data": {
+      "determinantVariableValue": "Trasera"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.updateProductCompatibility.determinantVariableValue: eq Trasera
+}
+
+docs {
+  # updateProductCompatibility
+
+  Changes the value of the determinant variable of the compatibility created by 08 (`compatibilityId`) from `Delantera` to `Trasera`. Needs `catalog.productCompatibility.update`; the signed-in user becomes the verifier.
+
+  The change writes one `AuditLog` row in the same transaction:
+
+  | Column | Value |
+  |---|---|
+  | `action` | `UPDATE` |
+  | `entity_name` | `ProductCompatibility` |
+  | `entity_public_id` | the compatibility's `publicId` |
+  | `user_id` | the signed-in user |
+  | `old_values` | full row before: `"determinantVariableValue": "Delantera"` |
+  | `new_values` | full row after: `"determinantVariableValue": "Trasera"`, `verifiedBy` = the user |
+  | `created_at` | date of the change |
+
+  `technicalSourceId` and `notes` can change too; a new source must be active (`VAL-001` `INVALID` otherwise). To change the product or the vehicle, delete the compatibility and create another.
+}

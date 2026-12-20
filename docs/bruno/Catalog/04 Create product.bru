@@ -7,7 +7,11 @@ meta {
 post {
   url: {{baseUrl}}/graphql
   body: graphql
-  auth: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
 }
 
 body:graphql {

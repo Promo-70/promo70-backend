@@ -1247,14 +1247,14 @@ type Mutation {
   createProcedureRoleAccess(data: ProcedureRoleAccessCreateInput!): ProcedureRoleAccess!
   createProduct(data: ProductCreateInput!): Product!
 
-  """Requires a bearer token: records the author"""
+  """Records the author"""
   createProductAlternateCode(data: ProductAlternateCodeCreateInput!): ProductAlternateCode!
   createProductCategory(data: ProductCategoryCreateInput!): ProductCategory!
 
-  """Requires a bearer token: records who verified it"""
+  """Records who verified it"""
   createProductCompatibility(data: ProductCompatibilityCreateInput!): ProductCompatibility!
 
-  """Requires a bearer token: records the author"""
+  """Records the author"""
   createProductEquivalence(data: ProductEquivalenceCreateInput!): ProductEquivalence!
   createPromotion(data: PromotionCreateInput!): Promotion!
   createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
@@ -1420,7 +1420,7 @@ type Mutation {
   """Changing the parent keeps the slug unless a new one is sent"""
   updateProductCategory(data: ProductCategoryUpdateInput!, id: BigInt!): ProductCategory!
 
-  """Requires a bearer token: the user becomes the verifier"""
+  """The user becomes the verifier"""
   updateProductCompatibility(data: ProductCompatibilityUpdateInput!, id: BigInt!): ProductCompatibility!
   updateProductEquivalence(data: ProductEquivalenceUpdateInput!, id: BigInt!): ProductEquivalence!
   updatePromotion(data: PromotionUpdateInput!, id: BigInt!): Promotion!
