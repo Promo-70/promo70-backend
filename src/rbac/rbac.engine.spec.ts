@@ -163,6 +163,20 @@ describe('RbacEngine', () => {
     });
   });
 
+  it.each([
+    ['StockMove', 'unitCostUsd'],
+    ['StockLayer', 'unitCostUsd'],
+    ['PurchaseLine', 'unitCostUsd'],
+  ])('hides %s.%s from roles without pricing.cost.read (warehouse keeper)', async (type, field) => {
+    const { engine } = makeEngine('development');
+    const mw = engine.middleware();
+    const next = vi.fn().mockResolvedValue('7.25');
+    const warehouse = ['inventory.*', 'purchasing.purchaseLine.read'];
+    await expect(mw(mockCtx(type, field, withPermissions(warehouse), GraphQLString), next)).resolves.toBeNull();
+    expect(next).not.toHaveBeenCalled();
+    await expect(mw(mockCtx(type, field, withPermissions(['pricing.cost.read']), GraphQLString), next)).resolves.toBe('7.25');
+  });
+
   it('loads permissions only once across a root query and multiple sensitive fields', async () => {
     const loadUserPermissions = vi.fn().mockResolvedValue(new Set(['catalog.product.read']));
     const { engine } = makeEngine('development', { loadUserPermissions });

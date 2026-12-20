@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { db, mustExist } from '../common/errors.js';
 import { requiredText } from '../common/input.js';
+import { validationError } from '../common/validation-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GENERATED_PERMISSIONS } from './generated/permissions.js';
 import { RbacService } from './rbac.service.js';
@@ -44,8 +45,10 @@ export class RbacAdminService {
     );
     const role = await mustExist(
       'roleCode',
-      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true, isActive: true } }),
     );
+    // An inactive role grants nothing (permissions load only from active roles).
+    if (!role.isActive) throw validationError('roleCode', 'INVALID');
 
     const assignment = await db(() =>
       this.prisma.userRole.upsert({

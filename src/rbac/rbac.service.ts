@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { DEFAULT_RBAC_CACHE_TTL } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PERMISSION_CACHE, type PermissionCache } from './cache/permission-cache.interface.js';
+import { type CacheStamp, PERMISSION_CACHE, type PermissionCache } from './cache/permission-cache.interface.js';
 import type { RbacContext } from './rbac.types.js';
 
 const FALLBACK_WARNING_INTERVAL_MS = 60_000;
@@ -49,34 +49,46 @@ export class RbacService {
 
   /**
    * Loads effective permissions from cache first, falling back to PostgreSQL on miss or cache outage.
-   * Never grants extra permissions on error.
+   * Never grants extra permissions on error. The stamp is taken before PostgreSQL is read, so a
+   * revocation that lands meanwhile makes the stored entry unreachable instead of reviving old permissions.
    */
   async loadUserPermissions(publicId: string): Promise<Set<string>> {
-    try {
-      const cached = await this.cache.get(publicId);
-      if (cached !== null) return cached;
-    } catch (error) {
-      this.warnFallback(error);
+    const stamp = await this.takeStamp(publicId);
+    if (stamp !== null) {
+      try {
+        const cached = await this.cache.get(publicId, stamp);
+        if (cached !== null) return cached;
+      } catch (error) {
+        this.warnFallback(error);
+      }
     }
-
-    const fromDb = await this.loadUserPermissionsFromDb(publicId);
-    try {
-      await this.cache.set(publicId, fromDb, this.ttlSeconds);
-    } catch (error) {
-      this.warnFallback(error);
-    }
-    return fromDb;
+    return this.loadAndStore(publicId, stamp);
   }
 
   /**
    * Loads fresh permissions from PostgreSQL and stores them in cache (used on login).
    */
   async warmUserPermissions(publicId: string): Promise<Set<string>> {
-    const fromDb = await this.loadUserPermissionsFromDb(publicId);
+    return this.loadAndStore(publicId, await this.takeStamp(publicId));
+  }
+
+  private async takeStamp(publicId: string): Promise<CacheStamp | null> {
     try {
-      await this.cache.set(publicId, fromDb, this.ttlSeconds);
+      return await this.cache.stamp(publicId);
     } catch (error) {
       this.warnFallback(error);
+      return null;
+    }
+  }
+
+  private async loadAndStore(publicId: string, stamp: CacheStamp | null): Promise<Set<string>> {
+    const fromDb = await this.loadUserPermissionsFromDb(publicId);
+    if (stamp !== null) {
+      try {
+        await this.cache.set(publicId, stamp, fromDb, this.ttlSeconds);
+      } catch (error) {
+        this.warnFallback(error);
+      }
     }
     return fromDb;
   }

@@ -31,7 +31,9 @@ export function isPublicCoordinate(coordinate: string): boolean {
 }
 
 export function isPublicHttpRoute(method: string, url: string): boolean {
-  const normalizedMethod = method.toUpperCase();
+  // HEAD is served by the GET handler (probes often use it).
+  const upper = method.toUpperCase();
+  const normalizedMethod = upper === 'HEAD' ? 'GET' : upper;
   const rawPath = url.split('?')[0] || '/';
   const normalizedPath = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
   return PUBLIC_HTTP_ROUTES.some((route) => route.method === normalizedMethod && route.path === normalizedPath);

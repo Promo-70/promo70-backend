@@ -53,11 +53,11 @@ describe('Health endpoints', () => {
     expect(JSON.stringify(res.body)).not.toContain('db.internal.example');
   });
 
-  it('GET /ready answers 503 when Redis is down, without leaking connection details', async () => {
+  it('GET /ready stays 200 when Redis is down (permissions fall back to PostgreSQL), without leaking connection details', async () => {
     prisma.$queryRawUnsafe.mockResolvedValue([{ '?column?': 1 }]);
     cache.ping.mockRejectedValue(new Error('connect ECONNREFUSED redis.internal.example:6379'));
-    const res = await request(app.getHttpServer()).get('/ready').expect(503);
-    expect(res.body).toMatchObject({ status: 'error', error: { redis: { status: 'down' } } });
+    const res = await request(app.getHttpServer()).get('/ready').expect(200);
+    expect(res.body).toMatchObject({ status: 'ok', info: { redis: { status: 'up', mode: 'redis', degraded: true } } });
     expect(JSON.stringify(res.body)).not.toContain('redis.internal.example');
   });
 });

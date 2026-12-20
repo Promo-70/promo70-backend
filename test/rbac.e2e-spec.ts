@@ -60,6 +60,9 @@ describe('RBAC engine (e2e)', { timeout: 120_000 }, () => {
     await request(app.getHttpServer()).get('/').expect(200);
     await request(app.getHttpServer()).get('/health').expect(200);
     await request(app.getHttpServer()).get('/ready').expect(200);
+    // Probes that use HEAD hit the same public routes
+    await request(app.getHttpServer()).head('/health').expect(200);
+    await request(app.getHttpServer()).head('/ready').expect(200);
 
     const brands = await gql(`{ vehicleBrands { id name } }`, false);
     expect(brands.errors).toBeUndefined();
@@ -249,6 +252,18 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
     expect(adminRes.data!.products[0].costUsd).not.toBeNull();
   });
 
+  it('rejects assigning an inactive role, which would grant nothing', async () => {
+    const role = await prisma.role.create({ data: { code: `INACTIVO_${s}`.toUpperCase(), name: 'Inactivo E2E', isActive: false } });
+    const target = await prisma.user.findUniqueOrThrow({ where: { username: usernames[1] }, select: { id: true } });
+    try {
+      const res = await gql(`mutation { assignRole(userId: "${target.id}", roleCode: "${role.code}") { id } }`, adminToken);
+      expect(res.errors![0].extensions).toMatchObject({ code: 'VAL-001', details: { field: 'roleCode', reason: 'INVALID' } });
+      expect(await prisma.userRole.count({ where: { roleId: role.id } })).toBe(0);
+    } finally {
+      await prisma.role.delete({ where: { id: role.id } });
+    }
+  });
+
   it('returns expanded effective permissions from Query.myPermissions', async () => {
     const vendorPerms = await gql(`{ myPermissions }`, vendedorToken);
     expect(vendorPerms.errors).toBeUndefined();
@@ -344,6 +359,7 @@ describe('RBAC Redis outage fallback (e2e)', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     const { PERMISSION_CACHE } = await import('./../src/rbac/cache/permission-cache.interface.js');
     const downCache = {
+      stamp: async () => { throw new Error('Redis connection refused'); },
       get: async () => { throw new Error('Redis connection refused'); },
       set: async () => { throw new Error('Redis connection refused'); },
       invalidateUser: async () => { throw new Error('Redis connection refused'); },
@@ -382,13 +398,13 @@ describe('RBAC Redis outage fallback (e2e)', { timeout: 120_000 }, () => {
     await app.close();
   });
 
-  it('keeps answering with accurate Postgres permissions and reports redis down on /ready', async () => {
+  it('keeps answering with accurate Postgres permissions and stays ready, reporting redis degraded', async () => {
     expect((await gql(`{ products(take: 1) { id } }`)).errors).toBeUndefined();
     expect(
       (await gql(`mutation { createPriceList(data: { code: "FB_${s}", name: "Denied" }) { id } }`)).errors![0].extensions.code,
     ).toBe('FORBIDDEN');
 
-    const ready = await request(app.getHttpServer()).get('/ready').expect(503);
-    expect(ready.body).toMatchObject({ status: 'error', error: { redis: { status: 'down' } } });
+    const ready = await request(app.getHttpServer()).get('/ready').expect(200);
+    expect(ready.body).toMatchObject({ status: 'ok', info: { redis: { status: 'up', degraded: true } } });
   });
 });

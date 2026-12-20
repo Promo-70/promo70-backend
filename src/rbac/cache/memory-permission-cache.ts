@@ -1,4 +1,4 @@
-import type { PermissionCache } from './permission-cache.interface.js';
+import type { CacheStamp, PermissionCache } from './permission-cache.interface.js';
 
 interface CacheEntry {
   codes: Set<string>;
@@ -10,16 +10,21 @@ interface CacheEntry {
  */
 export class MemoryPermissionCache implements PermissionCache {
   private readonly entries = new Map<string, CacheEntry>();
+  private readonly generations = new Map<string, number>();
   private version = 1;
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
-  private key(userKey: string): string {
-    return `rbac:v${this.version}:user:${userKey}`;
+  stamp(publicId: string): Promise<CacheStamp> {
+    return Promise.resolve(`${this.version}:${this.generations.get(publicId) ?? 0}`);
   }
 
-  get(userKey: string): Promise<Set<string> | null> {
-    const k = this.key(userKey);
+  private key(publicId: string, stamp: CacheStamp): string {
+    return `rbac:${stamp}:user:${publicId}`;
+  }
+
+  get(publicId: string, stamp: CacheStamp): Promise<Set<string> | null> {
+    const k = this.key(publicId, stamp);
     const entry = this.entries.get(k);
     if (!entry) return Promise.resolve(null);
     if (this.now() >= entry.expiresAt) {
@@ -29,14 +34,16 @@ export class MemoryPermissionCache implements PermissionCache {
     return Promise.resolve(new Set(entry.codes));
   }
 
-  set(userKey: string, codes: Iterable<string>, ttlSeconds: number): Promise<void> {
+  async set(publicId: string, stamp: CacheStamp, codes: Iterable<string>, ttlSeconds: number): Promise<void> {
+    // A stale stamp would only create an entry nobody reads: skip it.
+    if (stamp !== (await this.stamp(publicId))) return;
     const expiresAt = this.now() + ttlSeconds * 1000;
-    this.entries.set(this.key(userKey), { codes: new Set(codes), expiresAt });
-    return Promise.resolve();
+    this.entries.set(this.key(publicId, stamp), { codes: new Set(codes), expiresAt });
   }
 
   invalidateUser(publicId: string): Promise<void> {
-    this.entries.delete(this.key(publicId));
+    for (const k of this.entries.keys()) if (k.endsWith(`:user:${publicId}`)) this.entries.delete(k);
+    this.generations.set(publicId, (this.generations.get(publicId) ?? 0) + 1);
     return Promise.resolve();
   }
 

@@ -20,7 +20,12 @@ const MODULE_OWNED = new Set([
 ]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
-const SENSITIVE_NULLABLE_FIELDS = new Set(['Product.costUsd']);
+const SENSITIVE_NULLABLE_FIELDS = new Set([
+  'Product.costUsd',
+  'StockMove.unitCostUsd',
+  'StockLayer.unitCostUsd',
+  'PurchaseLine.unitCostUsd',
+]);
 const fullModel = loadModel();
 const model = { ...fullModel, tables: fullModel.tables.filter((t) => !HIDDEN_TABLES.has(t.name)) };
 const relations = buildRelations(fullModel).filter((r) => !HIDDEN_TABLES.has(r.fromTable) && !HIDDEN_TABLES.has(r.toTable));

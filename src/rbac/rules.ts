@@ -16,8 +16,11 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.grantPermission': ['rbac.manage'],
   'Mutation.revokePermission': ['rbac.manage'],
 
-  // Sensitive fields (RF-04)
+  // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
+  'StockMove.unitCostUsd': ['pricing.cost.read'],
+  'StockLayer.unitCostUsd': ['pricing.cost.read'],
+  'PurchaseLine.unitCostUsd': ['pricing.cost.read'],
 
   // Catalog: categories
   'Query.productCategories': [P.catalog.productCategory.read],
