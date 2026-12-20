@@ -1231,6 +1231,9 @@ type Me {
 }
 
 type Mutation {
+  """PENDING_APPROVAL to APPROVED; records reviewer and time. Audited"""
+  approvePurchaseOrder(publicId: ID!): Purchase!
+
   """
   Assigns a role to a user and invalidates that user cache. Requires rbac.manage
   """
@@ -1402,6 +1405,9 @@ type Mutation {
   Registers a rate by hand. Audited; the same value for the same date changes nothing
   """
   registerRate(input: RegisterRateInput!): RateRegistration!
+
+  """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
+  rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
 
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
@@ -3148,6 +3154,9 @@ type Purchase {
   currency: Currency!
   currencyId: BigInt!
   exchangeRateValue: Decimal!
+
+  """Creation and decisions, from the audit log, oldest first"""
+  history: [PurchaseHistoryEntry!]!
   id: BigInt!
   invoices(skip: Int, take: Int): [Invoice!]!
 
@@ -3176,6 +3185,18 @@ type Purchase {
   taxTotalUsd: Decimal!
   totalUsd: Decimal!
   updatedAt: DateTime!
+}
+
+"""One step in the life of a purchase order, from the audit log (SE-06)"""
+type PurchaseHistoryEntry {
+  """CREATE, APPROVE, REJECT…"""
+  action: String!
+  createdAt: DateTime!
+  newValues: JSON
+  oldValues: JSON
+  reason: String
+  userId: BigInt
+  username: String
 }
 
 type PurchaseLine {
@@ -3441,6 +3462,9 @@ type Query {
     where: PaymentWhereInput
   ): [Payment!]!
   paymentsCount(where: PaymentWhereInput): Int!
+
+  """Orders waiting for approval, newest first"""
+  pendingPurchaseOrders(skip: Int, take: Int): [Purchase!]!
 
   """Lists permissions ordered by module and code. Requires rbac.manage"""
   permissions(module: String): [Permission!]!

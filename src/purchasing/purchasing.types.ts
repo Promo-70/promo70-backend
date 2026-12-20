@@ -1,4 +1,5 @@
 import { Field, ID, InputType, Int, ObjectType } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-scalars';
 import { BigIntScalar, DecimalScalar } from '../graphql/scalars.js';
 
 @ObjectType({
@@ -103,4 +104,31 @@ export class UpdateSupplierTermsInput {
 
   @Field(() => String, { nullable: true })
   conditions?: string | null;
+}
+
+@ObjectType({
+  description:
+    'One step in the life of a purchase order, from the audit log (SE-06)',
+})
+export class PurchaseHistoryEntry {
+  @Field({ description: 'CREATE, APPROVE, REJECT…' })
+  action: string;
+
+  @Field(() => BigIntScalar, { nullable: true })
+  userId: bigint | null;
+
+  @Field(() => String, { nullable: true })
+  username: string | null;
+
+  @Field(() => String, { nullable: true })
+  reason: string | null;
+
+  @Field(() => GraphQLJSON, { nullable: true })
+  oldValues: unknown;
+
+  @Field(() => GraphQLJSON, { nullable: true })
+  newValues: unknown;
+
+  @Field()
+  createdAt: Date;
 }

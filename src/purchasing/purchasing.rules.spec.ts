@@ -1,8 +1,11 @@
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
 import {
+  canTransition,
+  exceedsApprovalLimit,
   orderLines,
   orderNumber,
   orderTotal,
+  rejectionReason,
   suggestedQty,
   supplierTerms,
 } from './purchasing.rules.js';
@@ -106,6 +109,46 @@ describe('orderNumber / supplierTerms', () => {
     await expectValidationError(
       Promise.resolve().then(() => supplierTerms({ leadTimeDays: -1 })),
       'leadTimeDays',
+      'INVALID',
+    );
+  });
+});
+
+describe('approval rules', () => {
+  it('only a pending order can be approved or rejected', () => {
+    expect(canTransition('PENDING_APPROVAL', 'APPROVED')).toBe(true);
+    expect(canTransition('PENDING_APPROVAL', 'REJECTED')).toBe(true);
+    for (const from of [
+      'APPROVED',
+      'REJECTED',
+      'PARTIALLY_RECEIVED',
+      'RECEIVED',
+      'CANCELLED',
+    ]) {
+      expect(canTransition(from, 'APPROVED')).toBe(false);
+      expect(canTransition(from, 'REJECTED')).toBe(false);
+    }
+    expect(canTransition('PENDING_APPROVAL', 'RECEIVED')).toBe(false);
+  });
+
+  it('the limit applies only when set, and the limit itself is allowed', () => {
+    expect(exceedsApprovalLimit('1000000.00', '0.00')).toBe(false);
+    expect(exceedsApprovalLimit('500.00', '500.00')).toBe(false);
+    expect(exceedsApprovalLimit('500.01', '500.00')).toBe(true);
+  });
+
+  it('the rejection reason is required and trimmed', async () => {
+    expect(rejectionReason('  precio alto  ')).toBe('precio alto');
+    for (const raw of [undefined, null, '', '   ']) {
+      await expectValidationError(
+        Promise.resolve().then(() => rejectionReason(raw)),
+        'reason',
+        'REQUIRED',
+      );
+    }
+    await expectValidationError(
+      Promise.resolve().then(() => rejectionReason('x'.repeat(1001))),
+      'reason',
       'INVALID',
     );
   });

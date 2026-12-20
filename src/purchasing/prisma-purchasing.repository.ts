@@ -134,6 +134,45 @@ export class PrismaPurchasingRepository implements PurchasingRepository {
     });
   }
 
+  async decide(
+    tx: Tx,
+    id: bigint,
+    decision: {
+      status: 'APPROVED' | 'REJECTED';
+      reviewedBy: bigint;
+      reviewReason: string | null;
+    },
+  ) {
+    const now = new Date();
+    const { count } = await tx.purchase.updateMany({
+      where: { id, status: 'PENDING_APPROVAL' },
+      data: { ...decision, reviewedAt: now, updatedAt: now },
+    });
+    return count === 1
+      ? tx.purchase.findUniqueOrThrow({ where: { id } })
+      : null;
+  }
+
+  async history(publicId: string) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { entityName: 'Purchase', entityPublicId: publicId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        action: true,
+        userId: true,
+        reason: true,
+        oldValues: true,
+        newValues: true,
+        createdAt: true,
+        user: { select: { username: true } },
+      },
+    });
+    return rows.map(({ user, ...row }) => ({
+      ...row,
+      username: user?.username ?? null,
+    }));
+  }
+
   async nextOrderSequence(tx: Tx): Promise<bigint> {
     const [row] = await tx.$queryRaw<
       { value: bigint }[]

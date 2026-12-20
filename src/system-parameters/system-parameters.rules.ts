@@ -12,6 +12,7 @@ export const PARAMETER_KEYS = [
   'CASH_DIFF_TOLERANCE_VES',
   'BUSINESS_CONTACT_INFO',
   'OFFLINE_MAX_TTL_HOURS',
+  'PURCHASE_APPROVAL_LIMIT_USD',
 ] as const;
 export type ParameterKey = (typeof PARAMETER_KEYS)[number];
 
@@ -29,6 +30,7 @@ export interface ParameterValues {
   CASH_DIFF_TOLERANCE_VES: Prisma.Decimal;
   BUSINESS_CONTACT_INFO: BusinessContactInfo;
   OFFLINE_MAX_TTL_HOURS: number;
+  PURCHASE_APPROVAL_LIMIT_USD: Prisma.Decimal;
 }
 
 export type DataType = 'INT' | 'DECIMAL' | 'JSON';
@@ -123,6 +125,13 @@ export const PARAMETERS: { [K in ParameterKey]: Definition<K> } = {
       'Horas máximas que la app móvil trabaja sin conexión (1 a 720)',
     initial: '72',
     parse: integer(1, 720),
+  },
+  PURCHASE_APPROVAL_LIMIT_USD: {
+    dataType: 'DECIMAL',
+    description:
+      'Monto máximo en USD de una orden de compra que aprueba quien tiene purchasing.order.approve; por encima exige purchasing.order.approve.unlimited. 0 = sin límite',
+    initial: '0.00',
+    parse: money,
   },
 };
 

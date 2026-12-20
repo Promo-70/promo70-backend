@@ -575,6 +575,18 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Cambiar plazo y condiciones de un proveedor',
   },
   {
+    code: 'purchasing.order.approve',
+    module: 'purchasing',
+    description:
+      'Aprobar o rechazar órdenes de compra hasta PURCHASE_APPROVAL_LIMIT_USD',
+  },
+  {
+    code: 'purchasing.order.approve.unlimited',
+    module: 'purchasing',
+    description:
+      'Aprobar órdenes de compra por encima de PURCHASE_APPROVAL_LIMIT_USD',
+  },
+  {
     code: 'catalog.*',
     module: 'catalog',
     description: 'Acceso total al módulo de catálogo',

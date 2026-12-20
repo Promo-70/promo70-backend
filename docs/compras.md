@@ -41,3 +41,22 @@ El módulo `src/purchasing/` agrega la lógica de compras sobre el modelo existe
 | `purchasing.supplier.update` | sí | no |
 
 Por confirmar con negocio: si ALMACENISTA puede emitir órdenes.
+
+## Aprobación de órdenes (SE-06)
+
+- `pendingPurchaseOrders` lista las órdenes PENDING_APPROVAL. `purchaseOrder(publicId)` trae el campo `history`: creación y decisiones, tomadas del AuditLog, de la más antigua a la más reciente.
+- `approvePurchaseOrder(publicId)` pasa la orden a APPROVED y guarda revisor y fecha.
+- `rejectPurchaseOrder(publicId, reason)` la pasa a REJECTED. El motivo es obligatorio: sin él, `VAL-001` en `reason`.
+- **Solo se decide una vez.** El cambio se hace con `updateMany ... WHERE status = 'PENDING_APPROVAL'`. Si dos personas deciden al mismo tiempo, la segunda recibe `CONFLICT`, igual que cuando la orden ya no está pendiente.
+- **Auditoría:** se registra APPROVE o REJECT, con el estado anterior y el nuevo y el motivo, en la misma transacción.
+- **Aviso:** se avisa a quien emitió la orden por medio de `PurchaseNotifier.decided` (hoy solo deja un log, hasta PL-18). Si el aviso falla, la decisión se conserva.
+- **Autoridad por monto:**
+  - El parámetro `PURCHASE_APPROVAL_LIMIT_USD` vale 0 por defecto, que significa sin límite. No se inventaron montos.
+  - Con un límite mayor que 0, una orden de total superior exige `purchasing.order.approve.unlimited`. Sin ese permiso responde `FORBIDDEN` con `extensions.field = totalUsd`.
+  - Rechazar no tiene límite.
+- **Permisos:** `purchasing.order.approve` y `purchasing.order.approve.unlimited` son de GERENTE (por `purchasing.*`); ADMIN los tiene por `*`.
+
+Por confirmar con negocio:
+- montos y roles de cada tramo;
+- si quien emitió una orden puede aprobarla (hoy se permite);
+- si el estado anterior debe guardarse también en la tabla Purchase (hoy queda solo en AuditLog).

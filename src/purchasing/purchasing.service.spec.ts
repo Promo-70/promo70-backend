@@ -26,6 +26,7 @@ function setup() {
   };
   const notifier = {
     approvalPending: vi.fn(() => Promise.resolve()),
+    decided: vi.fn(() => Promise.resolve()),
   } satisfies PurchaseNotifier;
   const service = new PurchasingService(
     repo,

@@ -44,6 +44,16 @@ export interface NewPurchase {
   }>;
 }
 
+export interface HistoryRow {
+  action: string;
+  userId: bigint | null;
+  username: string | null;
+  reason: string | null;
+  oldValues: unknown;
+  newValues: unknown;
+  createdAt: Date;
+}
+
 export interface PurchaseFilter {
   status?: PurchaseStatus | null;
   supplierId?: bigint | null;
@@ -64,6 +74,21 @@ export interface PurchasingRepository {
   ): Promise<(Purchase & { lineCount: number }) | null>;
   list(filter: PurchaseFilter, skip: number, take: number): Promise<Purchase[]>;
   nextOrderSequence(tx: Tx): Promise<bigint>;
+  /**
+   * Sets the decision only if the order is still PENDING_APPROVAL (conditional update); returns the
+   * updated order, or null when another reviewer decided first.
+   */
+  decide(
+    tx: Tx,
+    id: bigint,
+    decision: {
+      status: 'APPROVED' | 'REJECTED';
+      reviewedBy: bigint;
+      reviewReason: string | null;
+    },
+  ): Promise<Purchase | null>;
+  /** Audit entries of an order, oldest first. */
+  history(publicId: string): Promise<HistoryRow[]>;
   updateSupplierTerms(
     tx: Tx,
     id: bigint,

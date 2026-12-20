@@ -58,6 +58,8 @@
   },
   "purchasing": {
     "supplierNotActive": "El proveedor no existe, está inactivo o no es proveedor.",
-    "rateMissing": "No hay tasa oficial registrada para una orden en bolívares."
+    "rateMissing": "No hay tasa oficial registrada para una orden en bolívares.",
+    "approvalLimit": "El monto de la orden supera tu límite de aprobación.",
+    "alreadyDecided": "La orden ya no está pendiente de aprobación."
   }
 }

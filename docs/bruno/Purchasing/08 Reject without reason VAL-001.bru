@@ -1,0 +1,41 @@
+meta {
+  name: Reject without reason VAL-001
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RejectWithoutReason($publicId: ID!) {
+    rejectPurchaseOrder(publicId: $publicId) {
+      status
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{purchasePublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq reason
+}
+
+docs {
+  # Rejection without a reason
+
+  Expected: `VAL-001` with `details.field = reason` and `reason = REQUIRED`. The order does not change.
+}

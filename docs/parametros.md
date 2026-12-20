@@ -23,5 +23,6 @@ El módulo `src/system-parameters/` gobierna la tabla `SystemParameter`.
 | `CASH_DIFF_TOLERANCE_VES` | DECIMAL | ≥ 0, 2 decimales | 50.00 |
 | `BUSINESS_CONTACT_INFO` | JSON | `phone`, `email` y `address`, todos llenos | valores de ejemplo |
 | `OFFLINE_MAX_TTL_HOURS` | INT | 1 a 720 | 72 |
+| `PURCHASE_APPROVAL_LIMIT_USD` | DECIMAL | 0 o más, 2 decimales (0 = sin límite) | 0.00 |
 
 También queda por confirmar si el motivo es obligatorio en todos los cambios.

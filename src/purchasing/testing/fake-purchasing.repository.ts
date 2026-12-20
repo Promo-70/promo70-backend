@@ -1,6 +1,7 @@
 import { Prisma, type Purchase } from '../../generated/prisma/client.js';
 import type { Tx } from '../../common/transaction.js';
 import type {
+  HistoryRow,
   NewPurchase,
   PurchaseFilter,
   PurchasingRepository,
@@ -45,9 +46,8 @@ export class FakePurchasingRepository implements PurchasingRepository {
   }
 
   findByPublicId(publicId: string) {
-    return Promise.resolve(
-      this.purchases.find((p) => p.publicId === publicId) ?? null,
-    );
+    const found = this.purchases.find((p) => p.publicId === publicId);
+    return Promise.resolve(found ? { ...found } : null);
   }
 
   list(filter: PurchaseFilter, skip: number, take: number) {
@@ -99,5 +99,31 @@ export class FakePurchasingRepository implements PurchasingRepository {
 
   listSuppliers(skip: number, take: number) {
     return Promise.resolve(this.suppliers.slice(skip, skip + take));
+  }
+
+  /** Audit entries returned by history(), set by the test. */
+  auditRows: HistoryRow[] = [];
+
+  decide(
+    _tx: Tx,
+    id: bigint,
+    decision: {
+      status: 'APPROVED' | 'REJECTED';
+      reviewedBy: bigint;
+      reviewReason: string | null;
+    },
+  ) {
+    const purchase = this.purchases.find((p) => p.id === id);
+    if (!purchase || purchase.status !== 'PENDING_APPROVAL')
+      return Promise.resolve(null);
+    Object.assign(purchase, decision, {
+      reviewedAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return Promise.resolve({ ...purchase });
+  }
+
+  history(_publicId: string) {
+    return Promise.resolve(this.auditRows);
   }
 }

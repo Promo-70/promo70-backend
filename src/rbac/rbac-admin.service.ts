@@ -23,6 +23,8 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'purchasing.order.create',
   'purchasing.supplier.read',
   'purchasing.supplier.update',
+  'purchasing.order.approve',
+  'purchasing.order.approve.unlimited',
 ] as const;
 
 @Injectable()

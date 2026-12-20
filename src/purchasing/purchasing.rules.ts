@@ -118,3 +118,32 @@ export function supplierTerms(input: {
   }
   return data;
 }
+
+/** Valid status changes of a purchase order decided by a reviewer (SE-06). */
+const TRANSITIONS: Record<string, readonly string[]> = {
+  PENDING_APPROVAL: ['APPROVED', 'REJECTED'],
+};
+
+export function canTransition(from: string, to: string): boolean {
+  return TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/**
+ * Whether approving an order of this total needs more than purchasing.order.approve: true when a
+ * limit is set (> 0) and the total is above it. A limit of 0 means no limit.
+ */
+export function exceedsApprovalLimit(
+  totalUsd: Prisma.Decimal | string,
+  limitUsd: Prisma.Decimal | string,
+): boolean {
+  const limit = new Prisma.Decimal(limitUsd);
+  return limit.gt(0) && new Prisma.Decimal(totalUsd).gt(limit);
+}
+
+/** Rejection reason: required, up to 1000 characters. */
+export function rejectionReason(raw: string | null | undefined): string {
+  const text = raw?.trim();
+  if (!text) throw validationError('reason', 'REQUIRED');
+  if (text.length > 1000) throw validationError('reason', 'INVALID');
+  return text;
+}

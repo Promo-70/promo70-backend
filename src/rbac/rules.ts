@@ -69,6 +69,10 @@ export const MANUAL_RULES: RuleMap = {
   'Query.suppliers': ['purchasing.supplier.read'],
   'Mutation.issuePurchaseOrder': ['purchasing.order.create'],
   'Mutation.updateSupplierTerms': ['purchasing.supplier.update'],
+  // Approval (SE-06); above PURCHASE_APPROVAL_LIMIT_USD the service also asks for purchasing.order.approve.unlimited
+  'Query.pendingPurchaseOrders': ['purchasing.order.read'],
+  'Mutation.approvePurchaseOrder': ['purchasing.order.approve'],
+  'Mutation.rejectPurchaseOrder': ['purchasing.order.approve'],
 
   // Business parameters (PL-17)
   'Query.systemParameters': [P.security.systemParameter.read],

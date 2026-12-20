@@ -334,4 +334,64 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
       }),
     ).toBe(1);
   });
+
+  it('approval (SE-06): roles, approve with history, reject needs a reason, no second decision', async () => {
+    const APPROVE = `mutation($p: ID!) { approvePurchaseOrder(publicId: $p) { status reviewedBy reviewedAt } }`;
+    const REJECT = `mutation($p: ID!, $r: String) { rejectPurchaseOrder(publicId: $p, reason: $r) { status reviewReason } }`;
+    const pending = await ok(
+      `{ pendingPurchaseOrders(take: 500) { publicId } }`,
+      {},
+      tokens.almacenista,
+    );
+    expect(pending.pendingPurchaseOrders).toContainEqual({ publicId });
+
+    expect((await errorOf(APPROVE, { p: publicId }, false)).code).toBe(
+      'UNAUTHENTICATED',
+    );
+    expect(
+      (await errorOf(APPROVE, { p: publicId }, tokens.almacenista)).code,
+    ).toBe('FORBIDDEN');
+    const { approvePurchaseOrder } = await ok(APPROVE, { p: publicId });
+    expect(approvePurchaseOrder.status).toBe('APPROVED');
+    expect(approvePurchaseOrder.reviewedBy).not.toBeNull();
+    expect(approvePurchaseOrder.reviewedAt).not.toBeNull();
+    expect((await errorOf(REJECT, { p: publicId, r: 'tarde' })).code).toBe(
+      'CONFLICT',
+    );
+
+    const { purchaseOrder } = await ok(
+      `query($p: ID!) { purchaseOrder(publicId: $p) { history { action username reason } } }`,
+      { p: publicId },
+    );
+    expect(purchaseOrder.history).toEqual([
+      { action: 'CREATE', username: `${s}-gerente`, reason: null },
+      { action: 'APPROVE', username: `${s}-gerente`, reason: null },
+    ]);
+
+    const second = await ok(ISSUE, {
+      i: {
+        supplierId: String(ids.supplier),
+        currencyId: String(ids.usd),
+        lines: [
+          {
+            productId: String(ids.product),
+            orderedQty: '1',
+            unitCostUsd: '1.00',
+          },
+        ],
+      },
+    });
+    const other = second.issuePurchaseOrder.publicId as string;
+    expect(await errorOf(REJECT, { p: other })).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'reason', reason: 'REQUIRED' },
+    });
+    expect(
+      (await ok(REJECT, { p: other, r: 'Proveedor sin existencia' }))
+        .rejectPurchaseOrder,
+    ).toEqual({
+      status: 'REJECTED',
+      reviewReason: 'Proveedor sin existencia',
+    });
+  });
 });

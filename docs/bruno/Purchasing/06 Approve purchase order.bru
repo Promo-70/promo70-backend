@@ -1,0 +1,44 @@
+meta {
+  name: Approve purchase order
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ApprovePurchaseOrder($publicId: ID!) {
+    approvePurchaseOrder(publicId: $publicId) {
+      publicId
+      status
+      reviewedBy
+      reviewedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{purchasePublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.approvePurchaseOrder.status: eq APPROVED
+}
+
+docs {
+  # approvePurchaseOrder(publicId)
+
+  Needs `purchasing.order.approve` (Gerente environment). Above `PURCHASE_APPROVAL_LIMIT_USD` (0 = no limit) it also needs `purchasing.order.approve.unlimited`, else `FORBIDDEN` with `extensions.field = totalUsd`. An order no longer pending answers `CONFLICT`; two reviewers at the same time make one decision. Run "02 Issue purchase order" first: it saves `purchasePublicId`.
+}

@@ -12,6 +12,13 @@ export interface PurchaseNotifier {
     publicId: string;
     orderNumber: string;
   }): Promise<void>;
+  /** Tells whoever issued the order that it was approved or rejected (SE-06). */
+  decided(purchase: {
+    publicId: string;
+    orderNumber: string;
+    status: string;
+    createdBy: bigint;
+  }): Promise<void>;
 }
 
 @Injectable()
@@ -25,6 +32,25 @@ export class LogPurchaseNotifier implements PurchaseNotifier {
     this.logger.log('Purchase order waiting for approval', {
       permission: 'purchasing.order.approve',
       type: 'APPROVAL_PENDING',
+      referenceEntity: 'Purchase',
+      referenceId: purchase.publicId,
+      orderNumber: purchase.orderNumber,
+    });
+    return Promise.resolve();
+  }
+
+  decided(purchase: {
+    publicId: string;
+    orderNumber: string;
+    status: string;
+    createdBy: bigint;
+  }): Promise<void> {
+    this.logger.log('Purchase order decided', {
+      type:
+        purchase.status === 'APPROVED'
+          ? 'PURCHASE_APPROVED'
+          : 'PURCHASE_REJECTED',
+      recipientUserId: purchase.createdBy.toString(),
       referenceEntity: 'Purchase',
       referenceId: purchase.publicId,
       orderNumber: purchase.orderNumber,

@@ -58,6 +58,8 @@
   },
   "purchasing": {
     "supplierNotActive": "The supplier does not exist, is inactive or is not a supplier.",
-    "rateMissing": "There is no official rate for an order in bolivars."
+    "rateMissing": "There is no official rate for an order in bolivars.",
+    "approvalLimit": "The order total is above your approval limit.",
+    "alreadyDecided": "The order is no longer waiting for approval."
   }
 }
