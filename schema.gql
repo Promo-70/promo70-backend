@@ -1291,12 +1291,7 @@ type Mutation {
   createSaleLine(data: SaleLineCreateInput!): SaleLine!
   createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
   createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
-  createStockLayer(data: StockLayerCreateInput!): StockLayer!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
-  createStockMove(data: StockMoveCreateInput!): StockMove!
-  createStockMoveLine(data: StockMoveLineCreateInput!): StockMoveLine!
-  createStockPicking(data: StockPickingCreateInput!): StockPicking!
-  createStockQuant(data: StockQuantCreateInput!): StockQuant!
   createStockReservation(data: StockReservationCreateInput!): StockReservation!
   createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
   createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
@@ -1368,12 +1363,7 @@ type Mutation {
   deleteSaleLine(id: BigInt!): SaleLine!
   deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
   deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
-  deleteStockLayer(id: BigInt!): StockLayer!
   deleteStockLocation(id: BigInt!): StockLocation!
-  deleteStockMove(id: BigInt!): StockMove!
-  deleteStockMoveLine(id: BigInt!): StockMoveLine!
-  deleteStockPicking(id: BigInt!): StockPicking!
-  deleteStockQuant(id: BigInt!): StockQuant!
   deleteStockReservation(id: BigInt!): StockReservation!
   deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
   deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
@@ -1397,6 +1387,12 @@ type Mutation {
   Signs in with email or username. 5 failed attempts lock the account for 15 minutes
   """
   login(input: LoginInput!): AuthPayload!
+
+  """Receives goods of a purchase order and shows ordered against received"""
+  receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
+
+  """Receives goods returned under warranty, in custody or damaged"""
+  receiveReturn(input: ReceiveReturnInput!): StockPicking!
 
   """Creates a customer account (no roles) and signs it in"""
   register(input: RegisterInput!): AuthPayload!
@@ -1482,12 +1478,7 @@ type Mutation {
   updateSaleLine(data: SaleLineUpdateInput!, id: BigInt!): SaleLine!
   updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
   updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
-  updateStockLayer(data: StockLayerUpdateInput!, id: BigInt!): StockLayer!
   updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
-  updateStockMove(data: StockMoveUpdateInput!, id: BigInt!): StockMove!
-  updateStockMoveLine(data: StockMoveLineUpdateInput!, id: BigInt!): StockMoveLine!
-  updateStockPicking(data: StockPickingUpdateInput!, id: BigInt!): StockPicking!
-  updateStockQuant(data: StockQuantUpdateInput!, id: BigInt!): StockQuant!
   updateStockReservation(data: StockReservationUpdateInput!, id: BigInt!): StockReservation!
   updateSupervisedPractice(data: SupervisedPracticeUpdateInput!, id: BigInt!): SupervisedPractice!
 
@@ -3226,6 +3217,11 @@ input PurchaseOrderLineInput {
   unitCostUsd: Decimal!
 }
 
+type PurchaseReceipt {
+  differences: [ReceiptDifference!]!
+  picking: StockPicking!
+}
+
 enum PurchaseStatus {
   APPROVED
   CANCELLED
@@ -3602,6 +3598,9 @@ type Query {
   """Newest first"""
   purchaseOrders(skip: Int, status: PurchaseStatus, supplierId: BigInt, take: Int): [Purchase!]!
 
+  """What is still to be received on a purchase order"""
+  purchaseReceiptPreview(purchasePublicId: ID!): [ReceiptPreviewLine!]!
+
   """History, newest first, future rates included"""
   rates(
     skip: Int
@@ -3677,15 +3676,6 @@ type Query {
     where: StockInventoryCountWhereInput
   ): [StockInventoryCount!]!
   stockInventoryCountsCount(where: StockInventoryCountWhereInput): Int!
-  stockLayer(id: BigInt!): StockLayer
-  stockLayers(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockLayerWhereInput
-  ): [StockLayer!]!
-  stockLayersCount(where: StockLayerWhereInput): Int!
   stockLocation(id: BigInt!): StockLocation
   stockLocations(
     skip: Int
@@ -3695,42 +3685,9 @@ type Query {
     where: StockLocationWhereInput
   ): [StockLocation!]!
   stockLocationsCount(where: StockLocationWhereInput): Int!
-  stockMove(id: BigInt!): StockMove
-  stockMoveLine(id: BigInt!): StockMoveLine
-  stockMoveLines(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockMoveLineWhereInput
-  ): [StockMoveLine!]!
-  stockMoveLinesCount(where: StockMoveLineWhereInput): Int!
-  stockMoves(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockMoveWhereInput
-  ): [StockMove!]!
-  stockMovesCount(where: StockMoveWhereInput): Int!
-  stockPicking(id: BigInt!): StockPicking
-  stockPickings(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockPickingWhereInput
-  ): [StockPicking!]!
-  stockPickingsCount(where: StockPickingWhereInput): Int!
-  stockQuant(id: BigInt!): StockQuant
-  stockQuants(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockQuantWhereInput
-  ): [StockQuant!]!
-  stockQuantsCount(where: StockQuantWhereInput): Int!
+  """Stock documents, newest first"""
+  stockPickings(skip: Int, status: PickingStatus, take: Int, type: PickingType): [StockPicking!]!
   stockReservation(id: BigInt!): StockReservation
   stockReservations(
     skip: Int
@@ -3918,6 +3875,74 @@ input ReasonStockMoveWhereInput {
   name: String
   publicId: String
   requiresApproval: Boolean
+}
+
+"""Ordered against received for one purchase line"""
+type ReceiptDifference {
+  """Above the ordered quantity (excedente)"""
+  excessQty: Decimal!
+  orderedQty: Decimal!
+
+  """Received on earlier receipts"""
+  previouslyReceivedQty: Decimal!
+  productId: BigInt!
+  purchaseLineId: BigInt!
+  receivedNowQty: Decimal!
+
+  """Still missing (faltante)"""
+  shortageQty: Decimal!
+}
+
+input ReceiptLineInput {
+  """
+  AVAILABLE (default for purchases) adds to sellable stock; DAMAGED and IN_CUSTODY (default for returns) do not
+  """
+  condition: ItemCondition
+
+  """Greater than 0, up to 3 decimals"""
+  doneQty: Decimal!
+
+  """Location of this line; defaults to destLocationId"""
+  locationId: BigInt
+  lotId: BigInt
+  productId: BigInt!
+
+  """Read with the phone camera (RF-06)"""
+  scannedByCamera: Boolean
+}
+
+"""A purchase line and what is still to be received"""
+type ReceiptPreviewLine {
+  orderedQty: Decimal!
+  pendingQty: Decimal!
+  productId: BigInt!
+  purchaseLineId: BigInt!
+  receivedQty: Decimal!
+}
+
+"""Receipt against an APPROVED or PARTIALLY_RECEIVED purchase order"""
+input ReceivePurchaseInput {
+  """Where the units go; each line may override it"""
+  destLocationId: BigInt
+  lines: [ReceiptLineInput!]
+
+  """UUIDv7 generated by the client: a retry does not add stock twice"""
+  publicId: ID
+
+  """Public id of the purchase order (required)"""
+  purchaseId: ID
+}
+
+"""
+Goods returned against a warranty claim; they stay in custody or damaged
+"""
+input ReceiveReturnInput {
+  destLocationId: BigInt
+  lines: [ReceiptLineInput!]
+  publicId: ID
+
+  """Public id of the warranty claim (required)"""
+  warrantyClaimId: ID
 }
 
 """Public sign-up of a customer account"""
@@ -4552,37 +4577,6 @@ type StockLayer {
   unitCostUsd: Decimal
 }
 
-input StockLayerCreateInput {
-  initialQty: Decimal!
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  remainingQty: Decimal!
-  stockMoveId: BigInt!
-  unitCostUsd: Decimal!
-}
-
-input StockLayerUpdateInput {
-  initialQty: Decimal
-  productId: BigInt
-  remainingQty: Decimal
-  stockMoveId: BigInt
-  unitCostUsd: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockLayerWhereInput {
-  createdAt: DateTime
-  id: BigInt
-  initialQty: Decimal
-  productId: BigInt
-  publicId: String
-  remainingQty: Decimal
-  stockMoveId: BigInt
-  unitCostUsd: Decimal
-}
-
 type StockLocation {
   """Ej: PASILLO-A-EST-01, CUSTODIA-GARANTIA"""
   code: String!
@@ -4703,32 +4697,6 @@ type StockMove {
   unitCostUsd: Decimal
 }
 
-input StockMoveCreateInput {
-  destLocationId: BigInt!
-
-  """Cantidad física real recibida/movida"""
-  doneQty: Decimal
-
-  """Cantidad ordenada o esperada (SE-07)"""
-  expectedQty: Decimal!
-  pickingId: BigInt!
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Línea de compra que atiende (D4)"""
-  purchaseLineId: BigInt
-
-  """Movimiento que revierte (D4)"""
-  reversesMoveId: BigInt
-
-  """Línea de venta que atiende (D4)"""
-  saleLineId: BigInt
-  sourceLocationId: BigInt!
-  unitCostUsd: Decimal
-}
-
 type StockMoveLine {
   """Disponible, dañada o en custodia (RF-03.2)"""
   condition: ItemCondition!
@@ -4749,76 +4717,6 @@ type StockMoveLine {
   sourceLocationId: BigInt!
   stockMove: StockMove!
   stockMoveId: BigInt!
-}
-
-input StockMoveLineCreateInput {
-  """Disponible, dañada o en custodia (RF-03.2)"""
-  condition: ItemCondition
-  destLocationId: BigInt!
-  lotId: BigInt
-
-  """UUIDv7"""
-  publicId: String
-  qty: Decimal!
-
-  """Trazabilidad de lectura móvil (SE-07)"""
-  scannedByCamera: Boolean
-  sourceLocationId: BigInt!
-  stockMoveId: BigInt!
-}
-
-input StockMoveLineUpdateInput {
-  condition: ItemCondition
-  destLocationId: BigInt
-  lotId: BigInt
-  qty: Decimal
-  scannedByCamera: Boolean
-  sourceLocationId: BigInt
-  stockMoveId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockMoveLineWhereInput {
-  condition: ItemCondition
-  createdAt: DateTime
-  destLocationId: BigInt
-  id: BigInt
-  lotId: BigInt
-  publicId: String
-  qty: Decimal
-  scannedByCamera: Boolean
-  sourceLocationId: BigInt
-  stockMoveId: BigInt
-}
-
-input StockMoveUpdateInput {
-  destLocationId: BigInt
-  doneQty: Decimal
-  expectedQty: Decimal
-  pickingId: BigInt
-  productId: BigInt
-  purchaseLineId: BigInt
-  reversesMoveId: BigInt
-  saleLineId: BigInt
-  sourceLocationId: BigInt
-  unitCostUsd: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockMoveWhereInput {
-  createdAt: DateTime
-  destLocationId: BigInt
-  doneQty: Decimal
-  expectedQty: Decimal
-  id: BigInt
-  pickingId: BigInt
-  productId: BigInt
-  publicId: String
-  purchaseLineId: BigInt
-  reversesMoveId: BigInt
-  saleLineId: BigInt
-  sourceLocationId: BigInt
-  unitCostUsd: Decimal
 }
 
 type StockPicking {
@@ -4868,79 +4766,6 @@ type StockPicking {
   warrantyClaimId: BigInt
 }
 
-input StockPickingCreateInput {
-  approvalReason: String
-
-  """Supervisor que aprueba en caso de ajuste/merma (SE-08)"""
-  approvedBy: BigInt
-  completedAt: DateTime
-  createdBy: BigInt!
-
-  """Destino de la mercancía"""
-  destLocationId: BigInt!
-
-  """Vínculo cuando proviene de ajuste aprobado (RN-10)"""
-  inventoryCountId: BigInt
-  pickingNumber: String!
-  pickingType: PickingType!
-
-  """UUIDv7 generado por el cliente; clave de idempotencia"""
-  publicId: String
-
-  """Obligatorio en recepciones de compra (RN-09)"""
-  purchaseId: BigInt
-  reasonId: BigInt!
-
-  """Salida única al confirmar venta (RN-14)"""
-  saleId: BigInt
-
-  """Origen de la mercancía"""
-  sourceLocationId: BigInt!
-  status: PickingStatus
-
-  """Obligatorio en entradas por reclamo (RN-09)"""
-  warrantyClaimId: BigInt
-}
-
-input StockPickingUpdateInput {
-  approvalReason: String
-  approvedBy: BigInt
-  completedAt: DateTime
-  createdBy: BigInt
-  destLocationId: BigInt
-  inventoryCountId: BigInt
-  pickingNumber: String
-  pickingType: PickingType
-  purchaseId: BigInt
-  reasonId: BigInt
-  saleId: BigInt
-  sourceLocationId: BigInt
-  status: PickingStatus
-  warrantyClaimId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockPickingWhereInput {
-  approvalReason: String
-  approvedBy: BigInt
-  completedAt: DateTime
-  createdAt: DateTime
-  createdBy: BigInt
-  destLocationId: BigInt
-  id: BigInt
-  inventoryCountId: BigInt
-  pickingNumber: String
-  pickingType: PickingType
-  publicId: String
-  purchaseId: BigInt
-  reasonId: BigInt
-  saleId: BigInt
-  sourceLocationId: BigInt
-  status: PickingStatus
-  updatedAt: DateTime
-  warrantyClaimId: BigInt
-}
-
 type StockQuant {
   condition: ItemCondition!
   createdAt: DateTime!
@@ -4957,41 +4782,6 @@ type StockQuant {
   qtyOnHand: Decimal!
   qtyReserved: Decimal!
   updatedAt: DateTime!
-}
-
-input StockQuantCreateInput {
-  condition: ItemCondition
-  locationId: BigInt!
-  lotId: BigInt
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  qtyOnHand: Decimal
-  qtyReserved: Decimal
-}
-
-input StockQuantUpdateInput {
-  condition: ItemCondition
-  locationId: BigInt
-  lotId: BigInt
-  productId: BigInt
-  qtyOnHand: Decimal
-  qtyReserved: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockQuantWhereInput {
-  condition: ItemCondition
-  createdAt: DateTime
-  id: BigInt
-  locationId: BigInt
-  lotId: BigInt
-  productId: BigInt
-  publicId: String
-  qtyOnHand: Decimal
-  qtyReserved: Decimal
-  updatedAt: DateTime
 }
 
 type StockReservation {

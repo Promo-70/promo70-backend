@@ -61,5 +61,13 @@
     "rateMissing": "There is no official rate for an order in bolivars.",
     "approvalLimit": "The order total is above your approval limit.",
     "alreadyDecided": "The order is no longer waiting for approval."
+  },
+  "inventory": {
+    "documentRequired": "A receipt needs a purchase order or a warranty claim.",
+    "locationNotAllowed": "The location does not match the condition: good units go to a sellable internal location, damaged units to a damaged location and warranty units to a custody location.",
+    "exceedsOrdered": "The quantity received is above what is still to be received.",
+    "notReceivable": "The order is neither approved nor partially received.",
+    "claimClosed": "The warranty claim is already closed.",
+    "returnCondition": "Returned goods can only be in custody or damaged."
   }
 }

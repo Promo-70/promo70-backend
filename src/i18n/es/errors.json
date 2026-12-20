@@ -61,5 +61,13 @@
     "rateMissing": "No hay tasa oficial registrada para una orden en bolívares.",
     "approvalLimit": "El monto de la orden supera tu límite de aprobación.",
     "alreadyDecided": "La orden ya no está pendiente de aprobación."
+  },
+  "inventory": {
+    "documentRequired": "La recepción necesita una orden de compra o un expediente de garantía.",
+    "locationNotAllowed": "La ubicación no corresponde a la condición de la mercancía: lo vendible va a una ubicación interna vendible, lo dañado a una de dañados y lo de garantía a una de custodia.",
+    "exceedsOrdered": "La cantidad recibida supera lo pendiente por recibir.",
+    "notReceivable": "La orden no está aprobada ni parcialmente recibida.",
+    "claimClosed": "El expediente de garantía ya está cerrado.",
+    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada."
   }
 }

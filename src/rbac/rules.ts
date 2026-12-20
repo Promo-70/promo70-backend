@@ -74,6 +74,12 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.approvePurchaseOrder': ['purchasing.order.approve'],
   'Mutation.rejectPurchaseOrder': ['purchasing.order.approve'],
 
+  // Receipts (SE-07)
+  'Query.purchaseReceiptPreview': ['inventory.receipt.read'],
+  'Query.stockPickings': ['inventory.receipt.read'],
+  'Mutation.receivePurchase': ['inventory.receipt.create'],
+  'Mutation.receiveReturn': ['inventory.receipt.create'],
+
   // Business parameters (PL-17)
   'Query.systemParameters': [P.security.systemParameter.read],
   'Query.systemParameter': [P.security.systemParameter.read],

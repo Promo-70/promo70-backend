@@ -1,0 +1,46 @@
+meta {
+  name: Receive without document VAL-001
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReceiveWithoutDocument($input: ReceivePurchaseInput!) {
+    receivePurchase(input: $input) {
+      picking {
+        id
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "destLocationId": "1",
+      "lines": [{ "productId": "1", "doneQty": "1" }]
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq purchaseId
+}
+
+docs {
+  # Receipt without a document
+
+  Expected: `VAL-001` with `details.field = purchaseId` and `reason = REQUIRED`. Nothing is written.
+}

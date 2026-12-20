@@ -1,0 +1,44 @@
+meta {
+  name: Receipt preview
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query ReceiptPreview($purchasePublicId: ID!) {
+    purchaseReceiptPreview(purchasePublicId: $purchasePublicId) {
+      purchaseLineId
+      productId
+      orderedQty
+      receivedQty
+      pendingQty
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "purchasePublicId": "{{purchasePublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # purchaseReceiptPreview(purchasePublicId)
+
+  What is still to be received on each line of the order. `purchasePublicId` is saved by "Purchasing/02 Issue purchase order"; approve it first (Purchasing/06).
+}

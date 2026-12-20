@@ -87,7 +87,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { username: `cat-${s}` }, select: { id: true, publicId: true } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: adminRole.id } });
     await app.get(RbacService).invalidateUser(user.publicId);
-  });
+  }, 120_000);
 
   afterAll(async () => {
     const ids = (list: string[]) => list.map(BigInt);
@@ -106,7 +106,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       await prisma.user.delete({ where: { id: user.id } });
     }
     await app.close();
-  });
+  }, 120_000);
 
   it('manages categories, products and their links', async () => {
     // Categories: slug built from the parent, sibling names unique, no cycles
@@ -324,7 +324,7 @@ describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout:
       carId: String(car.id),
       categoryId: String(category.id),
     });
-  });
+  }, 120_000);
 
   afterAll(async () => {
     if (prisma) {
@@ -343,7 +343,7 @@ describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout:
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     await app?.close();
-  });
+  }, 120_000);
 
   it('rejects catalog writes without a token or without the catalog role, and lets sellers read', async () => {
     expect((await errorOf(CREATE_PRODUCT, { d: productInput('X') }, false)).code).toBe('UNAUTHENTICATED');

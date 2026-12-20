@@ -587,6 +587,16 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
       'Aprobar órdenes de compra por encima de PURCHASE_APPROVAL_LIMIT_USD',
   },
   {
+    code: 'inventory.receipt.read',
+    module: 'inventory',
+    description: 'Ver recepciones y lo pendiente por recibir',
+  },
+  {
+    code: 'inventory.receipt.create',
+    module: 'inventory',
+    description: 'Registrar recepciones de compra y devoluciones',
+  },
+  {
     code: 'catalog.*',
     module: 'catalog',
     description: 'Acceso total al módulo de catálogo',

@@ -1,0 +1,264 @@
+import type { Tx } from '../../common/transaction.js';
+import {
+  Prisma,
+  type ItemCondition,
+  type StockLocation,
+  type StockPicking,
+} from '../../generated/prisma/client.js';
+import type {
+  ClaimForReceipt,
+  InventoryRepository,
+  NewPicking,
+  PurchaseForReceipt,
+} from '../inventory.repository.js';
+
+const location = (
+  id: bigint,
+  locationType: StockLocation['locationType'],
+  isSellable: boolean,
+  warehouseId = 1n,
+): StockLocation =>
+  ({
+    id,
+    publicId: `loc-${id}`,
+    warehouseId,
+    parentId: null,
+    code: `L${id}`,
+    name: `L${id}`,
+    locationType,
+    isSellable,
+    isActive: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }) as StockLocation;
+
+/** In-memory stock to test ReceivingService and InventoryService without a database. */
+export class FakeInventoryRepository implements InventoryRepository {
+  purchases: PurchaseForReceipt[] = [
+    {
+      id: 1n,
+      publicId: 'po-1',
+      status: 'APPROVED',
+      lines: [
+        {
+          purchaseLineId: 11n,
+          productId: 100n,
+          orderedQty: '10.000',
+          receivedQty: '0',
+          unitCostUsd: '4.50',
+        },
+        {
+          purchaseLineId: 12n,
+          productId: 200n,
+          orderedQty: '5.000',
+          receivedQty: '0',
+          unitCostUsd: '9.00',
+        },
+      ],
+    },
+  ];
+  claims: Array<Omit<ClaimForReceipt, 'returnedQty'>> = [
+    {
+      id: 5n,
+      publicId: 'claim-1',
+      productId: 100n,
+      claimedQty: '2.000',
+      status: 'UNDER_REVIEW',
+    },
+  ];
+  locations: StockLocation[] = [
+    location(1n, 'INTERNAL', true),
+    location(2n, 'DAMAGED', false),
+    location(3n, 'CUSTODY', false),
+    location(9n, 'INTERNAL', true, 2n),
+  ];
+  lots = [{ id: 70n, productId: 100n }];
+  pickings: Array<StockPicking & { moves: NewPicking['moves'] }> = [];
+  quants = new Map<string, string>();
+  layers: Array<{
+    productId: bigint;
+    stockMoveId: bigint;
+    qty: string;
+    unitCostUsd: string;
+  }> = [];
+  products = new Map<
+    bigint,
+    { available: string; inCustody: string; damaged: string }
+  >();
+  sequence = 0n;
+  /** Set to make the next quant update fail, to test that nothing is kept. */
+  failOnQuant = false;
+
+  findPickingByPublicId(publicId: string) {
+    const found = this.pickings.find((p) => p.publicId === publicId);
+    return Promise.resolve(found ? strip(found) : null);
+  }
+
+  pickingTotals(_tx: Tx, pickingId: bigint) {
+    const picking = this.pickings.find((p) => p.id === pickingId)!;
+    return Promise.resolve(
+      new Map(picking.moves.map((m) => [m.productId, m.doneQty])),
+    );
+  }
+
+  listPickings(filter: { type?: string | null }, skip: number, take: number) {
+    return Promise.resolve(
+      this.pickings
+        .filter((p) => !filter.type || p.pickingType === filter.type)
+        .map(strip)
+        .slice(skip, skip + take),
+    );
+  }
+
+  findPurchase(publicId: string) {
+    const found = this.purchases.find((p) => p.publicId === publicId);
+    return Promise.resolve(
+      found ? { ...found, lines: found.lines.map((l) => ({ ...l })) } : null,
+    );
+  }
+
+  lockPurchase() {
+    return Promise.resolve();
+  }
+
+  findClaim(_tx: Tx, publicId: string) {
+    const claim = this.claims.find((c) => c.publicId === publicId);
+    if (!claim) return Promise.resolve(null);
+    const returned = this.pickings
+      .filter((p) => p.warrantyClaimId === claim.id)
+      .flatMap((p) => p.moves)
+      .reduce((sum, m) => sum.plus(m.doneQty), new Prisma.Decimal(0));
+    return Promise.resolve({ ...claim, returnedQty: returned.toString() });
+  }
+
+  lockClaim() {
+    return Promise.resolve();
+  }
+
+  findLocations(_tx: Tx, ids: bigint[]) {
+    return Promise.resolve(this.locations.filter((l) => ids.includes(l.id)));
+  }
+
+  findLots(_tx: Tx, ids: bigint[]) {
+    return Promise.resolve(this.lots.filter((l) => ids.includes(l.id)));
+  }
+
+  virtualLocation(_tx: Tx, warehouseId: bigint, type: 'SUPPLIER' | 'CUSTOMER') {
+    return Promise.resolve(
+      type === 'SUPPLIER' ? 900n + warehouseId : 950n + warehouseId,
+    );
+  }
+
+  reasonId(_tx: Tx, code: string) {
+    return Promise.resolve(code === 'PURCHASE_IN' ? 1n : 2n);
+  }
+
+  nextPickingSequence() {
+    return Promise.resolve(++this.sequence);
+  }
+
+  createPicking(_tx: Tx, data: NewPicking) {
+    const id = BigInt(this.pickings.length + 1);
+    const picking = {
+      id,
+      publicId: data.publicId ?? `pick-${id}`,
+      pickingNumber: data.pickingNumber,
+      pickingType: data.pickingType,
+      status: 'COMPLETED',
+      sourceLocationId: data.sourceLocationId,
+      destLocationId: data.destLocationId,
+      purchaseId: data.purchaseId,
+      saleId: null,
+      warrantyClaimId: data.warrantyClaimId,
+      inventoryCountId: null,
+      reasonId: data.reasonId,
+      createdBy: data.createdBy,
+      approvedBy: null,
+      approvalReason: null,
+      createdAt: new Date(),
+      completedAt: new Date(),
+      updatedAt: new Date(),
+      moves: data.moves,
+    } as StockPicking & { moves: NewPicking['moves'] };
+    this.pickings.push(picking);
+    return Promise.resolve({
+      picking: strip(picking),
+      moveIds: new Map(
+        data.moves.map((m, i) => [m.productId, id * 100n + BigInt(i)]),
+      ),
+    });
+  }
+
+  addReceivedQty(_tx: Tx, purchaseLineId: bigint, qty: string) {
+    const line = this.purchases
+      .flatMap((p) => p.lines)
+      .find((l) => l.purchaseLineId === purchaseLineId)!;
+    line.receivedQty = new Prisma.Decimal(line.receivedQty)
+      .plus(qty)
+      .toString();
+    return Promise.resolve();
+  }
+
+  setPurchaseStatus(_tx: Tx, id: bigint, status: string) {
+    this.purchases.find((p) => p.id === id)!.status = status;
+    return Promise.resolve();
+  }
+
+  addToQuant(
+    _tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ) {
+    if (this.failOnQuant) return Promise.reject(new Error('quant failed'));
+    const key = `${row.productId}|${row.locationId}|${row.lotId ?? ''}|${row.condition}`;
+    this.quants.set(
+      key,
+      new Prisma.Decimal(this.quants.get(key) ?? 0).plus(row.qty).toString(),
+    );
+    return Promise.resolve();
+  }
+
+  createLayer(
+    _tx: Tx,
+    row: {
+      productId: bigint;
+      stockMoveId: bigint;
+      qty: string;
+      unitCostUsd: string;
+    },
+  ) {
+    this.layers.push(row);
+    return Promise.resolve();
+  }
+
+  recalcProducts(_tx: Tx, productIds: bigint[]) {
+    for (const productId of productIds) {
+      const sum = (pick: (locationId: bigint, condition: string) => boolean) =>
+        [...this.quants]
+          .filter(([key]) => {
+            const [p, l, , c] = key.split('|');
+            return BigInt(p) === productId && pick(BigInt(l), c);
+          })
+          .reduce((total, [, qty]) => total.plus(qty), new Prisma.Decimal(0))
+          .toString();
+      const sellable = (locationId: bigint) =>
+        this.locations.find((l) => l.id === locationId)?.isSellable ?? false;
+      this.products.set(productId, {
+        available: sum((l, c) => c === 'AVAILABLE' && sellable(l)),
+        inCustody: sum((_l, c) => c === 'IN_CUSTODY'),
+        damaged: sum((_l, c) => c === 'DAMAGED'),
+      });
+    }
+    return Promise.resolve();
+  }
+}
+
+function strip(picking: StockPicking & { moves?: unknown }): StockPicking {
+  const { moves: _moves, ...rest } = picking;
+  return rest;
+}
