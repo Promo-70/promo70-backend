@@ -32,13 +32,17 @@ export class FakeStockRepository implements StockRepository {
   async findProductIdsByCode(code: string) {
     this.record('findProductIdsByCode', code);
     return this.products
-      .filter((p) => [p.oemCode, ...p.alternateCodes].some((c) => normalizeCode(c) === code))
+      .filter((p) =>
+        [p.oemCode, ...p.alternateCodes].some((c) => normalizeCode(c) === code),
+      )
       .map((p) => p.id);
   }
 
   async findProducts(ids: bigint[]) {
     // Fresh copies on every call, like the database returns.
-    return this.products.filter((p) => ids.includes(p.id)).map((p) => ({ ...p }));
+    return this.products
+      .filter((p) => ids.includes(p.id))
+      .map((p) => ({ ...p }));
   }
 
   async findEquivalences(ids: bigint[]) {
@@ -69,7 +73,9 @@ export class FakeStockRepository implements StockRepository {
   }
 
   async findUniversalProductIds(categoryIds?: bigint[]) {
-    return this.universalIds.filter((id) => !categoryIds || categoryIds.includes(this.categoryOf(id)));
+    return this.universalIds.filter(
+      (id) => !categoryIds || categoryIds.includes(this.categoryOf(id)),
+    );
   }
 
   async findLatestRate() {
@@ -84,16 +90,21 @@ export class FakeStockRepository implements StockRepository {
   }
 
   async findModels(brandId: bigint) {
-    return this.models.filter((m) => m.brandId === brandId).map(({ id, name }) => ({ id, name }));
+    return this.models
+      .filter((m) => m.brandId === brandId)
+      .map(({ id, name }) => ({ id, name }));
   }
 
   async findYearRanges(modelId: bigint) {
-    return this.cars.filter((c) => c.modelId === modelId).map(({ yearFrom, yearTo }) => ({ yearFrom, yearTo }));
+    return this.cars
+      .filter((c) => c.modelId === modelId)
+      .map(({ yearFrom, yearTo }) => ({ yearFrom, yearTo }));
   }
 
   private categoryOf(productId: bigint) {
     const product = this.products.find((p) => p.id === productId);
-    if (!product) throw new Error(`Product ${productId} is not loaded in the fake`);
+    if (!product)
+      throw new Error(`Product ${productId} is not loaded in the fake`);
     return product.category.id;
   }
 }

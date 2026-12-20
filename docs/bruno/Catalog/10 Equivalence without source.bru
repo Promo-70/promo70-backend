@@ -1,0 +1,57 @@
+meta {
+  name: Equivalence without source
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateEquivalence($data: ProductEquivalenceCreateInput!) {
+    createProductEquivalence(data: $data) {
+      id
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "data": {
+      "productId": "{{productId}}",
+      "equivalentProductId": "{{equivalentProductId}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq technicalSourceId
+  res.body.errors[0].extensions.details.reason: eq REQUIRED
+}
+
+docs {
+  # Equivalence without a technical source (expected error)
+
+  Every equivalence, alternate code and compatibility needs a technical source (RN-02). Without `technicalSourceId` nothing is saved and the API names the missing field:
+
+  ```json
+  {
+    "message": "Este campo es obligatorio.",
+    "extensions": {
+      "code": "VAL-001",
+      "details": { "field": "technicalSourceId", "reason": "REQUIRED" }
+    }
+  }
+  ```
+
+  With a source that is not active (unpublished, or control queries not approved) the reason is `INVALID`.
+}

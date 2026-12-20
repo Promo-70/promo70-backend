@@ -10,10 +10,17 @@ docs {
 
   ## Access
 
-  Open without sign-in until role permissions exist. Operations that record their author need `Authorization: Bearer <accessToken>` (run Auth > Login first), because `created_by` / `verified_by` must name a real user:
+  Every operation needs `Authorization: Bearer <accessToken>`: select the **Catalogo** environment and run Auth > Login first (user `catalogo`, created by `pnpm db:seed:dev`).
 
-  - `createProductAlternateCode`, `createProductEquivalence` (author)
-  - `createProductCompatibility`, `updateProductCompatibility` (verifier)
+  - Reads (`productCategories`, `products`, links): `catalog.<entity>.read`. VENDEDOR and ALMACENISTA read the whole catalog; CAJERO reads products and categories.
+  - Writes: `catalog.<entity>.create|update|delete` (role CATALOGO, GERENTE or ADMIN). Without the permission: `FORBIDDEN`; without a token: `UNAUTHENTICATED`.
+  - `Product.costUsd` needs `pricing.cost.read` (null otherwise).
+
+  ## Change history
+
+  Every create, update and delete of categories, products, alternate codes, equivalences and compatibilities writes an `AuditLog` row in the same transaction: user, date, `oldValues` (full row before; empty on create) and `newValues` (full row after; empty on delete). If the entry cannot be written, the change is rolled back.
+
+  An active product shows up right away in the public search (Stock > Search by code / by vehicle). A `SPECIFIC` product without compatibilities does not appear in the search by vehicle.
 
   ## Operations
 
@@ -34,7 +41,7 @@ docs {
   - **Alternate code**: stored uppercased, unique per product and brand, and different from the product's own OEM code (ignoring spaces and hyphens).
   - **Equivalence**: between two different products. A pair cannot be repeated, and when either direction is bidirectional the reverse cannot be added.
   - **Compatibility**: only for `SPECIFIC` products; exactly one of `carId` or `engineId`. `determinantVariableValue` is required when the product category defines a determinant variable (RN-01) and must be empty otherwise. To change the product or the vehicle, delete it and create another.
-  - Every link needs an **active** technical source (`technicalSourceId`, RN-02).
+  - Every link needs an **active** technical source (`technicalSourceId`, RN-02): missing is `REQUIRED`, unpublished or without approved control queries is `INVALID`, on create and on update.
   - Deleting a category or a product in use fails with `FOREIGN_KEY`: deactivate it (`isActive: false`) instead.
 
   ## Errors
@@ -43,7 +50,8 @@ docs {
   |---|---|---|
   | Missing or invalid field, or a reference that does not exist | `VAL-001` | `details: { field, reason: REQUIRED or INVALID }` |
   | Unique value already used | `CONFLICT` | `details: { field }` |
-  | Author needed and no token sent | `UNAUTHENTICATED` | |
+  | No token sent | `UNAUTHENTICATED` | |
+  | Signed in without the catalog permission | `FORBIDDEN` | |
   | Record to update or delete does not exist | `NOT_FOUND` | |
   | Record in use | `FOREIGN_KEY` | |
 }

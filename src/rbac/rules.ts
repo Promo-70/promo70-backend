@@ -56,6 +56,39 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
   'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
 
+  // Official rate (GC-01); Query.currentRate is public
+  'Query.rates': ['pricing.rate.read'],
+  'Mutation.registerRate': ['pricing.rate.register'],
+  'Mutation.syncBcvRate': ['pricing.rate.register'],
+  'Mutation.updateRate': ['pricing.rate.update'],
+
+  // Purchasing (SE-05)
+  'Query.repositionSuggestions': ['purchasing.suggestion.read'],
+  'Query.purchaseOrders': ['purchasing.order.read'],
+  'Query.purchaseOrder': ['purchasing.order.read'],
+  'Query.suppliers': ['purchasing.supplier.read'],
+  'Mutation.issuePurchaseOrder': ['purchasing.order.create'],
+  'Mutation.updateSupplierTerms': ['purchasing.supplier.update'],
+  // Approval (SE-06); above PURCHASE_APPROVAL_LIMIT_USD the service also asks for purchasing.order.approve.unlimited
+  'Query.pendingPurchaseOrders': ['purchasing.order.read'],
+  'Mutation.approvePurchaseOrder': ['purchasing.order.approve'],
+  'Mutation.rejectPurchaseOrder': ['purchasing.order.approve'],
+
+  // Assistant review (SE-02); askAssistant and confirmAssistantCandidate are public
+  'Query.assistantQueries': ['assistant.query.read'],
+
+  // Receipts (SE-07)
+  'Query.purchaseReceiptPreview': ['inventory.receipt.read'],
+  'Query.stockPickings': ['inventory.receipt.read'],
+  'Mutation.receivePurchase': ['inventory.receipt.create'],
+  'Mutation.receiveReturn': ['inventory.receipt.create'],
+
+  // Business parameters (PL-17)
+  'Query.systemParameters': [P.security.systemParameter.read],
+  'Query.systemParameter': [P.security.systemParameter.read],
+  'Mutation.updateSystemParameter': [P.security.systemParameter.update],
+  'Mutation.deleteRate': ['pricing.rate.delete'],
+
   // Price lists
   'Query.priceLists': [P.pricing.priceList.read],
   'Query.priceListsCount': [P.pricing.priceList.read],

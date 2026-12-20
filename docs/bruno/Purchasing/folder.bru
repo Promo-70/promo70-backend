@@ -1,0 +1,22 @@
+meta {
+  name: Purchasing
+  seq: 9
+}
+
+docs {
+  # Purchasing (SE-05)
+
+  - **Suggestions:** active reposition rules of active products whose sellable stock (AVAILABLE, in `is_sellable` locations of the rule's warehouse, net of reservations) is below `min_qty`. Suggested quantity: `max_qty - (available + pending)`, where pending is ordered and not received on APPROVED and PARTIALLY_RECEIVED orders.
+  - **Issue:** creates Purchase and PurchaseLine as `PENDING_APPROVAL`. Stock does not change. The order number comes from a database sequence (`OC-000001`). Totals are the exact sum of line subtotals (taxes on purchases: 0 for now). In bolivars it stores the rate in force. A retry with the same `publicId` returns the same order. Approvers are notified (log until the notification service, PL-18, exists).
+  - **Approval** is SE-06 and **receipt** is SE-07.
+  - The generic CRUD of Purchase and PurchaseLine is gone; reposition rules keep theirs.
+  - Unit costs are hidden (null) without `pricing.cost.read`.
+
+  | Operation | Permission | Roles |
+  |---|---|---|
+  | `repositionSuggestions` | `purchasing.suggestion.read` | GERENTE, ALMACENISTA |
+  | `purchaseOrders`, `purchaseOrder` | `purchasing.order.read` | GERENTE, ALMACENISTA |
+  | `suppliers` | `purchasing.supplier.read` | GERENTE, ALMACENISTA |
+  | `issuePurchaseOrder` | `purchasing.order.create` | GERENTE |
+  | `updateSupplierTerms` | `purchasing.supplier.update` | GERENTE |
+}

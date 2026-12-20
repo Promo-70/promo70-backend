@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { StockPickingCreateInput, StockPickingUpdateInput, StockPickingWhereInput } from '../inputs.js';
 import { StockPicking, StockLocation, Purchase, Sale, WarrantyClaim, StockInventoryCount, ReasonStockMove, User, StockMove } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => StockPicking)
 export class StockPickingResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [StockPicking], { name: "stockPickings" })
-  stockPickings(
-    @Args('where', { type: () => StockPickingWhereInput, nullable: true }) where?: StockPickingWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("stockPicking", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "stockPickingsCount" })
-  stockPickingsCount(@Args('where', { type: () => StockPickingWhereInput, nullable: true }) where?: StockPickingWhereInput) {
-    return this.crud.count("stockPicking", where);
-  }
-
-  @Query(() => StockPicking, { name: "stockPicking", nullable: true })
-  stockPicking(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("stockPicking", id);
-  }
-
-  @Mutation(() => StockPicking, { name: "createStockPicking" })
-  createStockPicking(@Args('data', { type: () => StockPickingCreateInput }) data: StockPickingCreateInput) {
-    return this.crud.create("stockPicking", data);
-  }
-
-  @Mutation(() => StockPicking, { name: "updateStockPicking" })
-  updateStockPicking(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => StockPickingUpdateInput }) data: StockPickingUpdateInput,
-  ) {
-    return this.crud.update("stockPicking", id, data, true);
-  }
-
-  @Mutation(() => StockPicking, { name: "deleteStockPicking" })
-  deleteStockPicking(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("stockPicking", id);
-  }
 
   @ResolveField("sourceLocation", () => StockLocation)
   sourceLocation(@Parent() parent: StockPicking) {

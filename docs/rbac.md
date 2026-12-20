@@ -11,7 +11,7 @@ El control de acceso usa un único motor central (`src/rbac/`):
 | `src/rbac/public-routes.ts` | Única fuente de verdad de coordenadas GraphQL públicas (`PUBLIC_COORDINATES`) y rutas REST públicas (`PUBLIC_HTTP_ROUTES`). |
 | `src/rbac/generated/permissions.ts` | Generado desde el DBML: constantes tipadas `P.<módulo>.<entidad>.<acción>` y `GENERATED_PERMISSIONS`. |
 | `src/rbac/generated/rules.ts` | Generado desde el DBML: reglas CRUD (`Query.*` / `Mutation.*`) de todas las tablas no gestionadas por un módulo propio. |
-| `src/rbac/rules.ts` | Reglas manuales para módulos propios (`auth`, `catalog`, `price-lists`, `rbac`) y campos sensibles (`Product.costUsd`). |
+| `src/rbac/rules.ts` | Reglas manuales para módulos propios (`auth`, `catalog`, `price-lists`, `pricing`, `rbac`) y campos sensibles (`Product.costUsd`). |
 | `src/rbac/rbac.engine.ts` | Combina `GENERATED_RULES` + `MANUAL_RULES` (detiene el arranque si hay conflictos) y evalúa reglas con comodines. |
 | `src/rbac/rbac.guard.ts` | `APP_GUARD` que protege operaciones raíz (`Query.*`, `Mutation.*`), ejecutándose después de `AppAuthenticationGuard`. |
 | `src/rbac/rbac.audit.ts` | Audita al arrancar que toda query/mutation tenga regla o sea pública (`WARN` en dev, `Error` en producción). |

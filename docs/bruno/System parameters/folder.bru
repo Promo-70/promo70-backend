@@ -1,0 +1,28 @@
+meta {
+  name: System parameters
+  seq: 8
+}
+
+docs {
+  # Business parameters (PL-17)
+
+  Only the keys of the catalog in `src/system-parameters/system-parameters.rules.ts` exist; the API creates no keys and the generic CRUD is gone. The seed inserts missing keys without overwriting changed values.
+
+  | Key | Type | Rule | Seed value (to confirm with the business) |
+  |---|---|---|---|
+  | `QUOTE_VALIDITY_DAYS` | INT | 1 to 365 | 15 |
+  | `RESERVATION_TTL_MINUTES` | INT | 1 to 10080 | 60 |
+  | `CASH_DIFF_TOLERANCE_USD` | DECIMAL | >= 0, 2 decimals | 1.00 |
+  | `CASH_DIFF_TOLERANCE_VES` | DECIMAL | >= 0, 2 decimals | 50.00 |
+  | `BUSINESS_CONTACT_INFO` | JSON | `{"phone","email","address"}`, all filled | placeholders |
+  | `OFFLINE_MAX_TTL_HOURS` | INT | 1 to 720 | 72 |
+
+  - A change applies to new operations only: each module copies the value into its record when it creates it.
+  - Every change needs a reason and writes an `AuditLog` row (old value, new value, user, reason) in the same transaction.
+
+  | Operation | Permission |
+  |---|---|
+  | `systemParameters`, `systemParameter(key)` | `security.systemParameter.read` (GERENTE, ADMIN) |
+  | `updateSystemParameter(input)` | `security.systemParameter.update` (GERENTE, ADMIN) |
+  | `updateProductCategory` changing `warrantyCoverageDays` | `security.systemParameter.update` |
+}

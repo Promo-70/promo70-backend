@@ -1,0 +1,45 @@
+meta {
+  name: Reject purchase order
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RejectPurchaseOrder($publicId: ID!, $reason: String) {
+    rejectPurchaseOrder(publicId: $publicId, reason: $reason) {
+      publicId
+      status
+      reviewReason
+      reviewedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{purchasePublicId}}",
+    "reason": "Precio por encima del mercado"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.rejectPurchaseOrder.status: eq REJECTED
+}
+
+docs {
+  # rejectPurchaseOrder(publicId, reason)
+
+  Needs `purchasing.order.approve`. The reason is stored in `reviewReason` and in the audit log. Issue a new order first (02): an order already approved answers `CONFLICT`.
+}

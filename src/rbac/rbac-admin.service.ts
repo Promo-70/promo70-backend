@@ -9,7 +9,26 @@ import { RbacService } from './rbac.service.js';
 import type { RbacContext } from './rbac.types.js';
 import { expandPermissions } from './wildcards.js';
 
-const EXTRA_CONCRETE_PERMISSIONS = ['rbac.manage', 'pricing.cost.read'] as const;
+const EXTRA_CONCRETE_PERMISSIONS = [
+  'rbac.manage',
+  'pricing.cost.read',
+  'pricing.cost.update',
+  'pricing.price.update',
+  'pricing.rate.read',
+  'pricing.rate.register',
+  'pricing.rate.update',
+  'pricing.rate.delete',
+  'purchasing.suggestion.read',
+  'purchasing.order.read',
+  'purchasing.order.create',
+  'purchasing.supplier.read',
+  'purchasing.supplier.update',
+  'purchasing.order.approve',
+  'purchasing.order.approve.unlimited',
+  'inventory.receipt.read',
+  'inventory.receipt.create',
+  'assistant.query.read',
+] as const;
 
 @Injectable()
 export class RbacAdminService {

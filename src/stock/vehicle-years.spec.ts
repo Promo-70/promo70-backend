@@ -14,7 +14,9 @@ describe('vehicleYears', () => {
   });
 
   it('an open range runs until next year', () => {
-    expect(vehicleYears([{ yearFrom: 2024, yearTo: null }], 2026)).toEqual([2027, 2026, 2025, 2024]);
+    expect(vehicleYears([{ yearFrom: 2024, yearTo: null }], 2026)).toEqual([
+      2027, 2026, 2025, 2024,
+    ]);
   });
 
   it('without cars there are no years', () => {

@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { PurchaseCreateInput, PurchaseUpdateInput, PurchaseWhereInput } from '../inputs.js';
 import { Purchase, Partner, Currency, Rate, User, StockPicking, PurchaseLine, Invoice } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => Purchase)
 export class PurchaseResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [Purchase], { name: "purchases" })
-  purchases(
-    @Args('where', { type: () => PurchaseWhereInput, nullable: true }) where?: PurchaseWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("purchase", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "purchasesCount" })
-  purchasesCount(@Args('where', { type: () => PurchaseWhereInput, nullable: true }) where?: PurchaseWhereInput) {
-    return this.crud.count("purchase", where);
-  }
-
-  @Query(() => Purchase, { name: "purchase", nullable: true })
-  purchase(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("purchase", id);
-  }
-
-  @Mutation(() => Purchase, { name: "createPurchase" })
-  createPurchase(@Args('data', { type: () => PurchaseCreateInput }) data: PurchaseCreateInput) {
-    return this.crud.create("purchase", data);
-  }
-
-  @Mutation(() => Purchase, { name: "updatePurchase" })
-  updatePurchase(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => PurchaseUpdateInput }) data: PurchaseUpdateInput,
-  ) {
-    return this.crud.update("purchase", id, data, true);
-  }
-
-  @Mutation(() => Purchase, { name: "deletePurchase" })
-  deletePurchase(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("purchase", id);
-  }
 
   @ResolveField("supplier", () => Partner)
   supplier(@Parent() parent: Purchase) {

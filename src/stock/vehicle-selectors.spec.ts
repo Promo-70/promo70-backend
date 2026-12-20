@@ -12,15 +12,29 @@ describe('StockService: vehicle selectors', () => {
   });
 
   it('models require the brand', async () => {
-    await expectValidationError(service.vehicleModels(null), 'brandId', 'REQUIRED');
+    await expectValidationError(
+      service.vehicleModels(null),
+      'brandId',
+      'REQUIRED',
+    );
   });
 
   it('years require the model', async () => {
-    await expectValidationError(service.vehicleYears(null), 'modelId', 'REQUIRED');
+    await expectValidationError(
+      service.vehicleYears(null),
+      'modelId',
+      'REQUIRED',
+    );
   });
 
   it('model years come from its cars year ranges', async () => {
-    const base = { engineId: 1n, brandId: 1n, transmission: null, driveType: null, versionTrim: null };
+    const base = {
+      engineId: 1n,
+      brandId: 1n,
+      transmission: null,
+      driveType: null,
+      versionTrim: null,
+    };
     const engine = { code: 'X', displacementL: '1.6', fuelType: 'GASOLINE' };
     repo.cars.push(
       { ...base, id: 1n, modelId: 10n, yearFrom: 2003, yearTo: 2004, engine },

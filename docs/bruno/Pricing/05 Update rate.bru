@@ -1,0 +1,48 @@
+meta {
+  name: Update rate
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdateRate($id: BigInt!, $input: UpdateRateInput!) {
+    updateRate(id: $id, input: $input) {
+      id
+      rateValue
+      effectiveDate
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{rateId}}",
+    "input": {
+      "rateValue": "947.402800"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # updateRate
+
+  Corrects a rate typed or read wrong (`rateValue`, `effectiveDate`; only the fields sent change). Needs `pricing.rate.update` (Gerente environment). The change is audited with the old and new value.
+
+  - Once a sale, purchase, invoice or payment uses the rate: `CONFLICT` on `id`. Register a new rate instead.
+  - Moving it to a date that already has a rate: `CONFLICT` on `effectiveDate`.
+}

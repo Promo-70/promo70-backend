@@ -1,0 +1,38 @@
+meta {
+  name: Confirm candidate
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation ConfirmCandidate($queryId: ID!, $productId: ID!) {
+    confirmAssistantCandidate(queryId: $queryId, productId: $productId) {
+      queryId
+      productId
+      confirmed
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "queryId": "{{assistantQueryId}}",
+    "productId": "{{productPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  # confirmAssistantCandidate(queryId, productId)
+
+  The customer's explicit choice of a suggested part. A part that was not suggested is `VAL-001` on `productId`. Another part after a choice is `CONFLICT`. A customer's question can only be confirmed with that customer's token; otherwise it is `NOT_FOUND`. With the default gateway there are no candidates, so this answers `VAL-001`.
+}

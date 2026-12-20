@@ -1,0 +1,41 @@
+meta {
+  name: Parameters
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query SystemParameters {
+    systemParameters {
+      paramKey
+      paramValue
+      dataType
+      description
+      updatedAt
+      updatedByUser {
+        username
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # systemParameters
+
+  Every parameter with its value, type, description and last change. Needs `security.systemParameter.read` (Gerente environment). `systemParameter(key: "QUOTE_VALIDITY_DAYS")` reads one.
+}

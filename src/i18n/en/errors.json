@@ -30,7 +30,8 @@
     "alternateCodeTaken": "The product already has that alternate code for that brand.",
     "equivalenceExists": "The equivalence between those products already exists.",
     "compatibilityExists": "That compatibility already exists for the product.",
-    "universalWithCompatibilities": "A product with compatibilities cannot be universal. Delete its compatibilities first."
+    "universalWithCompatibilities": "A product with compatibilities cannot be universal. Delete its compatibilities first.",
+    "warrantyForbidden": "You are not allowed to change the warranty coverage."
   },
   "priceList": {
     "codeTaken": "Another price list already uses that code.",
@@ -43,5 +44,36 @@
   },
   "stock": {
     "insufficient": "There is not enough stock of the part for this operation."
+  },
+  "pricing": {
+    "rateDateTaken": "A rate with another value is already registered for that date.",
+    "currencyMissing": "Currencies USD and VES are missing: run the seed.",
+    "priceForbidden": "You are not allowed to change the price.",
+    "costForbidden": "You are not allowed to change the cost.",
+    "rateInUse": "That rate is already used by sales, purchases, invoices or payments: it cannot be changed or deleted. Register a new rate.",
+    "quoteRequired": "This part has no published price: request a quote."
+  },
+  "systemParameters": {
+    "missing": "Parameter {key} is missing: run the seed."
+  },
+  "purchasing": {
+    "supplierNotActive": "The supplier does not exist, is inactive or is not a supplier.",
+    "rateMissing": "There is no official rate for an order in bolivars.",
+    "approvalLimit": "The order total is above your approval limit.",
+    "alreadyDecided": "The order is no longer waiting for approval."
+  },
+  "inventory": {
+    "documentRequired": "A receipt needs a purchase order or a warranty claim.",
+    "locationNotAllowed": "The location does not match the condition: good units go to a sellable internal location, damaged units to a damaged location and warranty units to a custody location.",
+    "exceedsOrdered": "The quantity received is above what is still to be received.",
+    "notReceivable": "The order is neither approved nor partially received.",
+    "claimClosed": "The warranty claim is already closed.",
+    "returnCondition": "Returned goods can only be in custody or damaged."
+  },
+  "assistant": {
+    "abstain": "There is not enough documented information to suggest a part.",
+    "lowConfidence": "These suggestions have low confidence: check the code before buying.",
+    "fallback": "The assistant is not available right now. Search by code or by vehicle.",
+    "alreadyChosen": "Another part was already confirmed for this query."
   }
 }

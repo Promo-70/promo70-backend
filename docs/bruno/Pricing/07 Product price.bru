@@ -1,0 +1,50 @@
+meta {
+  name: Product price
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query ProductPrice($productId: ID!, $quantity: Float) {
+    productPrice(productId: $productId, quantity: $quantity) {
+      usd
+      ves
+      rateValue
+      rateDate
+      quoteRequired
+      quoteMessage
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "productId": "{{productPublicId}}",
+    "quantity": 1
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # productPrice
+
+  Public. Price of a part (public id) in USD and VES, with the rate used and its date (GC-02).
+
+  - **Visitor (no token):** `Product.priceUsd`.
+  - **Customer (send `Authorization: Bearer <token>`):** follows the price list of the customer's partner, or else the list of their customer category (only lists active and in force), with volume rules (`quantity`). An invalid or expired token is `UNAUTHENTICATED`.
+  - `ves` = `usd` × `rateValue`, 2 decimals, half up. Without a rate: `ves`, `rateValue` and `rateDate` are null.
+  - No price (0): `quoteRequired: true`, no amounts, and `quoteMessage` asks to request a quote.
+  - `quantity` must be greater than 0 (`VAL-001`); an unknown or inactive part is `NOT_FOUND`.
+
+  `rateValue` is the value a sale freezes in `Sale.exchange_rate_ves` (GC-03).
+}

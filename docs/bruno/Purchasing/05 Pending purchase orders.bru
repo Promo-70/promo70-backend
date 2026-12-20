@@ -1,0 +1,52 @@
+meta {
+  name: Pending purchase orders
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query PendingPurchaseOrders {
+    pendingPurchaseOrders(take: 20) {
+      publicId
+      orderNumber
+      supplierId
+      currencyId
+      justification
+      totalUsd
+      createdBy
+      purchaseLines {
+        productId
+        orderedQty
+        unitCostUsd
+        subtotalUsd
+      }
+      history {
+        action
+        username
+        reason
+        createdAt
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # pendingPurchaseOrders(skip, take)
+
+  Orders waiting for approval, newest first, with supplier, lines, estimated cost and justification. Needs `purchasing.order.read`.
+}

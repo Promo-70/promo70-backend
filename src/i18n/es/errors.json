@@ -30,7 +30,8 @@
     "alternateCodeTaken": "El producto ya tiene ese código alterno para esa marca.",
     "equivalenceExists": "La equivalencia entre esos productos ya existe.",
     "compatibilityExists": "Esa compatibilidad ya existe para el producto.",
-    "universalWithCompatibilities": "Un producto con compatibilidades no puede ser universal. Elimina primero sus compatibilidades."
+    "universalWithCompatibilities": "Un producto con compatibilidades no puede ser universal. Elimina primero sus compatibilidades.",
+    "warrantyForbidden": "No tienes permiso para cambiar la cobertura de garantía."
   },
   "priceList": {
     "codeTaken": "Otra lista de precios ya usa ese código.",
@@ -43,5 +44,36 @@
   },
   "stock": {
     "insufficient": "No hay existencias suficientes del repuesto para esta operación."
+  },
+  "pricing": {
+    "rateDateTaken": "Ya hay una tasa registrada para esa fecha con otro valor.",
+    "currencyMissing": "Faltan las monedas USD y VES: ejecuta el seed.",
+    "priceForbidden": "No tienes permiso para cambiar el precio.",
+    "costForbidden": "No tienes permiso para cambiar el costo.",
+    "rateInUse": "Esa tasa ya se usó en ventas, compras, facturas o pagos: no se puede cambiar ni borrar. Registra una tasa nueva.",
+    "quoteRequired": "Este repuesto no tiene precio publicado: solicita una cotización."
+  },
+  "systemParameters": {
+    "missing": "Falta el parámetro {key}: ejecuta el seed."
+  },
+  "purchasing": {
+    "supplierNotActive": "El proveedor no existe, está inactivo o no es proveedor.",
+    "rateMissing": "No hay tasa oficial registrada para una orden en bolívares.",
+    "approvalLimit": "El monto de la orden supera tu límite de aprobación.",
+    "alreadyDecided": "La orden ya no está pendiente de aprobación."
+  },
+  "inventory": {
+    "documentRequired": "La recepción necesita una orden de compra o un expediente de garantía.",
+    "locationNotAllowed": "La ubicación no corresponde a la condición de la mercancía: lo vendible va a una ubicación interna vendible, lo dañado a una de dañados y lo de garantía a una de custodia.",
+    "exceedsOrdered": "La cantidad recibida supera lo pendiente por recibir.",
+    "notReceivable": "La orden no está aprobada ni parcialmente recibida.",
+    "claimClosed": "El expediente de garantía ya está cerrado.",
+    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada."
+  },
+  "assistant": {
+    "abstain": "No dispongo de información documentada suficiente para sugerir una pieza.",
+    "lowConfidence": "Estas sugerencias tienen poca confianza: verifica el código antes de comprar.",
+    "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
+    "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
   }
 }

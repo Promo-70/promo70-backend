@@ -1,0 +1,49 @@
+meta {
+  name: Receive return
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReceiveReturn($input: ReceiveReturnInput!) {
+    receiveReturn(input: $input) {
+      id
+      publicId
+      pickingNumber
+      pickingType
+      status
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{$randomUUID}}",
+      "warrantyClaimId": "{{warrantyClaimPublicId}}",
+      "destLocationId": "{{custodyLocationId}}",
+      "lines": [{ "productId": "{{productId}}", "doneQty": "1" }]
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # receiveReturn
+
+  Goods returned against a warranty claim. They stay IN_CUSTODY (default) or DAMAGED, in a CUSTODY or DAMAGED location; never more than `claimedQty` across returns. A claim REJECTED or RESOLVED answers `CONFLICT`.
+}

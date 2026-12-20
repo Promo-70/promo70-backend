@@ -1,0 +1,67 @@
+meta {
+  name: Ask assistant
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query AskAssistant($input: AskAssistantInput!) {
+    askAssistant(input: $input) {
+      queryId
+      status
+      clarification
+      message
+      lowConfidence
+      fallback
+      fallbackOperations
+      candidates {
+        confidence
+        suggestion
+        product {
+          id
+          oemCode
+          name
+          manufacturerBrand
+          availability
+        }
+        sources {
+          title
+          version
+          page
+          section
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "text": "pastillas de freno delanteras para Corolla 2008 1.8",
+      "channel": "WEB"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.askAssistant;
+  if (data) bru.setEnvVar("assistantQueryId", data.queryId);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # askAssistant(input)
+
+  Public, no token needed. With the default gateway (AI not delivered yet) the answer is `fallback = true` with `fallbackOperations = [searchByCode, searchByVehicle]`. Empty text or more than 1000 characters: `VAL-001` on `text`. Saves `assistantQueryId`.
+}

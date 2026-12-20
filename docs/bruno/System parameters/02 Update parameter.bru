@@ -1,0 +1,50 @@
+meta {
+  name: Update parameter
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdateSystemParameter($input: UpdateSystemParameterInput!) {
+    updateSystemParameter(input: $input) {
+      paramKey
+      paramValue
+      updatedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "key": "QUOTE_VALIDITY_DAYS",
+      "value": "15",
+      "reason": "Vigencia acordada con ventas"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # updateSystemParameter
+
+  Needs `security.systemParameter.update` (Gerente environment). `value` is text: an integer, an amount (`"1.50"`) or JSON (`"{\"phone\":\"...\",\"email\":\"...\",\"address\":\"...\"}"`).
+
+  - Unknown key, empty or out-of-range value, or empty reason: `VAL-001` with `details.field` (`key`, `value` or `reason`).
+  - The same value again changes nothing.
+  - Applies to new operations only.
+}

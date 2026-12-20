@@ -1,0 +1,26 @@
+meta {
+  name: Assistant
+  seq: 11
+}
+
+docs {
+  # Parts assistant (SE-02)
+
+  - **`askAssistant`:** public. A visitor or a customer describes the part, optionally with the vehicle.
+    - The backend asks the AI team's gateway and checks each candidate: the product must be active and cite a chunk of an active, not retired TechnicalSource.
+    - It keeps at most 5 candidates, by confidence.
+    - Status from the best confidence: below 0.50 is ABSTAIN with a message; 0.50 to 0.70 is ANSWER with `lowConfidence`; above 0.70 is ANSWER.
+    - CLARIFY asks first and lists no parts.
+  - **Candidates** have `suggestion = true` and no confirmed-compatibility block.
+  - **Fallback:** when the assistant takes more than 10 s or fails, the answer has `fallback = true` and offers `searchByCode` and `searchByVehicle`. Never a technical error.
+  - **Stored questions:** every question becomes an AssistantQuery row with status, candidates, `trace_id` and `response_ms`.
+  - **`confirmAssistantCandidate`:** the customer's explicit choice (chosenProductId).
+    - Only a part that was suggested, and only by the owner of the question (for a visitor: whoever has the `queryId`).
+    - The same part again is fine; another part is `CONFLICT`.
+  - Until the AI team delivers, the default gateway is unavailable, so every question falls back.
+
+  | Operation | Access |
+  |---|---|
+  | `askAssistant`, `confirmAssistantCandidate` | Public (a token identifies the customer) |
+  | `assistantQueries` | `assistant.query.read` (GERENTE, CATALOGO) |
+}

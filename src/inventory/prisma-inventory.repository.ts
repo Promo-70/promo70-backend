@@ -1,0 +1,292 @@
+import { Injectable } from '@nestjs/common';
+import type { Tx } from '../common/transaction.js';
+import {
+  Prisma,
+  type ItemCondition,
+  type PickingStatus,
+  type PickingType,
+} from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  InventoryRepository,
+  NewPicking,
+} from './inventory.repository.js';
+
+const REASONS = {
+  PURCHASE_IN: 'Entrada por compra',
+  WARRANTY_CUSTODY: 'Custodia por devolución en garantía',
+} as const;
+
+const VIRTUAL = {
+  SUPPLIER: { suffix: 'PROV', name: 'Proveedores (virtual)' },
+  CUSTOMER: { suffix: 'CLI', name: 'Clientes (virtual)' },
+} as const;
+
+@Injectable()
+export class PrismaInventoryRepository implements InventoryRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findPickingByPublicId(publicId: string, tx?: Tx) {
+    return (tx ?? this.prisma).stockPicking.findUnique({ where: { publicId } });
+  }
+
+  async pickingTotals(tx: Tx, pickingId: bigint) {
+    const moves = await tx.stockMove.findMany({
+      where: { pickingId },
+      select: { productId: true, doneQty: true },
+    });
+    return new Map(moves.map((m) => [m.productId, m.doneQty.toString()]));
+  }
+
+  listPickings(
+    filter: { type?: PickingType | null; status?: PickingStatus | null },
+    skip: number,
+    take: number,
+  ) {
+    return this.prisma.stockPicking.findMany({
+      where: {
+        ...(filter.type ? { pickingType: filter.type } : {}),
+        ...(filter.status ? { status: filter.status } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take,
+    });
+  }
+
+  async findPurchase(publicId: string, tx?: Tx) {
+    const purchase = await (tx ?? this.prisma).purchase.findUnique({
+      where: { publicId },
+      select: {
+        id: true,
+        publicId: true,
+        status: true,
+        purchaseLines: { orderBy: { id: 'asc' } },
+      },
+    });
+    if (!purchase) return null;
+    return {
+      id: purchase.id,
+      publicId: purchase.publicId,
+      status: purchase.status,
+      lines: purchase.purchaseLines.map((l) => ({
+        purchaseLineId: l.id,
+        productId: l.productId,
+        orderedQty: l.orderedQty.toString(),
+        receivedQty: l.receivedQty.toString(),
+        unitCostUsd: l.unitCostUsd.toString(),
+      })),
+    };
+  }
+
+  async lockPurchase(tx: Tx, id: bigint) {
+    await tx.$queryRaw`SELECT 1 FROM "Purchase" WHERE id = ${id} FOR UPDATE`;
+  }
+
+  async findClaim(tx: Tx, publicId: string) {
+    const claim = await tx.warrantyClaim.findUnique({
+      where: { publicId },
+      select: {
+        id: true,
+        publicId: true,
+        productId: true,
+        claimedQty: true,
+        status: true,
+      },
+    });
+    if (!claim) return null;
+    const [{ returned }] = await tx.$queryRaw<
+      Array<{ returned: Prisma.Decimal | null }>
+    >`
+      SELECT SUM(m.done_qty) AS returned
+      FROM "StockMove" m JOIN "StockPicking" p ON p.id = m.picking_id
+      WHERE p.warranty_claim_id = ${claim.id} AND p.picking_type = 'INCOMING_RETURN' AND p.status <> 'CANCELLED'`;
+    return {
+      ...claim,
+      claimedQty: claim.claimedQty.toString(),
+      returnedQty: (returned ?? new Prisma.Decimal(0)).toString(),
+    };
+  }
+
+  async lockClaim(tx: Tx, id: bigint) {
+    await tx.$queryRaw`SELECT 1 FROM "WarrantyClaim" WHERE id = ${id} FOR UPDATE`;
+  }
+
+  findLocations(tx: Tx, ids: bigint[]) {
+    return tx.stockLocation.findMany({ where: { id: { in: ids } } });
+  }
+
+  findLots(tx: Tx, ids: bigint[]) {
+    return tx.lot.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, productId: true },
+    });
+  }
+
+  async virtualLocation(
+    tx: Tx,
+    warehouseId: bigint,
+    type: 'SUPPLIER' | 'CUSTOMER',
+  ) {
+    const warehouse = await tx.warehouse.findUniqueOrThrow({
+      where: { id: warehouseId },
+      select: { code: true },
+    });
+    const code = `${warehouse.code}-${VIRTUAL[type].suffix}`;
+    const location = await tx.stockLocation.upsert({
+      where: { code },
+      create: {
+        code,
+        warehouseId,
+        name: VIRTUAL[type].name,
+        locationType: type,
+        isSellable: false,
+      },
+      update: {},
+      select: { id: true },
+    });
+    return location.id;
+  }
+
+  async reasonId(tx: Tx, code: keyof typeof REASONS) {
+    const reason = await tx.reasonStockMove.upsert({
+      where: { code },
+      create: { code, name: REASONS[code] },
+      update: {},
+      select: { id: true },
+    });
+    return reason.id;
+  }
+
+  async nextPickingSequence(tx: Tx): Promise<bigint> {
+    const [{ seq }] = await tx.$queryRaw<
+      Array<{ seq: bigint }>
+    >`SELECT nextval('stock_picking_number_seq') AS seq`;
+    return seq;
+  }
+
+  async createPicking(tx: Tx, data: NewPicking) {
+    const now = new Date();
+    const picking = await tx.stockPicking.create({
+      data: {
+        ...(data.publicId ? { publicId: data.publicId } : {}),
+        pickingNumber: data.pickingNumber,
+        pickingType: data.pickingType,
+        status: 'COMPLETED',
+        sourceLocationId: data.sourceLocationId,
+        destLocationId: data.destLocationId,
+        purchaseId: data.purchaseId,
+        warrantyClaimId: data.warrantyClaimId,
+        reasonId: data.reasonId,
+        createdBy: data.createdBy,
+        completedAt: now,
+        stockMoves: {
+          create: data.moves.map(({ lines, ...move }) => ({
+            ...move,
+            stockMoveLines: { create: lines },
+          })),
+        },
+      },
+      include: { stockMoves: { select: { id: true, productId: true } } },
+    });
+    const { stockMoves, ...rest } = picking;
+    return {
+      picking: rest,
+      moveIds: new Map(stockMoves.map((m) => [m.productId, m.id])),
+    };
+  }
+
+  async addReceivedQty(tx: Tx, purchaseLineId: bigint, qty: string) {
+    await tx.purchaseLine.update({
+      where: { id: purchaseLineId },
+      data: { receivedQty: { increment: qty } },
+    });
+  }
+
+  async setPurchaseStatus(
+    tx: Tx,
+    id: bigint,
+    status: 'RECEIVED' | 'PARTIALLY_RECEIVED',
+  ) {
+    await tx.purchase.update({
+      where: { id },
+      data: { status, updatedAt: new Date() },
+    });
+  }
+
+  async addToQuant(
+    tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ) {
+    // quant_unico allows two NULL lots, so a concurrent insert is serialized with a lock on the key.
+    const key = `quant:${row.productId}:${row.locationId}:${row.lotId ?? ''}:${row.condition}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    const where = {
+      productId: row.productId,
+      locationId: row.locationId,
+      lotId: row.lotId,
+      condition: row.condition,
+    };
+    const { count } = await tx.stockQuant.updateMany({
+      where,
+      data: { qtyOnHand: { increment: row.qty }, updatedAt: new Date() },
+    });
+    if (count === 0)
+      await tx.stockQuant.create({ data: { ...where, qtyOnHand: row.qty } });
+    if (row.lotId != null)
+      await tx.lot.update({
+        where: { id: row.lotId },
+        data: { qty: { increment: row.qty } },
+      });
+  }
+
+  async createLayer(
+    tx: Tx,
+    row: {
+      productId: bigint;
+      stockMoveId: bigint;
+      qty: string;
+      unitCostUsd: string;
+    },
+  ) {
+    await tx.stockLayer.create({
+      data: {
+        productId: row.productId,
+        stockMoveId: row.stockMoveId,
+        initialQty: row.qty,
+        remainingQty: row.qty,
+        unitCostUsd: row.unitCostUsd,
+      },
+    });
+  }
+
+  async recalcProducts(tx: Tx, productIds: bigint[]) {
+    if (!productIds.length) return;
+    await tx.$executeRaw`
+      UPDATE "Product" p SET
+        qty_available = s.available,
+        qty_reserved = s.reserved,
+        qty_in_custody = s.custody,
+        qty_damaged = s.damaged,
+        updated_at = now()
+      FROM (
+        SELECT pr.id,
+          COALESCE(SUM(q.qty_on_hand) FILTER (WHERE q.condition = 'AVAILABLE' AND l.is_sellable), 0) AS available,
+          COALESCE(SUM(q.qty_reserved) FILTER (WHERE q.condition = 'AVAILABLE' AND l.is_sellable), 0) AS reserved,
+          COALESCE(SUM(q.qty_on_hand) FILTER (WHERE q.condition = 'IN_CUSTODY'), 0) AS custody,
+          COALESCE(SUM(q.qty_on_hand) FILTER (WHERE q.condition = 'DAMAGED'), 0) AS damaged
+        FROM "Product" pr
+        LEFT JOIN "StockQuant" q ON q.product_id = pr.id
+        LEFT JOIN "StockLocation" l ON l.id = q.location_id
+        WHERE pr.id IN (${Prisma.join(productIds)})
+        GROUP BY pr.id
+      ) s
+      WHERE p.id = s.id`;
+  }
+}

@@ -1,0 +1,40 @@
+meta {
+  name: Sync BCV rate
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SyncBcvRate {
+    syncBcvRate {
+      created
+      rate {
+        rateValue
+        effectiveDate
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # syncBcvRate
+
+  Reads https://www.bcv.org.ve/ now and registers the USD rate with its "Fecha Valor". It also runs every hour on its own, so this is only needed to check it. `created: false` means that rate was already saved. Needs `pricing.rate.register` (Gerente environment).
+
+  If the page cannot be read or changed its layout, nothing is saved and the last rate stays in force.
+}

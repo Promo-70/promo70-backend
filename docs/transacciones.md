@@ -109,3 +109,24 @@ Un valor inválido detiene la API al arrancar.
   - 10 solicitudes en paralelo con el mismo `publicId` dejan una sola fila.
   - Dos salidas concurrentes no dejan stock negativo.
   - Un movimiento devuelve su repuesto y su documento.
+
+## Registro de auditoría en la misma transacción
+
+`src/common/audit.ts` define el contrato que usan las escrituras que deben dejar historial (por ahora, el catálogo de SE-03):
+
+- **`AuditRecorder.record(actor, entry, tx)`:** inserta una fila en `AuditLog` con usuario, acción (`CREATE`, `UPDATE` o `DELETE`), entidad, `publicId`, `oldValues`, `newValues` y `traceId`, dentro de la misma transacción. Si falla, la operación completa se revierte.
+- **`auditActor(user, ctx)`:** arma el actor desde el usuario autenticado. Sin usuario responde `UNAUTHENTICATED`. El `traceId` sale del header `x-request-id`, o del `traceparent` W3C, o de un UUID nuevo.
+- **`lockRow(tx, tabla, id)`:** bloquea la fila (`FOR UPDATE`) antes de leer el valor anterior, para que el "antes" registrado sea el que el cambio reemplazó, aun con dos ediciones simultáneas.
+- **Valores en JSON:** `bigint` y `Decimal` se guardan como texto y las fechas en ISO 8601.
+
+La implementación actual (`PrismaAuditRecorder`, token `AUDIT_RECORDER`, registrada en `PrismaModule`) inserta directo en `AuditLog`. PL-03 la reemplaza por su `AuditService` (registro inalterable) sin cambiar a quienes la usan.
+
+```ts
+return this.transactions.run(async (tx) => {
+  await lockRow(tx, 'Product', id);
+  const before = await tx.product.findUnique({ where: { id } });
+  const after = await tx.product.update({ where: { id }, data });
+  await this.audit.record(actor, { action: 'UPDATE', entityName: 'Product', entityPublicId: after.publicId, oldValues: before, newValues: after }, tx);
+  return after;
+});
+```

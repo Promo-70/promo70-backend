@@ -1,0 +1,60 @@
+meta {
+  name: Issue purchase order
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation IssuePurchaseOrder($input: IssuePurchaseOrderInput!) {
+    issuePurchaseOrder(input: $input) {
+      id
+      publicId
+      orderNumber
+      status
+      subtotalUsd
+      totalUsd
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{$randomUUID}}",
+      "supplierId": "{{supplierId}}",
+      "currencyId": "1",
+      "justification": "Reposición por debajo del punto de pedido",
+      "lines": [
+        { "productId": "{{productId}}", "orderedQty": "10", "unitCostUsd": "7.35" }
+      ]
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.issuePurchaseOrder;
+  if (data) bru.setEnvVar("purchasePublicId", data.publicId);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # issuePurchaseOrder
+
+  Needs `purchasing.order.create` (Gerente environment). The order is `PENDING_APPROVAL` and stock does not change. Use a UUIDv7 as `publicId` in real clients: a retry returns the same order; the same `publicId` with other data is `CONFLICT`.
+
+  Errors (`VAL-001` with `details.field`): `supplierId` missing or not an active supplier, `currencyId`, `lines` empty, `productId` repeated or inactive, `orderedQty` <= 0, `unitCostUsd` with more than 2 decimals.
+}

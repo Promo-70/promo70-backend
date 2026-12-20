@@ -1,0 +1,44 @@
+meta {
+  name: Delete rate
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation DeleteRate($id: BigInt!) {
+    deleteRate(id: $id) {
+      id
+      rateValue
+      effectiveDate
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{rateId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # deleteRate
+
+  Deletes a rate registered by mistake. Needs `pricing.rate.delete` (Gerente environment). The full row stays in the audit log.
+
+  Once a document uses the rate: `CONFLICT` on `id`. The rate in force becomes the previous one.
+}

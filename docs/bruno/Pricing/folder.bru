@@ -1,0 +1,34 @@
+meta {
+  name: Pricing
+  seq: 7
+}
+
+docs {
+  # Pricing: official USD to VES rate, price in both currencies and price permissions (GC-01, GC-02)
+
+  ## Official rate
+
+  The rate comes from the BCV home page (https://www.bcv.org.ve/): the value in the block with `id="dolar"` and its "Fecha Valor".
+
+  - **Automatic:** the API reads it every hour from 8:00 to 22:00 (Caracas time) and once at startup. The BCV publishes the next business day's rate in the afternoon: it is saved with that date and applies from 00:00 of that day. Reading it again changes nothing. Turn it off with `BCV_SYNC_ENABLED=false`.
+  - **By hand:** if the BCV page is down or changed, register the day's rate with `registerRate`. `syncBcvRate` forces a read now.
+  - **Corrections:** `updateRate` and `deleteRate` fix or remove a rate typed or read wrong, but only while no sale, purchase, invoice or payment uses it (`CONFLICT` otherwise). Confirmed documents keep their rate.
+  - One rate per date: the same value again returns the existing one (`created: false`); another value is `CONFLICT` on `effectiveDate`.
+  - Every create, update and delete writes an `AuditLog` row (who, when, before and after) in the same transaction.
+
+  | Operation | Access |
+  |---|---|
+  | `currentRate` | Public |
+  | `rates(skip, take)` | `pricing.rate.read` |
+  | `registerRate(input)`, `syncBcvRate` | `pricing.rate.register` (GERENTE, ADMIN) |
+  | `updateRate(id, input)` | `pricing.rate.update` (GERENTE, ADMIN) |
+  | `deleteRate(id)` | `pricing.rate.delete` (GERENTE, ADMIN) |
+
+  ## Price in both currencies (GC-02)
+
+  `productPrice(productId, quantity)` is public. With a customer's token it follows their price list and volume rules (see 07 Product price). The public search uses the same conversion with `Product.priceUsd`.
+
+  ## Price and cost of a product
+
+  `updateProduct` changing `priceUsd` needs `pricing.price.update`, and changing `costUsd` needs `pricing.cost.update` (GERENTE and ADMIN). Without it: `FORBIDDEN` with `extensions.field`. Sending the value the product already has is not a change. The initial price on `createProduct` only needs `catalog.product.create`.
+}

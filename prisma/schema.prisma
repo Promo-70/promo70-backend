@@ -488,7 +488,7 @@ model Currency {
   posSessionLines     POSSessionLine[] @relation("POSSessionLine_currency_id")
 }
 
-/// Tabla PostgreSQL con índice por effective_date
+/// GC-01: una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura. Solo se corrige o borra mientras ningún documento la usa
 model Rate {
   id               BigInt     @id @default(autoincrement())
   /// UUIDv7
@@ -509,6 +509,8 @@ model Rate {
   sales            Sale[]     @relation("Sale_rate_id")
   invoices         Invoice[]  @relation("Invoice_rate_id")
   payments         Payment[]  @relation("Payment_rate_id")
+
+  @@unique([fromCurrencyId, toCurrencyId, effectiveDate], map: "tasa_fecha_unica")
 }
 
 model PaymentTerm {

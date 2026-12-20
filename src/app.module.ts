@@ -3,6 +3,7 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
+import { ScheduleModule } from '@nestjs/schedule';
 import { I18nModule } from '@nestjs/i18n';
 import { join } from 'node:path';
 import { AppController } from './app.controller.js';
@@ -15,6 +16,11 @@ import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
+import { PricingModule } from './pricing/pricing.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { PurchasingModule } from './purchasing/purchasing.module.js';
+import { SystemParametersModule } from './system-parameters/system-parameters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
@@ -24,6 +30,7 @@ import { StockModule } from './stock/stock.module.js';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     I18nModule.forRoot(i18nOptions()),
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
     RbacModule,
@@ -50,6 +57,11 @@ import { StockModule } from './stock/stock.module.js';
     StockModule,
     CatalogModule,
     PriceListsModule,
+    PricingModule,
+    SystemParametersModule,
+    PurchasingModule,
+    InventoryModule,
+    AssistantModule,
     HealthModule,
   ],
   controllers: [AppController],

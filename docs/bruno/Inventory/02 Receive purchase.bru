@@ -1,0 +1,72 @@
+meta {
+  name: Receive purchase
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReceivePurchase($input: ReceivePurchaseInput!) {
+    receivePurchase(input: $input) {
+      picking {
+        id
+        publicId
+        pickingNumber
+        pickingType
+        status
+      }
+      differences {
+        productId
+        orderedQty
+        previouslyReceivedQty
+        receivedNowQty
+        shortageQty
+        excessQty
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{$randomUUID}}",
+      "purchaseId": "{{purchasePublicId}}",
+      "destLocationId": "{{sellableLocationId}}",
+      "lines": [
+        { "productId": "{{productId}}", "doneQty": "8", "scannedByCamera": true },
+        { "productId": "{{productId}}", "doneQty": "2", "condition": "DAMAGED", "locationId": "{{damagedLocationId}}" }
+      ]
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.receivePurchase.picking.status: eq COMPLETED
+}
+
+docs {
+  # receivePurchase
+
+  Needs `inventory.receipt.create` (Almacenista environment). Good units add to sellable stock and damaged ones do not; each line may name its own `locationId`. Use a UUIDv7 as `publicId` in real clients: a retry returns the same receipt.
+
+  Errors (`VAL-001` with `details.field`):
+  - `purchaseId`: missing.
+  - `destLocationId`: the location does not fit the condition, or is in another warehouse.
+  - `doneQty`: more than pending, or not greater than 0.
+  - `productId`: the product is not in the order.
+  - `lotId`: the lot belongs to another product.
+
+  An order not APPROVED or PARTIALLY_RECEIVED answers `CONFLICT`.
+}

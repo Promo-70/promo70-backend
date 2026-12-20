@@ -1,0 +1,40 @@
+meta {
+  name: Rates
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query Rates {
+    rates(take: 10) {
+      id
+      rateValue
+      effectiveDate
+      registeredByUser {
+        username
+      }
+      createdAt
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # rates
+
+  History, newest first, including a rate already saved for a future date. Needs `pricing.rate.read` (use the Gerente environment). Rates from the automatic sync show the user `sistema`.
+}

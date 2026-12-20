@@ -1,0 +1,43 @@
+meta {
+  name: Purchase orders
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query PurchaseOrders {
+    purchaseOrders(take: 20) {
+      publicId
+      orderNumber
+      status
+      totalUsd
+      createdAt
+      purchaseLines {
+        productId
+        orderedQty
+        receivedQty
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # purchaseOrders(status, supplierId, skip, take)
+
+  Newest first. Status: PENDING_APPROVAL, APPROVED, REJECTED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED. Each line shows `orderedQty` and `receivedQty`. `purchaseOrder(publicId)` reads one. Needs `purchasing.order.read`.
+}
