@@ -1,0 +1,39 @@
+meta {
+  name: Revoke role
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RevokeRole($userId: BigInt!, $roleCode: String!) {
+    revokeRole(userId: $userId, roleCode: $roleCode)
+  }
+}
+
+body:graphql:vars {
+  {
+    "userId": "1",
+    "roleCode": "VENDEDOR"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # revokeRole
+
+  Revokes a role from a user and invalidates that user's cached permissions immediately. Requires `rbac.manage`.
+}

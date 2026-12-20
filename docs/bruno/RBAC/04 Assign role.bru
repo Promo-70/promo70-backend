@@ -1,0 +1,45 @@
+meta {
+  name: Assign role
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation AssignRole($userId: BigInt!, $roleCode: String!) {
+    assignRole(userId: $userId, roleCode: $roleCode) {
+      id
+      userId
+      roleId
+      assignedBy
+      assignedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "userId": "1",
+    "roleCode": "VENDEDOR"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # assignRole
+
+  Assigns a role to a user and invalidates that user's cached permissions immediately. Requires `rbac.manage`.
+}

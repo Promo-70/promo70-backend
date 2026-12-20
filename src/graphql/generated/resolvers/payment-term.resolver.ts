@@ -1,14 +1,12 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Public } from '@nestjs/authentication';
 import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
 import { PaymentTermCreateInput, PaymentTermUpdateInput, PaymentTermWhereInput } from '../inputs.js';
 import { PaymentTerm, PaymentTermLine, Partner, Sale } from '../models.js';
 
-// Open on purpose until role permissions exist: no sign-in required.
-@Public()
+// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
 @Resolver(() => PaymentTerm)
 export class PaymentTermResolver {
   constructor(private readonly crud: CrudService) {}

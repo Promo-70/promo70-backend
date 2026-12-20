@@ -1,0 +1,44 @@
+meta {
+  name: Roles
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query Roles($isActive: Boolean) {
+    roles(isActive: $isActive) {
+      id
+      code
+      name
+      description
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "isActive": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # roles
+
+  Lists roles ordered by code. Requires `rbac.manage`.
+}

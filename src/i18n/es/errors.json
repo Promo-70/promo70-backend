@@ -18,7 +18,9 @@
     "accountLocked": "La cuenta está bloqueada por demasiados intentos fallidos. Intenta más tarde.",
     "emailTaken": "Ya existe una cuenta con ese correo.",
     "usernameTaken": "Ese nombre de usuario ya está en uso.",
-    "signInRequired": "Inicia sesión para hacer esta operación: registra quién hizo el cambio."
+    "signInRequired": "Inicia sesión para hacer esta operación: registra quién hizo el cambio.",
+    "forbidden": "No tienes permiso para realizar esta acción.",
+    "unauthenticated": "Debes iniciar sesión para realizar esta acción."
   },
   "catalog": {
     "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",
