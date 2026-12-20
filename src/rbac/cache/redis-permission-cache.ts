@@ -1,12 +1,15 @@
 import { Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Redis } from 'ioredis';
-import type { PermissionCache } from './permission-cache.interface.js';
+import type { CacheStamp, PermissionCache } from './permission-cache.interface.js';
 
 export const RBAC_VERSION_KEY = 'rbac:version';
+/** Per-user generation, bumped by invalidateUser. */
+export const rbacUserGenerationKey = (publicId: string) => `rbac:gen:user:${publicId}`;
 export const EMPTY_PERMISSION_SENTINEL = '__RBAC_EMPTY__';
 
 export interface RedisLike {
   get(key: string): Promise<string | null>;
+  mget(...keys: string[]): Promise<Array<string | null>>;
   smembers(key: string): Promise<string[]>;
   del(key: string): Promise<number>;
   incr(key: string): Promise<number>;
@@ -24,7 +27,7 @@ export interface RedisLike {
 
 /**
  * Redis-backed `PermissionCache` storing each user's effective permission codes as a Redis SET
- * under `rbac:v{version}:user:{publicId}` with TTL `RBAC_CACHE_TTL`.
+ * under `rbac:v{version}:g{generation}:user:{publicId}` with TTL `RBAC_CACHE_TTL`.
  */
 export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
   private readonly logger = new Logger(RedisPermissionCache.name);
@@ -48,20 +51,20 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
     }
   }
 
-  private async getVersion(): Promise<string> {
-    const value = await this.client.get(RBAC_VERSION_KEY);
-    // Default to '0' so the very first Redis INCR (which sets a missing key to 1) invalidates all v0 keys.
-    return value ?? '0';
+  async stamp(publicId: string): Promise<CacheStamp> {
+    const [version, generation] = await this.client.mget(RBAC_VERSION_KEY, rbacUserGenerationKey(publicId));
+    // Missing keys read as 0, so the very first INCR (which sets a missing key to 1) invalidates the v0 entries.
+    return `${version ?? '0'}:${generation ?? '0'}`;
   }
 
-  private async userKey(publicId: string): Promise<string> {
-    const version = await this.getVersion();
-    return `rbac:v${version}:user:${publicId}`;
+  /** `rbac:v{version}:g{generation}:user:{publicId}`: an invalidation moves readers to a new key. */
+  private userKey(publicId: string, stamp: CacheStamp): string {
+    const [version, generation] = stamp.split(':');
+    return `rbac:v${version}:g${generation}:user:${publicId}`;
   }
 
-  async get(userKey: string): Promise<Set<string> | null> {
-    const key = await this.userKey(userKey);
-    const members = await this.client.smembers(key);
+  async get(publicId: string, stamp: CacheStamp): Promise<Set<string> | null> {
+    const members = await this.client.smembers(this.userKey(publicId, stamp));
     if (members.length === 0) return null;
     const set = new Set<string>();
     for (const member of members) {
@@ -70,8 +73,9 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
     return set;
   }
 
-  async set(userKey: string, codes: Iterable<string>, ttlSeconds: number): Promise<void> {
-    const key = await this.userKey(userKey);
+  /** Writes under the stamp's key: after an invalidation that key is no longer read and expires with its TTL. */
+  async set(publicId: string, stamp: CacheStamp, codes: Iterable<string>, ttlSeconds: number): Promise<void> {
+    const key = this.userKey(publicId, stamp);
     const values = [...codes];
     const members = values.length > 0 ? values : [EMPTY_PERMISSION_SENTINEL];
     const pipeline = this.client.pipeline();
@@ -82,8 +86,7 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
   }
 
   async invalidateUser(publicId: string): Promise<void> {
-    const key = await this.userKey(publicId);
-    await this.client.del(key);
+    await this.client.incr(rbacUserGenerationKey(publicId));
   }
 
   async invalidateAll(): Promise<void> {

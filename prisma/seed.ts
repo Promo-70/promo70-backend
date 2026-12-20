@@ -391,9 +391,7 @@ async function main() {
       if (id == null) fail(`Unknown permission code in BASE_ROLES: ${code}`);
       return id;
     });
-    await prisma.rolePermission.deleteMany({
-      where: { roleId: role.id, permissionId: { notIn: desiredPermissionIds } },
-    });
+    // Only adds the base grants: permissions an admin granted with grantPermission survive a re-run.
     for (const permissionId of desiredPermissionIds) {
       await prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: role.id, permissionId } },
