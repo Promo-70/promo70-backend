@@ -9,12 +9,14 @@ La API guarda la tasa oficial USD a VES del BCV y la usa para mostrar los precio
   - `at(fecha)` da la tasa vigente en esa fecha.
   - `register()` registra una tasa nueva.
   - La búsqueda pública (`src/stock`) toma la tasa de aquí.
-- **Solo inserción:** una tasa registrada no se edita ni se borra. Un cambio es una fila nueva con su fecha. Desde GC-01 no existen las mutations genéricas `createRate`, `updateRate` ni `deleteRate`. Así, una venta confirmada conserva la tasa con la que se hizo.
+- **Carga y corrección manual:** si la página del BCV se cae o cambia, el usuario con permiso registra la tasa del día con `registerRate`. Con `updateRate` y `deleteRate` corrige o borra una tasa mal escrita o mal leída.
+  - Solo se puede corregir o borrar una tasa que ninguna venta, compra, factura ni pago use todavía; si ya se usó, la respuesta es `CONFLICT` y hay que registrar una tasa nueva. Así un documento confirmado conserva la tasa con la que se hizo.
+  - No existen las mutations genéricas de la tabla: estas operaciones validan y auditan.
 - **Una tasa por fecha:**
   - Si llega el mismo valor para una fecha ya registrada, se devuelve la tasa existente (`created: false`).
   - Si llega otro valor para esa fecha, la respuesta es `CONFLICT` sobre `effectiveDate`.
   - El índice único `tasa_fecha_unica` respalda la regla.
-- **Auditoría:** cada tasa escribe su fila en `AuditLog` (`CREATE`, `Rate`) en la misma transacción. Si la auditoría falla, la tasa no se guarda.
+- **Auditoría:** cada alta, corrección y borrado escribe su fila en `AuditLog` (usuario, fecha, valor anterior y nuevo) en la misma transacción. Si la auditoría falla, el cambio no se guarda.
 - **Base de datos:** la migración `20261220170000_tasa_solo_insercion` agrega dos CHECK (`tasa_positiva`, `tasa_monedas_distintas`) y el índice único. Se aplicó en Dev, donde no había filas que los violaran.
 
 ## Lectura automática desde el BCV
@@ -40,6 +42,10 @@ La API guarda la tasa oficial USD a VES del BCV y la usa para mostrar los precio
 | `rates(skip, take)` | `pricing.rate.read` | Historial, incluidas las tasas futuras |
 | `registerRate(input)` | `pricing.rate.register` | Carga manual: `rateValue`, `effectiveDate` opcional y `publicId` opcional (idempotencia) |
 | `syncBcvRate` | `pricing.rate.register` | Fuerza la lectura del BCV ahora |
+| `updateRate(id, input)` | `pricing.rate.update` | Corrige `rateValue` o `effectiveDate` de una tasa no usada |
+| `deleteRate(id)` | `pricing.rate.delete` | Borra una tasa no usada |
+
+GERENTE y ADMIN tienen estos permisos.
 
 ## Precio y costo de un repuesto
 

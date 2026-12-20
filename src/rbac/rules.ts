@@ -60,6 +60,8 @@ export const MANUAL_RULES: RuleMap = {
   'Query.rates': ['pricing.rate.read'],
   'Mutation.registerRate': ['pricing.rate.register'],
   'Mutation.syncBcvRate': ['pricing.rate.register'],
+  'Mutation.updateRate': ['pricing.rate.update'],
+  'Mutation.deleteRate': ['pricing.rate.delete'],
 
   // Price lists
   'Query.priceLists': [P.pricing.priceList.read],

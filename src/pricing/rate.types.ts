@@ -33,6 +33,21 @@ export class RegisterRateInput {
   effectiveDate?: Date | null;
 }
 
+@InputType({ description: 'Only the fields sent change' })
+export class UpdateRateInput {
+  @Field(() => DecimalScalar, {
+    nullable: true,
+    description: 'Bolivars per dollar, up to 6 decimals, greater than 0',
+  })
+  rateValue?: string | null;
+
+  @Field(() => GraphQLISODateTime, {
+    nullable: true,
+    description: 'Another date must not have a rate already',
+  })
+  effectiveDate?: Date | null;
+}
+
 @ObjectType({ description: 'Rate in force, as shown to customers' })
 export class CurrentRate {
   @Field(() => DecimalScalar, { description: 'Bolivars per dollar' })

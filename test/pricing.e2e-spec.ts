@@ -278,13 +278,56 @@ describe(
       ).toEqual(['999.123456', '123.456789']);
     });
 
-    it('there is no way to edit or delete a rate through the API', async () => {
-      for (const mutation of ['updateRate', 'deleteRate', 'createRate']) {
-        const body = await gql(`mutation { ${mutation}(id: 1) { id } }`);
-        expect(body.errors?.[0].extensions.code).toBe(
-          'GRAPHQL_VALIDATION_FAILED',
-        );
-      }
+    it('a manager can correct or delete a rate typed by hand; other roles cannot', async () => {
+      const effectiveDate = new Date(Date.UTC(2098, 5, 1, 4)).toISOString();
+      const { registerRate } = await ok(REGISTER, {
+        i: { rateValue: '500', effectiveDate },
+      });
+      const id = registerRate.rate.id;
+      const UPDATE = `mutation($id: BigInt!, $i: UpdateRateInput!) { updateRate(id: $id, input: $i) { id rateValue effectiveDate } }`;
+      const DELETE = `mutation($id: BigInt!) { deleteRate(id: $id) { id } }`;
+
+      expect(
+        (
+          await errorOf(
+            UPDATE,
+            { id, i: { rateValue: '510' } },
+            tokens.vendedor,
+          )
+        ).code,
+      ).toBe('FORBIDDEN');
+      expect((await errorOf(DELETE, { id }, tokens.catalogo)).code).toBe(
+        'FORBIDDEN',
+      );
+
+      expect(
+        (await ok(UPDATE, { id, i: { rateValue: '510.25' } })).updateRate,
+      ).toEqual({ id, rateValue: '510.25', effectiveDate });
+      const change = await prisma.auditLog.findFirstOrThrow({
+        where: { entityPublicId: registerRate.rate.publicId, action: 'UPDATE' },
+      });
+      expect(change).toMatchObject({ entityName: 'Rate', userId: ids.gerente });
+      expect(change.oldValues).toMatchObject({ rateValue: '500' });
+      expect(change.newValues).toMatchObject({ rateValue: '510.25' });
+
+      // Cannot move it onto the date of the BCV rate saved by the previous test
+      expect(
+        await errorOf(UPDATE, {
+          id,
+          i: { effectiveDate: bcvDate.toISOString() },
+        }),
+      ).toMatchObject({
+        code: 'CONFLICT',
+        details: { field: 'effectiveDate' },
+      });
+
+      await ok(DELETE, { id });
+      expect(await prisma.rate.count({ where: { id: BigInt(id) } })).toBe(0);
+      const removal = await prisma.auditLog.findFirstOrThrow({
+        where: { entityPublicId: registerRate.rate.publicId, action: 'DELETE' },
+      });
+      expect(removal.oldValues).toMatchObject({ rateValue: '510.25' });
+      expect((await errorOf(DELETE, { id })).code).toBe('NOT_FOUND');
     });
 
     it('changing the price needs pricing.price.update; the rest of the product only the catalog role', async () => {

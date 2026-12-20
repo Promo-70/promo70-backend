@@ -4,10 +4,11 @@ import { GraphQLError } from 'graphql';
 import { randomUUID } from 'node:crypto';
 import {
   AUDIT_RECORDER,
+  lockRow,
   type AuditActor,
   type AuditRecorder,
 } from '../common/audit.js';
-import { conflictError, db, page } from '../common/errors.js';
+import { conflictError, db, notFoundError, page } from '../common/errors.js';
 import { idempotent } from '../common/idempotency.js';
 import { TransactionService, type Tx } from '../common/transaction.js';
 import { Prisma, type Rate } from '../generated/prisma/client.js';
@@ -22,6 +23,11 @@ export interface RegisterRateInput {
   /** USD to VES, up to 6 decimals, greater than zero. */
   rateValue?: string | null;
   /** When it applies from; now when omitted. A future date is saved and applies when it arrives. */
+  effectiveDate?: Date | null;
+}
+
+export interface UpdateRateInput {
+  rateValue?: string | null;
   effectiveDate?: Date | null;
 }
 
@@ -42,9 +48,10 @@ const USD_VES = {
 /**
  * Official USD to VES rate (GC-01). The only place that reads or writes `Rate`.
  *
- * Rates are insert-only: a new rate is a new row with its date, and nothing edits or deletes one, so
- * sales already confirmed keep the rate they were made with. Every insert writes its audit entry in
- * the same transaction.
+ * A new rate is a new row with its date. A rate can be corrected or deleted by hand (for example, a
+ * typo while the BCV page is down) only while no sale, purchase, invoice or payment uses it, so
+ * confirmed documents keep the rate they were made with. Every write records its audit entry in the
+ * same transaction.
  */
 @Injectable()
 export class RateService {
@@ -114,6 +121,92 @@ export class RateService {
       });
       return { rate, created };
     });
+  }
+
+  /**
+   * Corrects a rate typed or read wrong. A rate already used by a sale, purchase, invoice or payment
+   * cannot change (CONFLICT): those documents keep the rate they were made with.
+   */
+  update(id: bigint, input: UpdateRateInput, actor: AuditActor): Promise<Rate> {
+    const value =
+      input.rateValue == null ? undefined : rateValue(input.rateValue);
+    const effectiveDate = input.effectiveDate ?? undefined;
+    return this.transactions.run(async (tx) => {
+      const current = await this.lockUnused(tx, id);
+      if (
+        effectiveDate &&
+        effectiveDate.getTime() !== current.effectiveDate.getTime()
+      ) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rate:${effectiveDate.toISOString()}`}))`;
+        const taken = await tx.rate.findFirst({
+          where: {
+            fromCurrencyId: current.fromCurrencyId,
+            toCurrencyId: current.toCurrencyId,
+            effectiveDate,
+            id: { not: id },
+          },
+          select: { id: true },
+        });
+        if (taken)
+          throw conflictError(
+            'effectiveDate',
+            t('errors.pricing.rateDateTaken'),
+          );
+      }
+      const updated = await tx.rate.update({
+        where: { id },
+        data: {
+          ...(value ? { rateValue: new Prisma.Decimal(value) } : {}),
+          ...(effectiveDate ? { effectiveDate } : {}),
+        },
+      });
+      await this.audit.record(
+        actor,
+        {
+          action: 'UPDATE',
+          entityName: 'Rate',
+          entityPublicId: updated.publicId,
+          oldValues: current,
+          newValues: updated,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  /** Deletes a rate registered by mistake. A rate already used by a document cannot be deleted (CONFLICT). */
+  delete(id: bigint, actor: AuditActor): Promise<Rate> {
+    return this.transactions.run(async (tx) => {
+      const current = await this.lockUnused(tx, id);
+      await tx.rate.delete({ where: { id } });
+      await this.audit.record(
+        actor,
+        {
+          action: 'DELETE',
+          entityName: 'Rate',
+          entityPublicId: current.publicId,
+          oldValues: current,
+        },
+        tx,
+      );
+      return current;
+    });
+  }
+
+  private async lockUnused(tx: Tx, id: bigint): Promise<Rate> {
+    await lockRow(tx, 'Rate', id);
+    const current = await tx.rate.findUnique({ where: { id } });
+    if (!current) throw notFoundError();
+    const uses = await Promise.all([
+      tx.sale.count({ where: { rateId: id } }),
+      tx.purchase.count({ where: { rateId: id } }),
+      tx.invoice.count({ where: { rateId: id } }),
+      tx.payment.count({ where: { rateId: id } }),
+    ]);
+    if (uses.some((n) => n > 0))
+      throw conflictError('id', t('errors.pricing.rateInUse'));
+    return current;
   }
 
   /** Reads the BCV page and registers its USD rate. Repeating it the same day changes nothing. */

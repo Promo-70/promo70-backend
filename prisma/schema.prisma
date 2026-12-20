@@ -488,7 +488,7 @@ model Currency {
   posSessionLines     POSSessionLine[] @relation("POSSessionLine_currency_id")
 }
 
-/// Solo inserción (GC-01): un cambio es una fila nueva. Una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura
+/// GC-01: una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura. Solo se corrige o borra mientras ningún documento la usa
 model Rate {
   id               BigInt     @id @default(autoincrement())
   /// UUIDv7

@@ -1344,6 +1344,11 @@ type Mutation {
   deletePromotionLine(id: BigInt!): PromotionLine!
   deletePurchase(id: BigInt!): Purchase!
   deletePurchaseLine(id: BigInt!): PurchaseLine!
+
+  """
+  Deletes a rate registered by mistake. Audited. CONFLICT once a document uses it
+  """
+  deleteRate(id: BigInt!): Rate!
   deleteReasonStockMove(id: BigInt!): ReasonStockMove!
   deleteRepositionRule(id: BigInt!): RepositionRule!
   deleteSale(id: BigInt!): Sale!
@@ -1448,6 +1453,11 @@ type Mutation {
   updatePromotionLine(data: PromotionLineUpdateInput!, id: BigInt!): PromotionLine!
   updatePurchase(data: PurchaseUpdateInput!, id: BigInt!): Purchase!
   updatePurchaseLine(data: PurchaseLineUpdateInput!, id: BigInt!): PurchaseLine!
+
+  """
+  Corrects a rate typed or read wrong. Audited. CONFLICT once a sale, purchase, invoice or payment uses it
+  """
+  updateRate(id: BigInt!, input: UpdateRateInput!): Rate!
   updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
   updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
   updateSale(data: SaleUpdateInput!, id: BigInt!): Sale!
@@ -2230,7 +2240,14 @@ enum PickingType {
   OUTGOING_SALE
 }
 
-"v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\r\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\r\n2. Regla del producto con el mayor min_qty <= cantidad.\r\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\r\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\r\nEl precio resultante se congela en SaleLine.unit_price_usd."
+"""
+v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
+1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+2. Regla del producto con el mayor min_qty <= cantidad.
+3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
+4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
+El precio resultante se congela en SaleLine.unit_price_usd.
+"""
 type PriceList {
   """Ej: PUBLICO, TALLER, FLOTA, MAYORISTA"""
   code: String!
@@ -3868,7 +3885,7 @@ type Query {
 }
 
 """
-Solo inserción (GC-01): un cambio es una fila nueva. Una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura
+GC-01: una tasa por fecha efectiva; la vigente es la de effective_date más reciente no futura. Solo se corrige o borra mientras ningún documento la usa
 """
 type Rate {
   createdAt: DateTime!
@@ -5505,6 +5522,15 @@ input UnitMeasureWhereInput {
   name: String
   publicId: String
   type: UnitMeasureType
+}
+
+"""Only the fields sent change"""
+input UpdateRateInput {
+  """Another date must not have a rate already"""
+  effectiveDate: DateTime
+
+  """Bolivars per dollar, up to 6 decimals, greater than 0"""
+  rateValue: Decimal
 }
 
 type User {

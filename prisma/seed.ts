@@ -237,6 +237,8 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: 'pricing.price.update', module: 'pricing', description: 'Cambiar el precio en USD de un producto' },
   { code: 'pricing.rate.read', module: 'pricing', description: 'Ver el historial de tasas' },
   { code: 'pricing.rate.register', module: 'pricing', description: 'Registrar la tasa oficial' },
+  { code: 'pricing.rate.update', module: 'pricing', description: 'Corregir una tasa no usada' },
+  { code: 'pricing.rate.delete', module: 'pricing', description: 'Borrar una tasa no usada' },
   { code: 'catalog.*', module: 'catalog', description: 'Acceso total al módulo de catálogo' },
   { code: 'catalog.*.read', module: 'catalog', description: 'Lectura en el módulo de catálogo' },
   { code: 'pricing.*', module: 'pricing', description: 'Acceso total al módulo de precios' },

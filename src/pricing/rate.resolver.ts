@@ -3,11 +3,13 @@ import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
 import { Rate } from '../graphql/generated/models.js';
+import { BigIntScalar } from '../graphql/scalars.js';
 import { RateService } from './rate.service.js';
 import {
   CurrentRate,
   RateRegistration,
   RegisterRateInput,
+  UpdateRateInput,
 } from './rate.types.js';
 
 type GqlContext = Parameters<typeof auditActor>[1];
@@ -19,7 +21,8 @@ const TAKE = {
 };
 
 /**
- * Official USD to VES rate (GC-01). Rates are insert-only: there is no mutation to edit or delete one.
+ * Official USD to VES rate (GC-01): read from the BCV every hour, or registered, corrected and deleted by
+ * hand when the page is down or changed. A rate used by a document cannot be changed or deleted.
  * Access rules live in `src/rbac/rules.ts`; `currentRate` is public (`src/rbac/public-routes.ts`).
  */
 @Resolver()
@@ -68,5 +71,30 @@ export class OfficialRateResolver {
     @Context() ctx: GqlContext,
   ) {
     return this.service.syncFromBcv(auditActor(user, ctx));
+  }
+
+  @Mutation(() => Rate, {
+    description:
+      'Corrects a rate typed or read wrong. Audited. CONFLICT once a sale, purchase, invoice or payment uses it',
+  })
+  updateRate(
+    @Args('id', { type: () => BigIntScalar }) id: bigint,
+    @Args('input', { type: () => UpdateRateInput }) input: UpdateRateInput,
+    @CurrentUser() user: AuthUser | null,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.service.update(id, input, auditActor(user, ctx));
+  }
+
+  @Mutation(() => Rate, {
+    description:
+      'Deletes a rate registered by mistake. Audited. CONFLICT once a document uses it',
+  })
+  deleteRate(
+    @Args('id', { type: () => BigIntScalar }) id: bigint,
+    @CurrentUser() user: AuthUser | null,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.service.delete(id, auditActor(user, ctx));
   }
 }

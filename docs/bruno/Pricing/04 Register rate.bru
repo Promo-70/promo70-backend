@@ -36,6 +36,11 @@ body:graphql:vars {
   }
 }
 
+script:post-response {
+  const data = res.body.data && res.body.data.registerRate;
+  if (data) bru.setEnvVar("rateId", data.rate.id);
+}
+
 assert {
   res.status: eq 200
   res.body.errors: isUndefined
@@ -44,7 +49,7 @@ assert {
 docs {
   # registerRate
 
-  Registers the rate by hand, for when the BCV page is down. Needs `pricing.rate.register` (Gerente environment).
+  Registers the day's rate by hand, for when the BCV page is down or changed. Needs `pricing.rate.register` (Gerente environment).
 
   | Field | Rule |
   |---|---|
@@ -52,5 +57,5 @@ docs {
   | `effectiveDate` | Optional; now when omitted. A future date is saved and applies when it arrives |
   | `publicId` | Optional UUIDv7: a retry with the same id returns the same rate |
 
-  The same value for a date already registered returns the existing rate (`created: false`); another value is `CONFLICT` on `effectiveDate`. The rate cannot be edited or deleted afterwards.
+  The same value for a date already registered returns the existing rate (`created: false`); another value is `CONFLICT` on `effectiveDate`. Stores the id in `rateId` (used by 05 and 06).
 }

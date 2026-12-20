@@ -33,12 +33,19 @@ function setup(
 ) {
   const tx = {
     $executeRaw: vi.fn().mockResolvedValue(1),
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    sale: { count: vi.fn().mockResolvedValue(0) },
+    purchase: { count: vi.fn().mockResolvedValue(0) },
+    invoice: { count: vi.fn().mockResolvedValue(0) },
+    payment: { count: vi.fn().mockResolvedValue(0) },
     currency: {
       findUnique: vi.fn(({ where }: { where: { code: string } }) =>
         Promise.resolve({ id: where.code === 'USD' ? 1n : 2n }),
       ),
     },
     rate: {
+      update: vi.fn(),
+      delete: vi.fn(),
       findFirst: vi.fn().mockResolvedValue(options.sameDate ?? null),
       findUnique: vi.fn().mockResolvedValue(options.byPublicId ?? null),
       create: vi.fn(
@@ -235,5 +242,91 @@ describe('RateService.syncFromBcv', () => {
     source.fetchUsdRate.mockRejectedValue(new Error('BCV answered HTTP 503'));
     await expect(service.syncFromBcv()).rejects.toThrow('HTTP 503');
     expect(tx.rate.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('RateService.update and delete (manual corrections)', () => {
+  it('corrects an unused rate and audits the old and new value', async () => {
+    const current = rateRow('900');
+    const { service, tx, audit } = setup();
+    tx.rate.findUnique.mockResolvedValue(current);
+    const updated = { ...current, rateValue: new Prisma.Decimal('947.4028') };
+    tx.rate.update.mockResolvedValue(updated);
+    await expect(
+      service.update(1n, { rateValue: '947.4028' }, ACTOR),
+    ).resolves.toBe(updated);
+    expect(tx.$queryRaw).toHaveBeenCalled(); // row locked first
+    expect(tx.rate.update).toHaveBeenCalledWith({
+      where: { id: 1n },
+      data: { rateValue: new Prisma.Decimal('947.4028') },
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      ACTOR,
+      {
+        action: 'UPDATE',
+        entityName: 'Rate',
+        entityPublicId: 'r-1',
+        oldValues: current,
+        newValues: updated,
+      },
+      tx,
+    );
+  });
+
+  it('rejects moving a rate to a date that already has one', async () => {
+    const { service, tx } = setup({ sameDate: rateRow('950') });
+    tx.rate.findUnique.mockResolvedValue(
+      rateRow('900', new Date('2026-12-20T04:00:00Z')),
+    );
+    const error = await service
+      .update(1n, { effectiveDate: DAY }, ACTOR)
+      .catch((e: unknown) => e);
+    expect((error as GraphQLError).extensions).toMatchObject({
+      code: 'CONFLICT',
+      details: { field: 'effectiveDate' },
+    });
+    expect(tx.rate.update).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unused rate and audits the full row', async () => {
+    const current = rateRow('900');
+    const { service, tx, audit } = setup();
+    tx.rate.findUnique.mockResolvedValue(current);
+    await expect(service.delete(1n, ACTOR)).resolves.toBe(current);
+    expect(tx.rate.delete).toHaveBeenCalledWith({ where: { id: 1n } });
+    expect(audit.record).toHaveBeenCalledWith(
+      ACTOR,
+      {
+        action: 'DELETE',
+        entityName: 'Rate',
+        entityPublicId: 'r-1',
+        oldValues: current,
+      },
+      tx,
+    );
+  });
+
+  it('a rate already used by a sale can be neither changed nor deleted', async () => {
+    const { service, tx } = setup();
+    tx.rate.findUnique.mockResolvedValue(rateRow('900'));
+    tx.sale.count.mockResolvedValue(1);
+    for (const attempt of [
+      service.update(1n, { rateValue: '950' }, ACTOR),
+      service.delete(1n, ACTOR),
+    ]) {
+      const error = await attempt.catch((e: unknown) => e);
+      expect((error as GraphQLError).extensions).toMatchObject({
+        code: 'CONFLICT',
+        details: { field: 'id' },
+      });
+    }
+    expect(tx.rate.update).not.toHaveBeenCalled();
+    expect(tx.rate.delete).not.toHaveBeenCalled();
+  });
+
+  it('an unknown rate is NOT_FOUND', async () => {
+    const { service } = setup();
+    const error = await service.delete(404n, ACTOR).catch((e: unknown) => e);
+    expect((error as GraphQLError).extensions.code).toBe('NOT_FOUND');
   });
 });
