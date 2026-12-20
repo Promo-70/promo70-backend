@@ -1,0 +1,45 @@
+meta {
+  name: Update category warranty
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdateCategoryWarranty($id: BigInt!, $data: ProductCategoryUpdateInput!) {
+    updateProductCategory(id: $id, data: $data) {
+      id
+      name
+      warrantyCoverageDays
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{categoryId}}",
+    "data": {
+      "warrantyCoverageDays": 30
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # Warranty coverage of a category (RN-11)
+
+  The only way to change it is `updateProductCategory`. Changing `warrantyCoverageDays` needs `security.systemParameter.update` (Gerente environment); with only the catalog role it is `FORBIDDEN` with `extensions.field`. Sending the current value is not a change. An integer >= 0 (`VAL-001` otherwise). The change is audited with the old and new value.
+}

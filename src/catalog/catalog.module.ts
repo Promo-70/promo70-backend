@@ -6,7 +6,12 @@ import { ProductService } from './product.service.js';
 
 /** Catalog administration (categories, products, codes, equivalences, compatibilities). */
 @Module({
-  providers: [CatalogResolver, ProductCategoryService, ProductService, ProductLinksService],
+  providers: [
+    CatalogResolver,
+    ProductCategoryService,
+    ProductService,
+    ProductLinksService,
+  ],
   exports: [ProductService],
 })
 export class CatalogModule {}

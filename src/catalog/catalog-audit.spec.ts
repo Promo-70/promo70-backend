@@ -4,6 +4,7 @@ import { expectValidationError } from '../common/testing/expect-validation-error
 import { Prisma } from '../generated/prisma/client.js';
 import { TransactionService } from '../common/transaction.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { ProductCategoryService } from './product-category.service.js';
 import { ProductLinksService } from './product-links.service.js';
 import { ProductService } from './product.service.js';
 
@@ -24,7 +25,11 @@ function setup(options: { sourceActive?: boolean; auditFails?: boolean } = {}) {
     },
     car: { findUnique: vi.fn().mockResolvedValue({ id: 5n }) },
     engine: { findUnique: vi.fn().mockResolvedValue({ id: 6n }) },
-    productCategory: { findUnique: vi.fn().mockResolvedValue({ id: 2n }) },
+    productCategory: {
+      findUnique: vi.fn().mockResolvedValue({ id: 2n }),
+      findFirst: vi.fn().mockResolvedValue(null),
+      update: vi.fn(),
+    },
     unitMeasure: { findUnique: vi.fn().mockResolvedValue({ id: 3n }) },
     manufacturer: { findUnique: vi.fn().mockResolvedValue({ id: 4n }) },
     tax: { findUnique: vi.fn().mockResolvedValue({ id: 8n }) },
@@ -77,6 +82,7 @@ function setup(options: { sourceActive?: boolean; auditFails?: boolean } = {}) {
     committed: () => committed,
     links: new ProductLinksService(prisma, transactions, audit),
     products: new ProductService(prisma, transactions, audit),
+    categories: new ProductCategoryService(prisma, transactions, audit),
   };
 }
 
@@ -276,7 +282,13 @@ describe('Catalog writes: audit log (who, when, before and after)', () => {
 });
 
 describe('Catalog writes: price and cost need their own permission (GC-01)', () => {
-  const current = { id: 1n, publicId: 'p-1', fitmentType: 'SPECIFIC', priceUsd: new Prisma.Decimal('10.00'), costUsd: new Prisma.Decimal('4.00') };
+  const current = {
+    id: 1n,
+    publicId: 'p-1',
+    fitmentType: 'SPECIFIC',
+    priceUsd: new Prisma.Decimal('10.00'),
+    costUsd: new Prisma.Decimal('4.00'),
+  };
   const noPricing = { price: false, cost: false };
 
   it('rejects a new price or a new cost from a user without pricing permissions, naming the field', async () => {
@@ -286,8 +298,13 @@ describe('Catalog writes: price and cost need their own permission (GC-01)', () 
       [{ priceUsd: '12.00' }, 'priceUsd'],
       [{ costUsd: '5.00' }, 'costUsd'],
     ] as const) {
-      const error = await products.update(1n, input, ACTOR, noPricing).catch((e: unknown) => e);
-      expect((error as { extensions: unknown }).extensions).toMatchObject({ code: 'FORBIDDEN', field });
+      const error = await products
+        .update(1n, input, ACTOR, noPricing)
+        .catch((e: unknown) => e);
+      expect((error as { extensions: unknown }).extensions).toMatchObject({
+        code: 'FORBIDDEN',
+        field,
+      });
     }
     expect(tx.product.update).not.toHaveBeenCalled();
   });
@@ -296,15 +313,85 @@ describe('Catalog writes: price and cost need their own permission (GC-01)', () 
     const { products, tx } = setup();
     tx.product.findUnique.mockResolvedValue(current);
     tx.product.update.mockResolvedValue({ ...current, name: 'Nuevo' });
-    await products.update(1n, { priceUsd: '10', costUsd: '4', name: 'Nuevo' }, ACTOR, noPricing);
+    await products.update(
+      1n,
+      { priceUsd: '10', costUsd: '4', name: 'Nuevo' },
+      ACTOR,
+      noPricing,
+    );
     expect(tx.product.update).toHaveBeenCalled();
   });
 
   it('lets a user with pricing.price.update change the price', async () => {
     const { products, tx } = setup();
     tx.product.findUnique.mockResolvedValue(current);
-    tx.product.update.mockResolvedValue({ ...current, priceUsd: new Prisma.Decimal('12') });
-    await products.update(1n, { priceUsd: '12.00' }, ACTOR, { price: true, cost: false });
+    tx.product.update.mockResolvedValue({
+      ...current,
+      priceUsd: new Prisma.Decimal('12'),
+    });
+    await products.update(1n, { priceUsd: '12.00' }, ACTOR, {
+      price: true,
+      cost: false,
+    });
     expect(tx.product.update).toHaveBeenCalled();
+  });
+});
+
+describe('Catalog writes: warranty coverage of a category needs parameter permission (PL-17)', () => {
+  const category = {
+    id: 2n,
+    publicId: 'c-2',
+    parentId: null,
+    name: 'Frenos',
+    slug: 'frenos',
+    warrantyCoverageDays: 30,
+  };
+
+  it('rejects a new coverage without security.systemParameter.update, naming the field, and writes nothing', async () => {
+    const { categories, tx } = setup();
+    tx.productCategory.findUnique.mockResolvedValue(category);
+    const error = await categories
+      .update(2n, { warrantyCoverageDays: 90 }, ACTOR, false)
+      .catch((e: unknown) => e);
+    expect((error as { extensions: unknown }).extensions).toMatchObject({
+      code: 'FORBIDDEN',
+      field: 'warrantyCoverageDays',
+    });
+    expect(tx.productCategory.update).not.toHaveBeenCalled();
+  });
+
+  it('lets that user send the current coverage and change other fields', async () => {
+    const { categories, tx } = setup();
+    tx.productCategory.findUnique.mockResolvedValue(category);
+    tx.productCategory.update.mockResolvedValue({
+      ...category,
+      name: 'Frenos y discos',
+    });
+    await categories.update(
+      2n,
+      { name: 'Frenos y discos', warrantyCoverageDays: 30 },
+      ACTOR,
+      false,
+    );
+    expect(tx.productCategory.update).toHaveBeenCalled();
+  });
+
+  it('with the permission the change is saved and audited with the old and new coverage', async () => {
+    const { categories, tx, audit } = setup();
+    tx.productCategory.findUnique.mockResolvedValue(category);
+    tx.productCategory.update.mockResolvedValue({
+      ...category,
+      warrantyCoverageDays: 90,
+    });
+    await categories.update(2n, { warrantyCoverageDays: 90 }, ACTOR, true);
+    expect(audit.record).toHaveBeenCalledWith(
+      ACTOR,
+      expect.objectContaining({
+        action: 'UPDATE',
+        oldValues: expect.objectContaining({ warrantyCoverageDays: 30 }),
+        newValues: expect.objectContaining({ warrantyCoverageDays: 90 }),
+      }),
+      tx,
+    );
   });
 });

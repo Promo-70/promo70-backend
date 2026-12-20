@@ -1284,7 +1284,6 @@ type Mutation {
   createStockReservation(data: StockReservationCreateInput!): StockReservation!
   createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
   createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
-  createSystemParameter(data: SystemParameterCreateInput!): SystemParameter!
   createTax(data: TaxCreateInput!): Tax!
   createTechnicalSource(data: TechnicalSourceCreateInput!): TechnicalSource!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
@@ -1364,7 +1363,6 @@ type Mutation {
   deleteStockReservation(id: BigInt!): StockReservation!
   deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
   deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
-  deleteSystemParameter(id: BigInt!): SystemParameter!
   deleteTax(id: BigInt!): Tax!
   deleteTechnicalSource(id: BigInt!): TechnicalSource!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
@@ -1443,7 +1441,9 @@ type Mutation {
   updateProduct(data: ProductUpdateInput!, id: BigInt!): Product!
   updateProductAlternateCode(data: ProductAlternateCodeUpdateInput!, id: BigInt!): ProductAlternateCode!
 
-  """Changing the parent keeps the slug unless a new one is sent"""
+  """
+  Changing the parent keeps the slug unless a new one is sent. Changing warrantyCoverageDays needs security.systemParameter.update
+  """
   updateProductCategory(data: ProductCategoryUpdateInput!, id: BigInt!): ProductCategory!
 
   """The user becomes the verifier"""
@@ -1473,7 +1473,11 @@ type Mutation {
   updateStockReservation(data: StockReservationUpdateInput!, id: BigInt!): StockReservation!
   updateSupervisedPractice(data: SupervisedPracticeUpdateInput!, id: BigInt!): SupervisedPractice!
   updateSyncQueueLog(data: SyncQueueLogUpdateInput!, id: BigInt!): SyncQueueLog!
-  updateSystemParameter(data: SystemParameterUpdateInput!, id: BigInt!): SystemParameter!
+
+  """
+  Changes a value. Applies to new operations only; the reason goes to the audit log
+  """
+  updateSystemParameter(input: UpdateSystemParameterInput!): SystemParameter!
   updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
   updateTechnicalSource(data: TechnicalSourceUpdateInput!, id: BigInt!): TechnicalSource!
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
@@ -3817,15 +3821,10 @@ type Query {
     where: SyncQueueLogWhereInput
   ): [SyncQueueLog!]!
   syncQueueLogsCount(where: SyncQueueLogWhereInput): Int!
-  systemParameter(id: BigInt!): SystemParameter
-  systemParameters(
-    skip: Int
+  systemParameter(key: String!): SystemParameter!
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: SystemParameterWhereInput
-  ): [SystemParameter!]!
-  systemParametersCount(where: SystemParameterWhereInput): Int!
+  """Parameters with value, type, description and last change, by key"""
+  systemParameters(skip: Int, take: Int): [SystemParameter!]!
   tax(id: BigInt!): Tax
   taxes(
     skip: Int
@@ -5270,43 +5269,6 @@ type SystemParameter {
   updatedByUser: User
 }
 
-input SystemParameterCreateInput {
-  """STRING, DECIMAL, INT, JSON, BOOL"""
-  dataType: String!
-  description: String
-
-  """
-  Ej: CASH_DIFF_TOLERANCE_USD, OFFLINE_MAX_TTL_HOURS, BUSINESS_CONTACT_INFO
-  """
-  paramKey: String!
-  paramValue: String!
-
-  """UUIDv7"""
-  publicId: String
-  updatedBy: BigInt
-}
-
-input SystemParameterUpdateInput {
-  dataType: String
-  description: String
-  paramKey: String
-  paramValue: String
-  updatedBy: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input SystemParameterWhereInput {
-  createdAt: DateTime
-  dataType: String
-  description: String
-  id: BigInt
-  paramKey: String
-  paramValue: String
-  publicId: String
-  updatedAt: DateTime
-  updatedBy: BigInt
-}
-
 """
 Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)
 """
@@ -5547,6 +5509,20 @@ input UpdateRateInput {
 
   """Bolivars per dollar, up to 6 decimals, greater than 0"""
   rateValue: Decimal
+}
+
+"""New value of a business parameter (PL-17)"""
+input UpdateSystemParameterInput {
+  """One of the keys listed by systemParameters"""
+  key: String!
+
+  """Why it changes; stored in the audit log"""
+  reason: String!
+
+  """
+  Value as text: an integer, an amount with up to 2 decimals or JSON, as the key requires
+  """
+  value: String!
 }
 
 type User {

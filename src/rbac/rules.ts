@@ -61,6 +61,11 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.registerRate': ['pricing.rate.register'],
   'Mutation.syncBcvRate': ['pricing.rate.register'],
   'Mutation.updateRate': ['pricing.rate.update'],
+
+  // Business parameters (PL-17)
+  'Query.systemParameters': [P.security.systemParameter.read],
+  'Query.systemParameter': [P.security.systemParameter.read],
+  'Mutation.updateSystemParameter': [P.security.systemParameter.update],
   'Mutation.deleteRate': ['pricing.rate.delete'],
 
   // Price lists

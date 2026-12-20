@@ -92,16 +92,26 @@ export class CatalogResolver {
   }
 
   @Mutation(() => ProductCategory, {
-    description: 'Changing the parent keeps the slug unless a new one is sent',
+    description:
+      'Changing the parent keeps the slug unless a new one is sent. Changing warrantyCoverageDays needs security.systemParameter.update',
   })
-  updateProductCategory(
+  async updateProductCategory(
     @Args('id', ID) id: bigint,
     @Args('data', { type: () => ProductCategoryUpdateInput })
     data: ProductCategoryUpdateInput,
     @CurrentUser() user: AuthUser | null,
     @Context() ctx: GqlContext,
   ) {
-    return this.categories.update(id, data, auditActor(user, ctx));
+    const granted = await this.rbac.getPermissionsForContext(
+      ctx as object,
+      user!,
+    );
+    return this.categories.update(
+      id,
+      data,
+      auditActor(user, ctx),
+      hasAnyPermission(granted, ['security.systemParameter.update']),
+    );
   }
 
   @Mutation(() => ProductCategory, {

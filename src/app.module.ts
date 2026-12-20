@@ -17,6 +17,7 @@ import { HealthModule } from './health/health.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
+import { SystemParametersModule } from './system-parameters/system-parameters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
@@ -54,6 +55,7 @@ import { StockModule } from './stock/stock.module.js';
     CatalogModule,
     PriceListsModule,
     PricingModule,
+    SystemParametersModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -96,12 +96,30 @@ export class ProductCategoryService {
     });
   }
 
-  update(id: bigint, input: ProductCategoryUpdateInput, actor: AuditActor) {
+  /**
+   * `canChangeWarranty`: the warranty coverage is a business rule (RN-11, PL-17), so changing it needs
+   * security.systemParameter.update; sending the current value is not a change.
+   */
+  update(
+    id: bigint,
+    input: ProductCategoryUpdateInput,
+    actor: AuditActor,
+    canChangeWarranty = true,
+  ) {
     const data = categoryData(input, { create: false });
     return this.transactions.run(async (tx) => {
       await lockRow(tx, ENTITY, id);
       const current = await tx.productCategory.findUnique({ where: { id } });
       if (!current) throw notFoundError();
+      if (
+        !canChangeWarranty &&
+        data.warrantyCoverageDays != null &&
+        data.warrantyCoverageDays !== current.warrantyCoverageDays
+      ) {
+        throw new GraphQLError(t('errors.catalog.warrantyForbidden'), {
+          extensions: { code: 'FORBIDDEN', field: 'warrantyCoverageDays' },
+        });
+      }
       if (data.parentId != null) {
         await findParent(tx, data.parentId);
         if (isCycle(id, await chain(tx, data.parentId))) {

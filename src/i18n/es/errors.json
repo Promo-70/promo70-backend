@@ -30,7 +30,8 @@
     "alternateCodeTaken": "El producto ya tiene ese código alterno para esa marca.",
     "equivalenceExists": "La equivalencia entre esos productos ya existe.",
     "compatibilityExists": "Esa compatibilidad ya existe para el producto.",
-    "universalWithCompatibilities": "Un producto con compatibilidades no puede ser universal. Elimina primero sus compatibilidades."
+    "universalWithCompatibilities": "Un producto con compatibilidades no puede ser universal. Elimina primero sus compatibilidades.",
+    "warrantyForbidden": "No tienes permiso para cambiar la cobertura de garantía."
   },
   "priceList": {
     "codeTaken": "Otra lista de precios ya usa ese código.",
@@ -51,5 +52,8 @@
     "costForbidden": "No tienes permiso para cambiar el costo.",
     "rateInUse": "Esa tasa ya se usó en ventas, compras, facturas o pagos: no se puede cambiar ni borrar. Registra una tasa nueva.",
     "quoteRequired": "Este repuesto no tiene precio publicado: solicita una cotización."
+  },
+  "systemParameters": {
+    "missing": "Falta el parámetro {key}: ejecuta el seed."
   }
 }

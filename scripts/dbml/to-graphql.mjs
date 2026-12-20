@@ -17,6 +17,7 @@ const MODULE_OWNED = new Set([
   'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
   'PriceList', 'PriceListRule', // src/price-lists
   'Rate', // src/pricing (validated and audited)
+  'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
 ]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
