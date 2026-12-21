@@ -17,6 +17,7 @@ import {
   type AuthMailer,
   type TokenManager,
 } from './auth.service.js';
+import { AuthClient } from './auth.types.js';
 import { FakeAuthRepository } from './testing/fake-auth.repository.js';
 
 const DEFAULT_REFRESH_EXPIRES_IN = 30 * 86_400;
@@ -251,7 +252,29 @@ describe('AuthService', () => {
     it.each(['perez@example.com', 'PEREZ@example.com', 'taller.perez'])('signs in with %s once verified', async (login) => {
       const result = await service.login({ login, password: 'correcta-123' });
       expect(result.tokens).toEqual(EXPECTED_PAIR);
-      expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, { method: 'password' });
+      expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, {
+        method: 'password',
+        claims: { client: 'web' },
+      });
+    });
+
+    it('rejects BACKOFFICE login for a customer without staff roles with FORBIDDEN (PL-14)', async () => {
+      const err = await i18n.run('es', () =>
+        expectGraphQLError(
+          service.login({ login: 'taller.perez', password: 'correcta-123', client: AuthClient.BACKOFFICE }),
+          'FORBIDDEN',
+        ),
+      );
+      expect(err.message).toContain('roles de personal');
+      expect(tokens.issue).not.toHaveBeenCalled();
+
+      // With a staff role, BACKOFFICE login succeeds with client: 'backoffice'
+      repo.accounts[0].roles = ['VENDEDOR'];
+      await service.login({ login: 'taller.perez', password: 'correcta-123', client: AuthClient.BACKOFFICE });
+      expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, {
+        method: 'password',
+        claims: { client: 'backoffice' },
+      });
     });
 
     it('rejects an unverified account with EMAIL_NOT_VERIFIED only when the password is correct', async () => {
@@ -289,13 +312,36 @@ describe('AuthService', () => {
       await expectValidationError(service.login({ login: 'taller.perez', password: '' }), 'password', 'REQUIRED');
     });
 
-    it(`locks the account for 15 minutes and revokes all refresh tokens after ${MAX_FAILED_ATTEMPTS} failed attempts`, async () => {
-      for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+    it(`locks the account for 15 minutes, audits ACCOUNT_LOCKED, and revokes all refresh tokens after ${MAX_FAILED_ATTEMPTS} failed attempts`, async () => {
+      for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
         await expectGraphQLError(service.login({ login: 'taller.perez', password: 'incorrecta' }), 'UNAUTHENTICATED');
+        expect(repo.accounts[0].lockedUntil).toBeNull();
       }
-      expect(repo.accounts[0].lockedUntil).toEqual(new Date(now.getTime() + LOCK_DURATION_MS));
+      await expectGraphQLError(
+        service.login({ login: 'taller.perez', password: 'incorrecta' }, 'trace-lock'),
+        'UNAUTHENTICATED',
+      );
+
+      const expectedLockUntil = new Date(now.getTime() + LOCK_DURATION_MS);
+      expect(repo.accounts[0].lockedUntil).toEqual(expectedLockUntil);
+      expect(repo.accounts[0].failedAttempts).toBe(0);
       expect(tokens.revokeAll).toHaveBeenCalledTimes(1);
       expect(tokens.revokeAll).toHaveBeenCalledWith(repo.accounts[0].publicId);
+      expect(repo.audits).toContainEqual(
+        expect.objectContaining({
+          userId: repo.accounts[0].id,
+          userPublicId: repo.accounts[0].publicId,
+          action: 'LOGIN',
+          reason: 'ACCOUNT_LOCKED',
+          newValues: { lockedUntil: expectedLockUntil.toISOString() },
+          traceId: 'trace-lock',
+        }),
+      );
+
+      // A wrong password while locked must NOT extend lockedUntil or bump failedAttempts
+      await expectGraphQLError(service.login({ login: 'taller.perez', password: 'incorrecta' }), 'UNAUTHENTICATED');
+      expect(repo.accounts[0].lockedUntil).toEqual(expectedLockUntil);
+      expect(repo.accounts[0].failedAttempts).toBe(0);
 
       // Even the right password is refused while locked.
       await expectGraphQLError(service.login({ login: 'taller.perez', password: 'correcta-123' }), 'ACCOUNT_LOCKED');

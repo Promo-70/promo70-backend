@@ -6,8 +6,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
 import type { Tx } from './transaction.js';
 
-/** APPROVE and REJECT record a decision on a document (SE-06); the reason is required for them. */
-export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'APPROVE' | 'REJECT';
+/** APPROVE and REJECT record a decision on a document (SE-06); LOGIN records auth security events (PL-14). */
+export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'APPROVE' | 'REJECT' | 'LOGIN';
 
 /** Who made a change, and the request it came in, for the audit log. */
 export interface AuditActor {

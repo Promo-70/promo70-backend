@@ -27,7 +27,9 @@
     "serviceUnavailable": "El servicio de autenticación no está disponible temporalmente. Intenta más tarde.",
     "emailNotVerified": "Tu correo electrónico aún no ha sido confirmado. Revisa tu bandeja de entrada o solicita un nuevo enlace de confirmación.",
     "invalidVerificationToken": "El enlace de confirmación no es válido, venció o ya fue utilizado. Solicita uno nuevo.",
-    "invalidResetToken": "El enlace para restablecer la contraseña no es válido, venció o ya fue utilizado. Solicita uno nuevo."
+    "invalidResetToken": "El enlace para restablecer la contraseña no es válido, venció o ya fue utilizado. Solicita uno nuevo.",
+    "sessionIdle": "Tu sesión expiró por inactividad. Inicia sesión de nuevo.",
+    "backofficeNotAllowed": "Esta cuenta no tiene roles de personal para ingresar al entorno administrativo."
   },
   "catalog": {
     "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",

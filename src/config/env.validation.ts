@@ -1,6 +1,8 @@
 export const DEFAULT_RBAC_CACHE_TTL = 600;
 export const DEFAULT_REFRESH_TOKEN_TTL = '30d';
 export const DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL = '90d';
+export const DEFAULT_BACKOFFICE_IDLE_TTL = '30m';
+export const DEFAULT_BACKOFFICE_ACCESS_TOKEN_TTL = '10m';
 export const DEFAULT_MAIL_PORT = 587;
 export const DEFAULT_MAIL_FROM = 'Karsys <no-reply@karsys.local>';
 export const DEFAULT_WEB_PUBLIC_URL = 'http://localhost:5173';
@@ -199,11 +201,30 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
         : DEFAULT_PASSWORD_RESET_COOLDOWN;
   parseDurationMs(passwordResetCooldown, 'PASSWORD_RESET_COOLDOWN', true);
 
+  const backofficeIdleTtl =
+    typeof config.AUTH_BACKOFFICE_IDLE_TTL === 'string' && config.AUTH_BACKOFFICE_IDLE_TTL.trim()
+      ? config.AUTH_BACKOFFICE_IDLE_TTL.trim()
+      : typeof config.AUTH_BACKOFFICE_IDLE_TTL === 'number'
+        ? config.AUTH_BACKOFFICE_IDLE_TTL
+        : DEFAULT_BACKOFFICE_IDLE_TTL;
+  parseDurationMs(backofficeIdleTtl, 'AUTH_BACKOFFICE_IDLE_TTL');
+
+  const backofficeAccessTokenTtl =
+    typeof config.AUTH_BACKOFFICE_ACCESS_TOKEN_TTL === 'string' &&
+    config.AUTH_BACKOFFICE_ACCESS_TOKEN_TTL.trim()
+      ? config.AUTH_BACKOFFICE_ACCESS_TOKEN_TTL.trim()
+      : typeof config.AUTH_BACKOFFICE_ACCESS_TOKEN_TTL === 'number'
+        ? config.AUTH_BACKOFFICE_ACCESS_TOKEN_TTL
+        : DEFAULT_BACKOFFICE_ACCESS_TOKEN_TTL;
+  parseDurationMs(backofficeAccessTokenTtl, 'AUTH_BACKOFFICE_ACCESS_TOKEN_TTL');
+
   return {
     ...config,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,
+    AUTH_BACKOFFICE_IDLE_TTL: backofficeIdleTtl,
+    AUTH_BACKOFFICE_ACCESS_TOKEN_TTL: backofficeAccessTokenTtl,
     MAIL_HOST: mailHost,
     MAIL_PORT: mailPort,
     MAIL_USER: mailUser,

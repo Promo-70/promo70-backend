@@ -60,8 +60,11 @@ export class AuthResolver {
   }
 
   @Mutation(() => AuthPayload, { description: 'Signs in with email or username. 5 failed attempts lock the account for 15 minutes' })
-  async login(@Args('input', { type: () => LoginInput }) input: LoginInput) {
-    return toPayload(await this.auth.login(input));
+  async login(
+    @Args('input', { type: () => LoginInput }) input: LoginInput,
+    @Context() ctx?: GraphQLRequestContext,
+  ) {
+    return toPayload(await this.auth.login(input, requestTraceId(ctx)));
   }
 
   @Mutation(() => AuthPayload, {

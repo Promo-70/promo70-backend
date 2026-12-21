@@ -7,6 +7,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { hashVerificationToken } from './../src/auth/auth.service.js';
+import { SessionActivityService } from './../src/auth/session-activity.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { REDIS_CLIENT } from './../src/redis/redis.module.js';
 
@@ -369,6 +370,77 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
     const newPwdLogin = await gql(LOGIN, { input: { login: username, password: newPassword } }).expect(200);
     expect(newPwdLogin.body.errors).toBeUndefined();
     expect(newPwdLogin.body.data.login.user.username).toBe(username);
+
+    // PL-14: Customer without staff roles cannot sign in as BACKOFFICE
+    const customerBackoffice = await gql(LOGIN, {
+      input: { login: username, password: newPassword, client: 'BACKOFFICE' },
+    });
+    expect(customerBackoffice.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+
+    // Assign VENDEDOR role so user can open both WEB and BACKOFFICE sessions
+    const prisma = app.get(PrismaService);
+    const dbUser = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true } });
+    const vendedorRole = await prisma.role.findUniqueOrThrow({ where: { code: 'VENDEDOR' }, select: { id: true } });
+    await prisma.userRole.create({ data: { userId: dbUser.id, roleId: vendedorRole.id } });
+
+    const activity = app.get(SessionActivityService);
+    const baseMs = Date.now();
+    activity.now = () => baseMs;
+
+    try {
+      const webLogin = await gql(LOGIN, {
+        input: { login: username, password: newPassword, client: 'WEB' },
+      }).expect(200);
+      const boLogin = await gql(LOGIN, {
+        input: { login: username, password: newPassword, client: 'BACKOFFICE' },
+      }).expect(200);
+      expect(boLogin.body.errors).toBeUndefined();
+      expect(boLogin.body.data.login.expiresIn).toBe(600); // 10m backoffice access token
+
+      const webToken = webLogin.body.data.login.accessToken as string;
+      const boToken = boLogin.body.data.login.accessToken as string;
+      const boRefresh = boLogin.body.data.login.refreshToken as string;
+
+      // Both sessions work immediately
+      expect((await gql(ME, {}, webToken).expect(200)).body.errors).toBeUndefined();
+      expect((await gql(ME, {}, boToken).expect(200)).body.errors).toBeUndefined();
+
+      // Advance simulated activity clock past 30 minutes of inactivity
+      activity.now = () => baseMs + 31 * 60_000;
+
+      // BACKOFFICE session fails with SESSION_IDLE on both API call and refresh; WEB keeps working
+      const boIdleMe = await gql(ME, {}, boToken, '/graphql?lang=es');
+      expect(boIdleMe.body.errors?.[0]?.extensions).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        reason: 'SESSION_IDLE',
+      });
+      const boIdleRefresh = await gql(REFRESH, { token: boRefresh });
+      expect(boIdleRefresh.body.errors?.[0]?.extensions).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        reason: 'SESSION_IDLE',
+      });
+      expect((await gql(ME, {}, webToken).expect(200)).body.errors).toBeUndefined();
+
+      // Fresh BACKOFFICE session + logout invalidates both refresh token and activity key
+      activity.now = () => baseMs + 32 * 60_000;
+      const boLogin2 = await gql(LOGIN, {
+        input: { login: username, password: newPassword, client: 'BACKOFFICE' },
+      }).expect(200);
+      const boToken2 = boLogin2.body.data.login.accessToken as string;
+      const boRefresh2 = boLogin2.body.data.login.refreshToken as string;
+
+      const boLogout = await gql(LOGOUT, { refreshToken: boRefresh2 }, boToken2).expect(200);
+      expect(boLogout.body.data.logout).toBe(true);
+
+      const boAfterLogoutMe = await gql(ME, {}, boToken2);
+      expect(boAfterLogoutMe.body.errors?.[0]?.extensions).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        reason: 'SESSION_IDLE',
+      });
+    } finally {
+      activity.now = () => Date.now();
+      await prisma.userRole.deleteMany({ where: { userId: dbUser.id } });
+    }
   });
 
   it('keeps the public search and health open', async () => {

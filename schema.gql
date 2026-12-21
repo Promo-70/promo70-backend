@@ -188,6 +188,13 @@ input AuditLogWhereInput {
   userId: BigInt
 }
 
+"""Client environment initiating the session (WEB, MOBILE, or BACKOFFICE)"""
+enum AuthClient {
+  BACKOFFICE
+  MOBILE
+  WEB
+}
+
 """
 Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires
 """
@@ -1147,6 +1154,11 @@ input KnowledgeChunkWhereInput {
 }
 
 input LoginInput {
+  """
+  Client environment (WEB, MOBILE, or BACKOFFICE). BACKOFFICE requires at least one staff role
+  """
+  client: AuthClient = WEB
+
   """Email or username"""
   login: String
   password: String

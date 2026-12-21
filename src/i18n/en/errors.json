@@ -27,7 +27,9 @@
     "serviceUnavailable": "Authentication service is temporarily unavailable. Try again later.",
     "emailNotVerified": "Your email address has not been confirmed yet. Check your inbox or request a new confirmation link.",
     "invalidVerificationToken": "The confirmation link is invalid, expired, or has already been used. Request a new one.",
-    "invalidResetToken": "The password reset link is invalid, expired, or has already been used. Request a new one."
+    "invalidResetToken": "The password reset link is invalid, expired, or has already been used. Request a new one.",
+    "sessionIdle": "Your session expired due to inactivity. Sign in again.",
+    "backofficeNotAllowed": "This account does not have staff roles to sign in to the backoffice."
   },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",

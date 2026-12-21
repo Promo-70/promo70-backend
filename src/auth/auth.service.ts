@@ -3,15 +3,19 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nes
 import { ConfigService } from '@nestjs/config';
 import {
   AuthenticationStorage,
+  JwtSigner,
   PasswordHasher,
   RefreshTokenError,
   TokenService,
+  type Duration,
   type TokenPair,
 } from '@nestjs/authentication';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
+import type { Redis } from 'ioredis';
 import { validationError } from '../common/validation-error.js';
 import {
+  DEFAULT_BACKOFFICE_ACCESS_TOKEN_TTL,
   DEFAULT_EMAIL_RESEND_COOLDOWN,
   DEFAULT_EMAIL_VERIFICATION_PATH,
   DEFAULT_EMAIL_VERIFICATION_TTL,
@@ -25,7 +29,10 @@ import {
 import '../i18n/translations.js';
 import { MailService } from '../mail/mail.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
+import { REDIS_CLIENT } from '../redis/redis.module.js';
 import { AUTH_REPOSITORY, type AuthAccount, type AuthRepository, type AuthUser } from './auth.repository.js';
+import { AuthClient } from './auth.types.js';
+import { SessionActivityService, sessionIdleError } from './session-activity.service.js';
 
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -52,6 +59,8 @@ export interface LoginInput {
   /** Email or username */
   login?: string | null;
   password?: string | null;
+  /** Client environment (WEB, MOBILE, BACKOFFICE). Defaults to WEB. */
+  client?: AuthClient | null;
 }
 
 export interface AuthTokenPair extends TokenPair {
@@ -72,6 +81,8 @@ export interface RegisterOutcome {
 export class AuthService implements OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
   private readonly refreshExpiresIn: number;
+  private readonly backofficeAccessExpiresIn: number;
+  private readonly backofficeSigner?: JwtSigner;
   private readonly emailVerificationTtlMs: number;
   private readonly emailResendCooldownMs: number;
   private readonly passwordResetTtlMs: number;
@@ -92,12 +103,29 @@ export class AuthService implements OnModuleDestroy {
     @Optional() private readonly config?: ConfigService,
     @Optional() private readonly storage?: AuthenticationStorage,
     @Optional() @Inject(MailService) private readonly mail?: AuthMailer,
+    @Optional() private readonly activity?: SessionActivityService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis | null,
   ) {
     const rawRefreshTtl =
       this.config?.get<string | number>('AUTH_REFRESH_TOKEN_TTL') ?? DEFAULT_REFRESH_TOKEN_TTL;
     this.refreshExpiresIn = Math.floor(
       parseDurationMs(rawRefreshTtl, 'AUTH_REFRESH_TOKEN_TTL') / 1000,
     );
+
+    const rawBackofficeAccessTtl =
+      this.config?.get<string | number>('AUTH_BACKOFFICE_ACCESS_TOKEN_TTL') ??
+      DEFAULT_BACKOFFICE_ACCESS_TOKEN_TTL;
+    this.backofficeAccessExpiresIn = Math.floor(
+      parseDurationMs(rawBackofficeAccessTtl, 'AUTH_BACKOFFICE_ACCESS_TOKEN_TTL') / 1000,
+    );
+    const accessKey = this.config?.get<string>('AUTH_ACCESS_TOKEN_KEY');
+    if (accessKey) {
+      this.backofficeSigner = new JwtSigner({
+        key: accessKey,
+        ttl: rawBackofficeAccessTtl as Duration,
+        issuer: 'karsys',
+      });
+    }
 
     const rawVerificationTtl =
       this.config?.get<string | number>('EMAIL_VERIFICATION_TTL') ?? DEFAULT_EMAIL_VERIFICATION_TTL;
@@ -355,21 +383,27 @@ export class AuthService implements OnModuleDestroy {
    * Password sign-in with email or username. Unknown accounts, inactive ones and
    * wrong passwords get the same answer, after the same hash check.
    */
-  async login(input: LoginInput): Promise<AuthResult> {
+  async login(input: LoginInput, traceId: string = randomUUID()): Promise<AuthResult> {
     const login = required('login', input.login).toLowerCase();
     const password = input.password ?? '';
     if (!password) throw validationError('password', 'REQUIRED');
 
     const account = await this.repo.findAccountByLogin(login);
     const valid = await this.hasher.verify(password, account?.passwordHash ?? undefined);
+    const now = this.now();
+    const isLocked = Boolean(account?.lockedUntil && account.lockedUntil > now);
+
     if (!account || !valid) {
-      if (account) await this.recordFailure(account);
+      // Do not increment attempts or extend an active lockout on wrong-password guesses (RT-01).
+      if (account && !isLocked) {
+        await this.recordFailure(account, traceId);
+      }
       throw invalidCredentials();
     }
     // Only someone who knows the password learns that the account is locked or unverified.
-    if (account.lockedUntil && account.lockedUntil > this.now()) {
+    if (isLocked) {
       throw new GraphQLError(t('errors.auth.accountLocked'), {
-        extensions: { code: 'ACCOUNT_LOCKED', lockedUntil: account.lockedUntil.toISOString() },
+        extensions: { code: 'ACCOUNT_LOCKED', lockedUntil: account.lockedUntil!.toISOString() },
       });
     }
     if (!account.emailVerifiedAt) {
@@ -378,26 +412,48 @@ export class AuthService implements OnModuleDestroy {
       });
     }
 
+    const client = input.client ?? AuthClient.WEB;
+    if (client === AuthClient.BACKOFFICE && account.roles.length === 0) {
+      throw new GraphQLError(t('errors.auth.backofficeNotAllowed'), {
+        extensions: { code: 'FORBIDDEN' },
+      });
+    }
+
     const rehash = this.hasher.needsRehash(account.passwordHash!) ? await this.hasher.hash(password) : undefined;
-    await this.repo.recordSuccessfulLogin(account.id, this.now(), rehash);
-    return this.signIn(account);
+    await this.repo.recordSuccessfulLogin(account.id, now, rehash);
+    return this.signIn(account, client);
   }
 
   /**
    * Rotates a valid refresh token, returning a new access + refresh token pair.
-   * Refuses inactive/deleted users (RF-08) and revokes the whole family on reuse (RF-03).
+   * Refuses inactive/deleted users (RF-08), revokes the whole family on reuse (RF-03),
+   * and enforces backoffice idle expiration (PL-14 RT-04).
    */
   async refreshToken(token: string): Promise<AuthResult> {
     const presented = required('token', token);
     let loadedUser: AuthUser | null = null;
+    let isBackoffice = false;
+
+    const existingRecord = this.storage
+      ? await this.runTokenOp('refresh-lookup', () =>
+          this.storage!.refreshTokens.getRefreshToken(hashRefreshToken(presented)),
+        )
+      : undefined;
 
     const pair = await this.runTokenOp('refresh', () =>
       this.tokens.refresh(presented, {
         claims: async (current, userId) => {
-          // Runs before spending the token: an inactive/deleted user is rejected without causing a reuse event.
+          // Runs before spending the token: refusals here never trigger a reuse event.
           const user = await this.repo.findUserByPublicId(userId);
           if (!user) {
             throw invalidRefreshTokenError();
+          }
+          if (current.client === 'backoffice') {
+            isBackoffice = true;
+            if (!existingRecord?.familyId || !this.activity) {
+              throw sessionIdleError();
+            }
+            await this.activity.touchOrFail(existingRecord.familyId);
           }
           loadedUser = user;
           return current;
@@ -409,32 +465,56 @@ export class AuthService implements OnModuleDestroy {
       throw invalidRefreshTokenError();
     }
 
+    let accessToken = pair.accessToken;
+    let expiresIn = pair.expiresIn;
+    if (isBackoffice && this.backofficeSigner && existingRecord?.familyId) {
+      accessToken = this.backofficeSigner.sign({
+        sub: (loadedUser as AuthUser).publicId,
+        client: 'backoffice',
+        fid: existingRecord.familyId,
+      });
+      expiresIn = this.backofficeAccessExpiresIn;
+    }
+
     return {
-      tokens: { ...pair, refreshExpiresIn: this.refreshExpiresIn },
+      tokens: {
+        accessToken,
+        refreshToken: pair.refreshToken,
+        expiresIn,
+        refreshExpiresIn: this.refreshExpiresIn,
+      },
       user: loadedUser,
     };
   }
 
   /**
-   * Signs out a single session by revoking its refresh-token family (RF-05).
+   * Signs out a single session by revoking its refresh-token family (RF-05)
+   * and clearing any backoffice idle-activity key (PL-14 RT-04).
    * Verifies the token belongs to the signed-in user before revoking.
    */
   async logout(refreshToken: string, user: AuthUser): Promise<boolean> {
     const presented = required('refreshToken', refreshToken);
 
     return this.runTokenOp('logout', async () => {
+      let familyId: string | undefined;
       if (this.storage) {
         const record = await this.storage.refreshTokens.getRefreshToken(hashRefreshToken(presented));
         if (!record || record.userId !== user.publicId) {
           return false;
         }
+        familyId = record.familyId;
       }
-      return this.tokens.revoke(presented);
+      const revoked = await this.tokens.revoke(presented);
+      if (familyId) {
+        await this.activity?.clear(familyId);
+      }
+      return revoked;
     });
   }
 
   /** Signs out all active sessions of the authenticated user across devices (RF-06). */
   async logoutAll(user: AuthUser): Promise<boolean> {
+    await this.clearUserActivities(user.publicId);
     await this.runTokenOp('logoutAll', () => this.tokens.revokeAll(user.publicId));
     return true;
   }
@@ -486,21 +566,79 @@ export class AuthService implements OnModuleDestroy {
     });
   }
 
-  private async signIn(account: AuthAccount): Promise<AuthResult> {
+  private async signIn(account: AuthAccount, client: AuthClient): Promise<AuthResult> {
+    const clientClaim = client.toLowerCase();
     const pair = await this.runTokenOp('issue', () =>
-      this.tokens.issue(account.publicId, { method: 'password' }),
+      this.tokens.issue(account.publicId, {
+        method: 'password',
+        claims: { client: clientClaim },
+      }),
     );
+
+    let accessToken = pair.accessToken;
+    let expiresIn = pair.expiresIn;
+
+    if (client === AuthClient.BACKOFFICE) {
+      const record = this.storage
+        ? await this.runTokenOp('issue-lookup', () =>
+            this.storage!.refreshTokens.getRefreshToken(hashRefreshToken(pair.refreshToken)),
+          )
+        : undefined;
+      const familyId = record?.familyId ?? randomUUID();
+      await this.activity?.recordLogin(familyId);
+      if (this.backofficeSigner) {
+        accessToken = this.backofficeSigner.sign({
+          sub: account.publicId,
+          client: 'backoffice',
+          fid: familyId,
+        });
+        expiresIn = this.backofficeAccessExpiresIn;
+      }
+    }
+
     await this.rbac?.warmUserPermissions(account.publicId);
     return {
-      tokens: { ...pair, refreshExpiresIn: this.refreshExpiresIn },
+      tokens: {
+        accessToken,
+        refreshToken: pair.refreshToken,
+        expiresIn,
+        refreshExpiresIn: this.refreshExpiresIn,
+      },
       user: toUser(account),
     };
   }
 
-  private async recordFailure(account: AuthAccount) {
+  private async clearUserActivities(userPublicId: string): Promise<void> {
+    if (!this.activity || !this.redis) return;
+    try {
+      const familyIds = await this.redis.smembers(`auth:rt:user:${userPublicId}`);
+      await this.activity.clearMany(familyIds);
+    } catch (error) {
+      this.logger.error(
+        `Failed to list families while clearing activity keys (userId=${userPublicId}): ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async recordFailure(account: AuthAccount, traceId: string) {
     const attempts = account.failedAttempts + 1;
     if (attempts >= MAX_FAILED_ATTEMPTS) {
-      await this.repo.recordFailedLogin(account.id, 0, new Date(this.now().getTime() + LOCK_DURATION_MS));
+      const lockedUntil = new Date(this.now().getTime() + LOCK_DURATION_MS);
+      await this.repo.runInTransaction(async (tx) => {
+        await this.repo.recordFailedLogin(account.id, 0, lockedUntil, tx);
+        await this.repo.recordAudit(
+          {
+            userId: account.id,
+            userPublicId: account.publicId,
+            action: 'LOGIN',
+            newValues: { lockedUntil: lockedUntil.toISOString() },
+            reason: 'ACCOUNT_LOCKED',
+            traceId,
+          },
+          tx,
+        );
+      });
+      await this.clearUserActivities(account.publicId);
       try {
         await this.tokens.revokeAll(account.publicId);
       } catch (error) {

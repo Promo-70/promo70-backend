@@ -98,8 +98,13 @@ export class PrismaAuthRepository implements AuthRepository {
     return toAccount(row);
   }
 
-  async recordFailedLogin(userId: bigint, failedAttempts: number, lockedUntil: Date | null) {
-    await this.prisma.userSecurity.update({ where: { userId }, data: { failedAttempts, lockedUntil } });
+  async recordFailedLogin(
+    userId: bigint,
+    failedAttempts: number,
+    lockedUntil: Date | null,
+    tx?: Tx,
+  ) {
+    await this.db(tx).userSecurity.update({ where: { userId }, data: { failedAttempts, lockedUntil } });
   }
 
   async recordSuccessfulLogin(userId: bigint, at: Date, newPasswordHash?: string) {
@@ -318,6 +323,7 @@ export class PrismaAuthRepository implements AuthRepository {
         action: entry.action,
         entityName: 'User',
         entityPublicId: entry.userPublicId,
+        newValues: entry.newValues,
         reason: entry.reason,
       },
       client,

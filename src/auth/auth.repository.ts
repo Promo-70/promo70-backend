@@ -37,7 +37,8 @@ export interface UnverifiedAccountMatch {
 export interface AuthAuditRecord {
   userId: bigint;
   userPublicId: string;
-  action: 'UPDATE';
+  action: 'UPDATE' | 'LOGIN';
+  newValues?: object | null;
   reason: string;
   traceId: string;
 }
@@ -52,7 +53,12 @@ export interface AuthRepository {
   findTaken(email: string, username: string): Promise<{ email: boolean; username: boolean }>;
   /** Creates the user and its credentials. */
   createAccount(data: NewAccount, tx?: Tx): Promise<AuthAccount>;
-  recordFailedLogin(userId: bigint, failedAttempts: number, lockedUntil: Date | null): Promise<void>;
+  recordFailedLogin(
+    userId: bigint,
+    failedAttempts: number,
+    lockedUntil: Date | null,
+    tx?: Tx,
+  ): Promise<void>;
   /** Resets failed attempts and the lock, stamps the sign-in, and stores a rehashed password when given. */
   recordSuccessfulLogin(userId: bigint, at: Date, newPasswordHash?: string): Promise<void>;
   /** Invalidates any active EMAIL_VERIFICATION tokens for the user and inserts the new hashed token. */

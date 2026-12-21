@@ -1,22 +1,25 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AuthenticationRegistry, JwtBearerProvider, type JwtClaims } from '@nestjs/authentication';
 import { AUTH_REPOSITORY, type AuthRepository, type AuthUser } from './auth.repository.js';
+import { SessionActivityService, sessionIdleError } from './session-activity.service.js';
 
 /**
  * `Authorization: Bearer <access token>`. Loads the user on every request, so a
- * deactivated user or a role change takes effect at once (roles never come from the token).
+ * deactivated user, password reset, or role change takes effect at once (roles never come from the token).
+ * For `BACKOFFICE` sessions (`client === 'backoffice'`), enforces Redis idle expiration (PL-14).
  */
 @Injectable()
 export class JwtAuth extends JwtBearerProvider<AuthUser> {
   constructor(
     @Inject(AUTH_REPOSITORY) private readonly repo: AuthRepository,
     registry: AuthenticationRegistry,
+    @Optional() private readonly activity?: SessionActivityService,
   ) {
     super();
     registry.registerProvider(this);
   }
 
-  protected async validate({ sub, iat }: JwtClaims) {
+  protected async validate({ sub, iat, client, fid }: JwtClaims) {
     if (!sub) return null;
     const user = await this.repo.findUserByPublicId(sub);
     if (!user) return null;
@@ -27,6 +30,14 @@ export class JwtAuth extends JwtBearerProvider<AuthUser> {
     ) {
       return null;
     }
+
+    if (client === 'backoffice') {
+      if (typeof fid !== 'string' || !fid || !this.activity) {
+        throw sessionIdleError();
+      }
+      await this.activity.touchOrFail(fid);
+    }
+
     return user;
   }
 }

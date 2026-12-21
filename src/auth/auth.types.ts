@@ -1,4 +1,15 @@
-import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
+import { Field, InputType, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+
+export enum AuthClient {
+  WEB = 'WEB',
+  MOBILE = 'MOBILE',
+  BACKOFFICE = 'BACKOFFICE',
+}
+
+registerEnumType(AuthClient, {
+  name: 'AuthClient',
+  description: 'Client environment initiating the session (WEB, MOBILE, or BACKOFFICE)',
+});
 
 @InputType({ description: 'Public sign-up of a customer account' })
 export class RegisterInput {
@@ -22,6 +33,13 @@ export class LoginInput {
 
   @Field(() => String, { nullable: true })
   password?: string | null;
+
+  @Field(() => AuthClient, {
+    nullable: true,
+    defaultValue: AuthClient.WEB,
+    description: 'Client environment (WEB, MOBILE, or BACKOFFICE). BACKOFFICE requires at least one staff role',
+  })
+  client?: AuthClient | null;
 }
 
 @ObjectType({ description: 'The signed-in user' })

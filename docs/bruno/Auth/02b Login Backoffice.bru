@@ -1,0 +1,56 @@
+meta {
+  name: Login (Backoffice)
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation LoginBackoffice($input: LoginInput!) {
+    login(input: $input) {
+      accessToken
+      expiresIn
+      refreshToken
+      refreshExpiresIn
+      user { id username email fullName emailVerified roles }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "login": "{{email}}",
+      "password": "{{password}}",
+      "client": "BACKOFFICE"
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.login;
+  if (data) {
+    bru.setEnvVar("accessToken", data.accessToken);
+    bru.setEnvVar("refreshToken", data.refreshToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # login (BACKOFFICE)
+
+  Signs in to the administrative environment (`client: BACKOFFICE`).
+
+  - Requires at least one staff role (customers without roles receive `FORBIDDEN`).
+  - Issues a short-lived access token (`AUTH_BACKOFFICE_ACCESS_TOKEN_TTL`, default `10m`) and tracks idle activity in Redis (`AUTH_BACKOFFICE_IDLE_TTL`, default `30m`).
+  - After 30 minutes without activity, requests and refreshes fail with `UNAUTHENTICATED` (`reason: "SESSION_IDLE"`).
+}
