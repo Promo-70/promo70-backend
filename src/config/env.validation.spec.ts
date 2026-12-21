@@ -1,35 +1,68 @@
 import {
+  DEFAULT_EMAIL_RESEND_COOLDOWN,
+  DEFAULT_EMAIL_VERIFICATION_PATH,
+  DEFAULT_EMAIL_VERIFICATION_TTL,
+  DEFAULT_MAIL_FROM,
+  DEFAULT_MAIL_PORT,
   DEFAULT_RBAC_CACHE_TTL,
   DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL,
   DEFAULT_REFRESH_TOKEN_TTL,
+  DEFAULT_WEB_PUBLIC_URL,
   parseDurationMs,
   resolveRedisUrl,
   validateEnv,
 } from './env.validation.js';
 
+const PROD_BASE = {
+  NODE_ENV: 'production',
+  REDIS_URL: 'redis://default:secret@redis:6379',
+  MAIL_HOST: 'smtp.resend.com',
+  MAIL_PORT: '465',
+  MAIL_USER: 'resend',
+  MAIL_PASSWORD: 're_test_password',
+  MAIL_FROM: 'Karsys <no-reply@karsys.com>',
+  WEB_PUBLIC_URL: 'https://app.karsys.com',
+};
+
 describe('env validation', () => {
-  it('allows missing REDIS_URL outside production and applies TTL defaults', () => {
+  it('allows missing REDIS_URL and MAIL_HOST outside production and applies defaults', () => {
     const result = validateEnv({ NODE_ENV: 'development' });
     expect(result.RBAC_CACHE_TTL).toBe(DEFAULT_RBAC_CACHE_TTL);
     expect(result.AUTH_REFRESH_TOKEN_TTL).toBe(DEFAULT_REFRESH_TOKEN_TTL);
     expect(result.AUTH_REFRESH_TOKEN_ABSOLUTE_TTL).toBe(DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL);
+    expect(result.MAIL_PORT).toBe(DEFAULT_MAIL_PORT);
+    expect(result.MAIL_FROM).toBe(DEFAULT_MAIL_FROM);
+    expect(result.WEB_PUBLIC_URL).toBe(DEFAULT_WEB_PUBLIC_URL);
+    expect(result.EMAIL_VERIFICATION_PATH).toBe(DEFAULT_EMAIL_VERIFICATION_PATH);
+    expect(result.EMAIL_VERIFICATION_TTL).toBe(DEFAULT_EMAIL_VERIFICATION_TTL);
+    expect(result.EMAIL_RESEND_COOLDOWN).toBe(DEFAULT_EMAIL_RESEND_COOLDOWN);
     expect(result.REDIS_URL).toBeUndefined();
   });
 
-  it('requires REDIS_URL when NODE_ENV=production', () => {
-    expect(() => validateEnv({ NODE_ENV: 'production' })).toThrow(/REDIS_URL is required/);
-    const ok = validateEnv({ NODE_ENV: 'production', REDIS_URL: 'redis://default:secret@redis:6379' });
+  it('requires REDIS_URL and mail/web settings when NODE_ENV=production', () => {
+    expect(() => validateEnv({ ...PROD_BASE, REDIS_URL: undefined })).toThrow(/REDIS_URL is required/);
+    expect(() => validateEnv({ ...PROD_BASE, MAIL_HOST: undefined })).toThrow(/MAIL_HOST is required/);
+    expect(() => validateEnv({ ...PROD_BASE, MAIL_USER: undefined })).toThrow(/MAIL_USER is required/);
+    expect(() => validateEnv({ ...PROD_BASE, MAIL_PASSWORD: undefined })).toThrow(/MAIL_PASSWORD is required/);
+    expect(() => validateEnv({ ...PROD_BASE, MAIL_FROM: undefined })).toThrow(/MAIL_FROM is required/);
+    expect(() => validateEnv({ ...PROD_BASE, WEB_PUBLIC_URL: undefined })).toThrow(/WEB_PUBLIC_URL is required/);
+
+    const ok = validateEnv(PROD_BASE);
     expect(ok.REDIS_URL).toBe('redis://default:secret@redis:6379');
+    expect(ok.MAIL_PORT).toBe(465);
+    expect(ok.WEB_PUBLIC_URL).toBe('https://app.karsys.com');
   });
 
-  it('rejects invalid REDIS_URL schemes and invalid RBAC_CACHE_TTL values', () => {
+  it('rejects invalid REDIS_URL schemes, MAIL_PORT, WEB_PUBLIC_URL, and RBAC_CACHE_TTL', () => {
     expect(() => validateEnv({ REDIS_URL: 'http://localhost:6379' })).toThrow(/redis:\/\//);
     expect(() => validateEnv({ RBAC_CACHE_TTL: '0' })).toThrow(/RBAC_CACHE_TTL/);
     expect(() => validateEnv({ RBAC_CACHE_TTL: 'abc' })).toThrow(/RBAC_CACHE_TTL/);
+    expect(() => validateEnv({ MAIL_PORT: '70000' })).toThrow(/MAIL_PORT/);
+    expect(() => validateEnv({ WEB_PUBLIC_URL: 'ftp://example.com' })).toThrow(/WEB_PUBLIC_URL/);
     expect(validateEnv({ RBAC_CACHE_TTL: '120' }).RBAC_CACHE_TTL).toBe(120);
   });
 
-  it('validates AUTH_REFRESH_TOKEN_TTL and AUTH_REFRESH_TOKEN_ABSOLUTE_TTL', () => {
+  it('validates refresh token and email verification durations', () => {
     expect(parseDurationMs('30d', 'AUTH_REFRESH_TOKEN_TTL')).toBe(30 * 86_400_000);
     expect(parseDurationMs('90d', 'AUTH_REFRESH_TOKEN_ABSOLUTE_TTL')).toBe(90 * 86_400_000);
     expect(() => validateEnv({ AUTH_REFRESH_TOKEN_TTL: 'invalid' })).toThrow(
@@ -41,12 +74,19 @@ describe('env validation', () => {
     expect(() =>
       validateEnv({ AUTH_REFRESH_TOKEN_TTL: '100d', AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '90d' }),
     ).toThrow(/must not exceed/);
+    expect(() => validateEnv({ EMAIL_VERIFICATION_TTL: '0' })).toThrow(/EMAIL_VERIFICATION_TTL/);
+    expect(() => validateEnv({ EMAIL_RESEND_COOLDOWN: 'nope' })).toThrow(/EMAIL_RESEND_COOLDOWN/);
+
     const custom = validateEnv({
       AUTH_REFRESH_TOKEN_TTL: '7d',
       AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '30d',
+      EMAIL_VERIFICATION_TTL: '12h',
+      EMAIL_RESEND_COOLDOWN: '0s',
     });
     expect(custom.AUTH_REFRESH_TOKEN_TTL).toBe('7d');
     expect(custom.AUTH_REFRESH_TOKEN_ABSOLUTE_TTL).toBe('30d');
+    expect(custom.EMAIL_VERIFICATION_TTL).toBe('12h');
+    expect(custom.EMAIL_RESEND_COOLDOWN).toBe('0s');
   });
 
   it('builds REDIS_URL from REDIS_HOST, REDIS_PORT, REDIS_USERNAME, and REDIS_PASSWORD', () => {

@@ -13,6 +13,8 @@ import {
   AuthService,
   LOCK_DURATION_MS,
   MAX_FAILED_ATTEMPTS,
+  hashVerificationToken,
+  type AuthMailer,
   type TokenManager,
 } from './auth.service.js';
 import { FakeAuthRepository } from './testing/fake-auth.repository.js';
@@ -44,6 +46,7 @@ describe('AuthService', () => {
   };
   let rbac: { warmUserPermissions: ReturnType<typeof vi.fn>; invalidateUser: ReturnType<typeof vi.fn> };
   let storage: { refreshTokens: { getRefreshToken: ReturnType<typeof vi.fn> } };
+  let mail: { send: ReturnType<typeof vi.fn> };
   let service: AuthService;
   let now: Date;
   let i18n: I18nContext;
@@ -70,6 +73,9 @@ describe('AuthService', () => {
         getRefreshToken: vi.fn(),
       },
     };
+    mail = {
+      send: vi.fn().mockResolvedValue(true),
+    };
     service = new AuthService(
       repo,
       hasher,
@@ -77,6 +83,7 @@ describe('AuthService', () => {
       rbac as unknown as RbacService,
       undefined,
       storage as unknown as AuthenticationStorage,
+      mail as unknown as AuthMailer,
     );
     now = new Date('2026-12-06T12:00:00Z');
     service.now = () => now;
@@ -84,21 +91,53 @@ describe('AuthService', () => {
 
   const register = (input = VALID) => service.register(input);
 
+  const lastSentToken = (): string => {
+    const call = mail.send.mock.calls.at(-1)?.[0];
+    expect(call).toBeDefined();
+    const url = new URL(call.context.verificationUrl);
+    const tok = url.searchParams.get('token');
+    expect(tok).toBeTruthy();
+    return tok!;
+  };
+
   describe('register', () => {
-    it('creates the account with a hashed password, normalized fields and no roles', async () => {
+    it('creates a pending account with hashed password, stores only the token hash, and sends the confirmation email', async () => {
       const result = await register();
 
       const [account] = repo.accounts;
-      expect(account).toMatchObject({ username: 'taller.perez', email: 'perez@example.com', fullName: 'José Pérez', roles: [] });
+      expect(account).toMatchObject({
+        username: 'taller.perez',
+        email: 'perez@example.com',
+        fullName: 'José Pérez',
+        roles: [],
+        emailVerifiedAt: null,
+      });
       expect(account.passwordHash).not.toContain('correcta-123');
       expect(await hasher.verify('correcta-123', account.passwordHash)).toBe(true);
-      expect(result.user).toMatchObject({ publicId: account.publicId, username: 'taller.perez', emailVerified: false });
+      expect(result).toEqual({
+        user: expect.objectContaining({
+          publicId: account.publicId,
+          username: 'taller.perez',
+          emailVerified: false,
+        }),
+        verificationSent: true,
+      });
+      // Register no longer signs the user in immediately
+      expect(tokens.issue).not.toHaveBeenCalled();
+
+      // Verification token stored hashed (SHA-256 hex), never raw
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const rawToken = lastSentToken();
+      expect(repo.tokens).toHaveLength(1);
+      expect(repo.tokens[0].tokenHash).toBe(hashVerificationToken(rawToken));
+      expect(repo.tokens[0].tokenHash).not.toBe(rawToken);
     });
 
-    it('signs the new user in with access + refresh tokens and public id as subject', async () => {
+    it('keeps the account created even when the mail transport fails (RT-05)', async () => {
+      mail.send.mockResolvedValueOnce(false);
       const result = await register();
-      expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, { method: 'password' });
-      expect(result.tokens).toEqual(EXPECTED_PAIR);
+      expect(repo.accounts).toHaveLength(1);
+      expect(result.verificationSent).toBe(false);
     });
 
     it.each([
@@ -119,10 +158,11 @@ describe('AuthService', () => {
     it.each([
       ['email', { ...VALID, username: 'otro' }],
       ['username', { ...VALID, email: 'otro@example.com' }],
-    ])('answers CONFLICT naming the %s already registered', async (field, input) => {
+    ])('answers CONFLICT naming the %s already registered without leaking account data', async (field, input) => {
       await register();
       const error = await expectGraphQLError(register(input), 'CONFLICT');
       expect(error.extensions.details).toEqual({ field });
+      expect(JSON.stringify(error)).not.toContain('José Pérez');
       expect(repo.accounts).toHaveLength(1);
     });
 
@@ -133,17 +173,101 @@ describe('AuthService', () => {
     });
   });
 
+  describe('verifyEmail & resendVerificationEmail', () => {
+    it('activates the account, records an audit entry, and rejects reusing the same token', async () => {
+      await register();
+      const rawToken = lastSentToken();
+
+      await expect(service.verifyEmail(rawToken, 'trace-1')).resolves.toBe(true);
+      expect(repo.accounts[0].emailVerifiedAt).toEqual(now);
+      expect(repo.audits).toContainEqual(
+        expect.objectContaining({
+          userId: repo.accounts[0].id,
+          userPublicId: repo.accounts[0].publicId,
+          action: 'UPDATE',
+          traceId: 'trace-1',
+        }),
+      );
+
+      // Reusing the same token fails with the exact same error code and message
+      const usedErr = await expectGraphQLError(service.verifyEmail(rawToken), 'INVALID_VERIFICATION_TOKEN');
+      const unknownErr = await expectGraphQLError(service.verifyEmail('does-not-exist'), 'INVALID_VERIFICATION_TOKEN');
+      expect(usedErr.message).toBe(unknownErr.message);
+    });
+
+    it('rejects an expired token with the same error as an unknown token', async () => {
+      await register();
+      const rawToken = lastSentToken();
+
+      now = new Date(now.getTime() + 25 * 3_600_000);
+      const expiredErr = await expectGraphQLError(service.verifyEmail(rawToken), 'INVALID_VERIFICATION_TOKEN');
+      const unknownErr = await expectGraphQLError(service.verifyEmail('missing'), 'INVALID_VERIFICATION_TOKEN');
+      expect(expiredErr.message).toBe(unknownErr.message);
+      expect(repo.accounts[0].emailVerifiedAt).toBeNull();
+    });
+
+    it('resendVerificationEmail returns true for unknown, verified, and unverified emails, respects cooldown, and invalidates older tokens', async () => {
+      // Unknown email -> returns true, sends nothing
+      await expect(service.resendVerificationEmail('no-existe@example.com')).resolves.toBe(true);
+      expect(mail.send).not.toHaveBeenCalled();
+
+      await register();
+      const firstToken = lastSentToken();
+      mail.send.mockClear();
+
+      // Within 60s cooldown -> returns true silently without sending
+      now = new Date(now.getTime() + 30_000);
+      await expect(service.resendVerificationEmail('PEREZ@example.com')).resolves.toBe(true);
+      expect(mail.send).not.toHaveBeenCalled();
+
+      // Past cooldown -> sends new link and invalidates the previous token
+      now = new Date(now.getTime() + 31_000);
+      await expect(service.resendVerificationEmail('PEREZ@example.com', 'trace-resend')).resolves.toBe(true);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const secondToken = lastSentToken();
+      expect(secondToken).not.toBe(firstToken);
+
+      // Previous token is now invalid; new token works
+      await expectGraphQLError(service.verifyEmail(firstToken), 'INVALID_VERIFICATION_TOKEN');
+      await expect(service.verifyEmail(secondToken)).resolves.toBe(true);
+
+      // Already verified -> returns true and sends nothing
+      mail.send.mockClear();
+      now = new Date(now.getTime() + 120_000);
+      await expect(service.resendVerificationEmail('perez@example.com')).resolves.toBe(true);
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+  });
+
   describe('login', () => {
     beforeEach(async () => {
       await register();
+      const tok = lastSentToken();
+      await service.verifyEmail(tok);
       tokens.issue.mockClear();
       tokens.revokeAll.mockClear();
     });
 
-    it.each(['perez@example.com', 'PEREZ@example.com', 'taller.perez'])('signs in with %s', async (login) => {
+    it.each(['perez@example.com', 'PEREZ@example.com', 'taller.perez'])('signs in with %s once verified', async (login) => {
       const result = await service.login({ login, password: 'correcta-123' });
       expect(result.tokens).toEqual(EXPECTED_PAIR);
       expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, { method: 'password' });
+    });
+
+    it('rejects an unverified account with EMAIL_NOT_VERIFIED only when the password is correct', async () => {
+      repo.accounts[0].emailVerifiedAt = null;
+      await expectGraphQLError(
+        service.login({ login: 'taller.perez', password: 'incorrecta' }),
+        'UNAUTHENTICATED',
+      );
+      const err = await i18n.run('es', () =>
+        expectGraphQLError(
+          service.login({ login: 'taller.perez', password: 'correcta-123' }),
+          'EMAIL_NOT_VERIFIED',
+        ),
+      );
+      expect(err.message).toContain('confirmado');
+      expect(tokens.issue).not.toHaveBeenCalled();
     });
 
     it('answers the same error for a wrong password and an unknown account', async () => {

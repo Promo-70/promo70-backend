@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -11,8 +11,16 @@ import {
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import { validationError } from '../common/validation-error.js';
-import { DEFAULT_REFRESH_TOKEN_TTL, parseDurationMs } from '../config/env.validation.js';
+import {
+  DEFAULT_EMAIL_RESEND_COOLDOWN,
+  DEFAULT_EMAIL_VERIFICATION_PATH,
+  DEFAULT_EMAIL_VERIFICATION_TTL,
+  DEFAULT_REFRESH_TOKEN_TTL,
+  DEFAULT_WEB_PUBLIC_URL,
+  parseDurationMs,
+} from '../config/env.validation.js';
 import '../i18n/translations.js';
+import { MailService } from '../mail/mail.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { AUTH_REPOSITORY, type AuthAccount, type AuthRepository, type AuthUser } from './auth.repository.js';
 
@@ -26,6 +34,9 @@ const PASSWORD_MAX = 128;
 
 /** The part of TokenService AuthService uses. */
 export type TokenManager = Pick<TokenService, 'issue' | 'refresh' | 'revoke' | 'revokeAll'>;
+
+/** The part of MailService AuthService uses. */
+export type AuthMailer = Pick<MailService, 'send'>;
 
 export interface RegisterInput {
   username?: string | null;
@@ -49,10 +60,19 @@ export interface AuthResult {
   user: AuthUser;
 }
 
+export interface RegisterOutcome {
+  user: AuthUser;
+  verificationSent: boolean;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly refreshExpiresIn: number;
+  private readonly emailVerificationTtlMs: number;
+  private readonly emailResendCooldownMs: number;
+  private readonly webPublicUrl: string;
+  private readonly emailVerificationPath: string;
 
   /** Clock, replaced in tests. */
   now = () => new Date();
@@ -64,16 +84,41 @@ export class AuthService {
     @Optional() private readonly rbac?: RbacService,
     @Optional() private readonly config?: ConfigService,
     @Optional() private readonly storage?: AuthenticationStorage,
+    @Optional() @Inject(MailService) private readonly mail?: AuthMailer,
   ) {
     const rawRefreshTtl =
       this.config?.get<string | number>('AUTH_REFRESH_TOKEN_TTL') ?? DEFAULT_REFRESH_TOKEN_TTL;
     this.refreshExpiresIn = Math.floor(
       parseDurationMs(rawRefreshTtl, 'AUTH_REFRESH_TOKEN_TTL') / 1000,
     );
+
+    const rawVerificationTtl =
+      this.config?.get<string | number>('EMAIL_VERIFICATION_TTL') ?? DEFAULT_EMAIL_VERIFICATION_TTL;
+    this.emailVerificationTtlMs = parseDurationMs(rawVerificationTtl, 'EMAIL_VERIFICATION_TTL');
+
+    const rawResendCooldown =
+      this.config?.get<string | number>('EMAIL_RESEND_COOLDOWN') ?? DEFAULT_EMAIL_RESEND_COOLDOWN;
+    this.emailResendCooldownMs = parseDurationMs(
+      rawResendCooldown,
+      'EMAIL_RESEND_COOLDOWN',
+      true,
+    );
+
+    this.webPublicUrl = (
+      this.config?.get<string>('WEB_PUBLIC_URL') ?? DEFAULT_WEB_PUBLIC_URL
+    ).replace(/\/+$/, '');
+    const configuredPath =
+      this.config?.get<string>('EMAIL_VERIFICATION_PATH') ?? DEFAULT_EMAIL_VERIFICATION_PATH;
+    this.emailVerificationPath = configuredPath.startsWith('/')
+      ? configuredPath
+      : `/${configuredPath}`;
   }
 
-  /** Public sign-up: creates a customer account without roles and signs it in. */
-  async register(input: RegisterInput): Promise<AuthResult> {
+  /**
+   * Public sign-up: creates a customer account pending email confirmation,
+   * stores a hashed verification token in the same transaction, and sends the email after commit.
+   */
+  async register(input: RegisterInput): Promise<RegisterOutcome> {
     const username = required('username', input.username).toLowerCase();
     const email = required('email', input.email).toLowerCase();
     const fullName = required('fullName', input.fullName);
@@ -88,8 +133,102 @@ export class AuthService {
     if (taken.email) throw conflict('email', t('errors.auth.emailTaken'));
     if (taken.username) throw conflict('username', t('errors.auth.usernameTaken'));
 
-    const account = await this.repo.createAccount({ username, email, fullName, passwordHash: await this.hasher.hash(password) });
-    return this.signIn(account);
+    const passwordHash = await this.hasher.hash(password);
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = hashVerificationToken(rawToken);
+    const now = this.now();
+    const expiresAt = new Date(now.getTime() + this.emailVerificationTtlMs);
+
+    const account = await this.repo.runInTransaction(async (tx) => {
+      const created = await this.repo.createAccount(
+        { username, email, fullName, passwordHash },
+        tx,
+      );
+      await this.repo.createVerificationToken(created.id, tokenHash, expiresAt, now, tx);
+      return created;
+    });
+
+    const verificationSent = await this.sendVerificationEmail(account, rawToken);
+    return { user: toUser(account), verificationSent };
+  }
+
+  /**
+   * Confirms an account's email address using the one-time token from the verification link.
+   * Marks the token used, stamps `emailVerifiedAt`, and records an audit entry in one transaction.
+   */
+  async verifyEmail(token: string, traceId: string = randomUUID()): Promise<boolean> {
+    const rawToken = (token ?? '').trim();
+    if (!rawToken) {
+      throw invalidVerificationTokenError();
+    }
+
+    const tokenHash = hashVerificationToken(rawToken);
+    const now = this.now();
+
+    await this.repo.runInTransaction(async (tx) => {
+      const consumed = await this.repo.consumeVerificationToken(tokenHash, now, tx);
+      if (!consumed) {
+        throw invalidVerificationTokenError();
+      }
+      await this.repo.markEmailVerified(consumed.userId, now, tx);
+      await this.repo.recordAudit(
+        {
+          userId: consumed.userId,
+          userPublicId: consumed.userPublicId,
+          action: 'UPDATE',
+          reason: 'Email address verified',
+          traceId,
+        },
+        tx,
+      );
+    });
+
+    return true;
+  }
+
+  /**
+   * Re-sends a confirmation link for an unverified account without revealing whether the
+   * email exists or is already verified. Enforces a per-account resend cooldown.
+   */
+  async resendVerificationEmail(email: string, traceId: string = randomUUID()): Promise<boolean> {
+    const normalized = (email ?? '').trim().toLowerCase();
+    if (!normalized || !EMAIL.test(normalized)) {
+      return true;
+    }
+
+    const match = await this.repo.findUnverifiedByEmail(normalized);
+    if (!match) {
+      return true;
+    }
+
+    const now = this.now();
+    if (
+      match.lastTokenCreatedAt &&
+      now.getTime() - match.lastTokenCreatedAt.getTime() < this.emailResendCooldownMs
+    ) {
+      return true;
+    }
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = hashVerificationToken(rawToken);
+    const expiresAt = new Date(now.getTime() + this.emailVerificationTtlMs);
+
+    await this.repo.runInTransaction(async (tx) => {
+      await this.repo.createVerificationToken(match.account.id, tokenHash, expiresAt, now, tx);
+      await this.repo.recordAudit(
+        {
+          userId: match.account.id,
+          userPublicId: match.account.publicId,
+          action: 'UPDATE',
+          reason: 'Verification email resent',
+          traceId,
+        },
+        tx,
+      );
+    });
+
+    await this.sendVerificationEmail(match.account, rawToken);
+    return true;
   }
 
   /**
@@ -107,10 +246,15 @@ export class AuthService {
       if (account) await this.recordFailure(account);
       throw invalidCredentials();
     }
-    // Only someone who knows the password learns that the account is locked.
+    // Only someone who knows the password learns that the account is locked or unverified.
     if (account.lockedUntil && account.lockedUntil > this.now()) {
       throw new GraphQLError(t('errors.auth.accountLocked'), {
         extensions: { code: 'ACCOUNT_LOCKED', lockedUntil: account.lockedUntil.toISOString() },
+      });
+    }
+    if (!account.emailVerifiedAt) {
+      throw new GraphQLError(t('errors.auth.emailNotVerified'), {
+        extensions: { code: 'EMAIL_NOT_VERIFIED' },
       });
     }
 
@@ -160,7 +304,7 @@ export class AuthService {
 
     return this.runTokenOp('logout', async () => {
       if (this.storage) {
-        const record = await this.storage.refreshTokens.getRefreshToken(hashToken(presented));
+        const record = await this.storage.refreshTokens.getRefreshToken(hashRefreshToken(presented));
         if (!record || record.userId !== user.publicId) {
           return false;
         }
@@ -184,6 +328,24 @@ export class AuthService {
   async onUserDeactivated(userPublicId: string): Promise<void> {
     await this.runTokenOp('onUserDeactivated', () => this.tokens.revokeAll(userPublicId));
     await this.rbac?.invalidateUser(userPublicId);
+  }
+
+  private async sendVerificationEmail(account: AuthAccount, rawToken: string): Promise<boolean> {
+    if (!this.mail) {
+      return false;
+    }
+    const url = new URL(this.emailVerificationPath, this.webPublicUrl);
+    url.searchParams.set('token', rawToken);
+
+    return this.mail.send({
+      to: account.email,
+      template: 'email-verification',
+      context: {
+        fullName: account.fullName,
+        verificationUrl: url.toString(),
+        expiresInLabel: formatSpanishDuration(this.emailVerificationTtlMs),
+      },
+    });
   }
 
   private async signIn(account: AuthAccount): Promise<AuthResult> {
@@ -231,8 +393,21 @@ export class AuthService {
   }
 }
 
-function hashToken(value: string): string {
+function hashRefreshToken(value: string): string {
   return createHash('sha256').update(value).digest('base64url');
+}
+
+export function hashVerificationToken(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function formatSpanishDuration(ms: number): string {
+  const hours = Math.round(ms / 3_600_000);
+  if (hours >= 1 && ms % 3_600_000 === 0) {
+    return hours === 1 ? '1 hora' : `${hours} horas`;
+  }
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
 }
 
 function mapRefreshTokenError(error: RefreshTokenError): GraphQLError {
@@ -253,6 +428,12 @@ function mapRefreshTokenError(error: RefreshTokenError): GraphQLError {
 function invalidRefreshTokenError(): GraphQLError {
   return new GraphQLError(t('errors.auth.invalidRefreshToken'), {
     extensions: { code: 'UNAUTHENTICATED', reason: 'INVALID' },
+  });
+}
+
+function invalidVerificationTokenError(): GraphQLError {
+  return new GraphQLError(t('errors.auth.invalidVerificationToken'), {
+    extensions: { code: 'INVALID_VERIFICATION_TOKEN' },
   });
 }
 

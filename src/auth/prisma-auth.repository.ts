@@ -1,6 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { AUDIT_RECORDER, type AuditRecorder } from '../common/audit.js';
+import { TransactionService, type Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { AuthAccount, AuthRepository, AuthUser, NewAccount } from './auth.repository.js';
+import type {
+  AuthAccount,
+  AuthAuditRecord,
+  AuthRepository,
+  AuthUser,
+  NewAccount,
+  UnverifiedAccountMatch,
+} from './auth.repository.js';
 
 const ACCOUNT_SELECT = {
   id: true,
@@ -26,7 +35,15 @@ type AccountRow = {
 
 @Injectable()
 export class PrismaAuthRepository implements AuthRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly txService: TransactionService,
+    @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
+  ) {}
+
+  private db(tx?: Tx) {
+    return tx ?? this.prisma;
+  }
 
   async findAccountByLogin(login: string): Promise<AuthAccount | null> {
     const row = await this.prisma.user.findFirst({
@@ -54,8 +71,8 @@ export class PrismaAuthRepository implements AuthRepository {
     };
   }
 
-  async createAccount(data: NewAccount): Promise<AuthAccount> {
-    const row = await this.prisma.user.create({
+  async createAccount(data: NewAccount, tx?: Tx): Promise<AuthAccount> {
+    const row = await this.db(tx).user.create({
       data: {
         username: data.username,
         email: data.email,
@@ -81,6 +98,115 @@ export class PrismaAuthRepository implements AuthRepository {
         ...(newPasswordHash ? { passwordHash: newPasswordHash, passwordUpdatedAt: at } : {}),
       },
     });
+  }
+
+  async createVerificationToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    tx?: Tx,
+  ): Promise<void> {
+    const client = this.db(tx);
+    await client.userToken.updateMany({
+      where: { userId, tokenType: 'EMAIL_VERIFICATION', usedAt: null },
+      data: { usedAt: now },
+    });
+    await client.userToken.create({
+      data: {
+        userId,
+        tokenType: 'EMAIL_VERIFICATION',
+        tokenHash,
+        expiresAt,
+      },
+    });
+  }
+
+  async consumeVerificationToken(
+    tokenHash: string,
+    now: Date,
+    tx?: Tx,
+  ): Promise<{ userId: bigint; userPublicId: string } | null> {
+    const client = this.db(tx);
+    const token = await client.userToken.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        userId: true,
+        tokenType: true,
+        expiresAt: true,
+        usedAt: true,
+        user: { select: { publicId: true, isActive: true } },
+      },
+    });
+    if (
+      !token ||
+      token.tokenType !== 'EMAIL_VERIFICATION' ||
+      token.usedAt !== null ||
+      token.expiresAt <= now ||
+      !token.user.isActive
+    ) {
+      return null;
+    }
+
+    const updated = await client.userToken.updateMany({
+      where: { id: token.id, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (updated.count !== 1) {
+      return null;
+    }
+
+    return { userId: token.userId, userPublicId: token.user.publicId };
+  }
+
+  async findUnverifiedByEmail(email: string): Promise<UnverifiedAccountMatch | null> {
+    const row = await this.prisma.user.findFirst({
+      where: {
+        isActive: true,
+        email: { equals: email, mode: 'insensitive' },
+        userSecurity: { is: { emailVerifiedAt: null } },
+      },
+      select: {
+        ...ACCOUNT_SELECT,
+        userTokens: {
+          where: { tokenType: 'EMAIL_VERIFICATION' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+    if (!row) return null;
+    return {
+      account: toAccount(row),
+      lastTokenCreatedAt: row.userTokens[0]?.createdAt ?? null,
+    };
+  }
+
+  async markEmailVerified(userId: bigint, at: Date, tx?: Tx): Promise<void> {
+    await this.db(tx).userSecurity.update({
+      where: { userId },
+      data: { emailVerifiedAt: at },
+    });
+  }
+
+  runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.txService.run(fn);
+  }
+
+  async recordAudit(entry: AuthAuditRecord, tx?: Tx): Promise<void> {
+    const client = tx ?? (this.prisma as unknown as Tx);
+    await this.audit.record(
+      { userId: entry.userId, traceId: entry.traceId },
+      {
+        action: entry.action,
+        entityName: 'User',
+        entityPublicId: entry.userPublicId,
+        reason: entry.reason,
+      },
+      client,
+    );
   }
 }
 

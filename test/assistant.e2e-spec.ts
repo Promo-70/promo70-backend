@@ -9,6 +9,7 @@ import { ASSISTANT_GATEWAY } from './../src/assistant/assistant.gateway.js';
 import { FakeAssistantGateway } from './../src/assistant/testing/fake-assistant.gateway.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
+import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
 
 // SE-02: the parts assistant with a fake gateway, against the Dev database.
 describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
@@ -61,18 +62,12 @@ describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
 
   async function signUpAs(name: string, roleCode: string) {
     const username = `${s}-${name}`;
-    const res = await gql(
-      `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-      {
-        i: {
-          username,
-          email: `${username}@example.test`,
-          fullName: username,
-          password: 'clave-de-prueba-1',
-        },
-      },
-      false,
-    );
+    const signed = await registerVerifiedUser(app, prisma, {
+      username,
+      email: `${username}@example.test`,
+      fullName: username,
+      password: 'clave-de-prueba-1',
+    });
     const user = await prisma.user.findUniqueOrThrow({
       where: { username },
       select: { id: true, publicId: true },
@@ -85,7 +80,7 @@ describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
       data: { userId: user.id, roleId: role.id },
     });
     await app.get(RbacService).invalidateUser(user.publicId);
-    return res.data!.register.accessToken as string;
+    return signed.accessToken;
   }
 
   const ASK = `query($i: AskAssistantInput!) {

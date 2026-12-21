@@ -13,10 +13,7 @@ post {
 body:graphql {
   mutation Register($input: RegisterInput!) {
     register(input: $input) {
-      accessToken
-      expiresIn
-      refreshToken
-      refreshExpiresIn
+      verificationSent
       user { id username email fullName emailVerified roles }
     }
   }
@@ -33,24 +30,18 @@ body:graphql:vars {
   }
 }
 
-script:post-response {
-  const data = res.body.data && res.body.data.register;
-  if (data) {
-    bru.setEnvVar("accessToken", data.accessToken);
-    bru.setEnvVar("refreshToken", data.refreshToken);
-  }
-}
-
 assert {
   res.status: eq 200
   res.body.errors: isUndefined
+  res.body.data.register.user.emailVerified: eq false
   res.body.data.register.user.roles: isArray
 }
 
 docs {
   # register
 
-  Creates a customer account (no roles) and signs it in. Change `username` and `email` in the environment to register another account: a second run with the same values answers `CONFLICT`.
+  Creates a customer account (no roles) pending email confirmation and sends a one-time confirmation link.
+  Change `username` and `email` in the environment to register another account: a second run with the same values answers `CONFLICT`.
 
   ## Input: `RegisterInput!`
 
@@ -61,7 +52,7 @@ docs {
   | `fullName` | Required, at most 200 characters |
   | `password` | 8 to 128 characters |
 
-  ## Response: `AuthPayload!`
+  ## Response: `RegisterResult!`
 
-  `accessToken`, `expiresIn` (seconds), `refreshToken`, `refreshExpiresIn` (seconds) and `user` (`Me`). The script stores both `accessToken` and `refreshToken` in the environment.
+  `user` (`Me`) and `verificationSent` (`Boolean`). Confirm the email with `Verify email` before signing in via `Login`.
 }

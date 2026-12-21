@@ -1,8 +1,26 @@
-import type { AuthAccount, AuthRepository, AuthUser, NewAccount } from '../auth.repository.js';
+import type { Tx } from '../../common/transaction.js';
+import type {
+  AuthAccount,
+  AuthAuditRecord,
+  AuthRepository,
+  AuthUser,
+  NewAccount,
+  UnverifiedAccountMatch,
+} from '../auth.repository.js';
 
-/** In-memory accounts to test AuthService without a database. */
+export interface FakeUserToken {
+  userId: bigint;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+/** In-memory accounts, verification tokens, and audit records to test AuthService without a database. */
 export class FakeAuthRepository implements AuthRepository {
   accounts: AuthAccount[] = [];
+  tokens: FakeUserToken[] = [];
+  audits: AuthAuditRecord[] = [];
   private nextId = 1n;
 
   async findAccountByLogin(login: string) {
@@ -46,6 +64,69 @@ export class FakeAuthRepository implements AuthRepository {
     const account = this.byId(userId);
     Object.assign(account, { failedAttempts: 0, lockedUntil: null });
     if (newPasswordHash) account.passwordHash = newPasswordHash;
+  }
+
+  async createVerificationToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<void> {
+    for (const token of this.tokens) {
+      if (token.userId === userId && token.usedAt === null) {
+        token.usedAt = now;
+      }
+    }
+    this.tokens.push({
+      userId,
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+      createdAt: now,
+    });
+  }
+
+  async consumeVerificationToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<{ userId: bigint; userPublicId: string } | null> {
+    const token = this.tokens.find((t) => t.tokenHash === tokenHash);
+    if (!token || token.usedAt !== null || token.expiresAt <= now) {
+      return null;
+    }
+    const account = this.accounts.find((a) => a.id === token.userId && a.isActive);
+    if (!account) {
+      return null;
+    }
+    token.usedAt = now;
+    return { userId: account.id, userPublicId: account.publicId };
+  }
+
+  async findUnverifiedByEmail(email: string): Promise<UnverifiedAccountMatch | null> {
+    const key = email.toLowerCase();
+    const account = this.accounts.find(
+      (a) => a.isActive && a.email === key && a.emailVerifiedAt === null,
+    );
+    if (!account) return null;
+    const latest = this.tokens
+      .filter((t) => t.userId === account.id)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    return {
+      account,
+      lastTokenCreatedAt: latest?.createdAt ?? null,
+    };
+  }
+
+  async markEmailVerified(userId: bigint, at: Date): Promise<void> {
+    this.byId(userId).emailVerifiedAt = at;
+  }
+
+  async runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return fn(undefined as unknown as Tx);
+  }
+
+  async recordAudit(entry: AuthAuditRecord): Promise<void> {
+    this.audits.push(entry);
   }
 
   private byId(id: bigint) {

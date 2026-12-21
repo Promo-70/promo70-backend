@@ -1,0 +1,38 @@
+meta {
+  name: Resend verification
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation ResendVerificationEmail($email: String!) {
+    resendVerificationEmail(email: $email)
+  }
+}
+
+body:graphql:vars {
+  {
+    "email": "{{email}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.resendVerificationEmail: eq true
+}
+
+docs {
+  # resendVerificationEmail
+
+  Re-sends the email confirmation link if the account exists, is active, and is not yet verified (subject to `EMAIL_RESEND_COOLDOWN`).
+
+  - Always returns `true` regardless of whether the email exists or is already confirmed, so it never reveals account status.
+  - Issuing a new confirmation token invalidates all previous unused verification tokens for the same user.
+}

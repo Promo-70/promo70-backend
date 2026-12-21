@@ -45,6 +45,17 @@ export class Me {
   roles!: string[];
 }
 
+@ObjectType({ description: 'Account created pending email confirmation' })
+export class RegisterResult {
+  @Field(() => Me)
+  user!: Me;
+
+  @Field(() => Boolean, {
+    description: 'Whether the confirmation email was accepted by the mail transport',
+  })
+  verificationSent!: boolean;
+}
+
 @ObjectType({
   description:
     'Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires',

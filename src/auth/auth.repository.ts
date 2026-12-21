@@ -1,3 +1,5 @@
+import type { Tx } from '../common/transaction.js';
+
 /** The signed-in user, loaded on every authenticated request (roles are read here, never from the token). */
 export interface AuthUser {
   id: bigint;
@@ -26,6 +28,19 @@ export interface NewAccount {
   passwordHash: string;
 }
 
+export interface UnverifiedAccountMatch {
+  account: AuthAccount;
+  lastTokenCreatedAt: Date | null;
+}
+
+export interface AuthAuditRecord {
+  userId: bigint;
+  userPublicId: string;
+  action: 'UPDATE';
+  reason: string;
+  traceId: string;
+}
+
 /** Data AuthService needs from the database. The Prisma implementation is in prisma-auth.repository.ts. */
 export interface AuthRepository {
   /** Active account whose email or username equals `login` (already lowercased). */
@@ -34,11 +49,33 @@ export interface AuthRepository {
   findUserByPublicId(publicId: string): Promise<AuthUser | null>;
   /** Whether the email or the username already belongs to an account. */
   findTaken(email: string, username: string): Promise<{ email: boolean; username: boolean }>;
-  /** Creates the user and its credentials in one transaction. */
-  createAccount(data: NewAccount): Promise<AuthAccount>;
+  /** Creates the user and its credentials. */
+  createAccount(data: NewAccount, tx?: Tx): Promise<AuthAccount>;
   recordFailedLogin(userId: bigint, failedAttempts: number, lockedUntil: Date | null): Promise<void>;
   /** Resets failed attempts and the lock, stamps the sign-in, and stores a rehashed password when given. */
   recordSuccessfulLogin(userId: bigint, at: Date, newPasswordHash?: string): Promise<void>;
+  /** Invalidates any active EMAIL_VERIFICATION tokens for the user and inserts the new hashed token. */
+  createVerificationToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    tx?: Tx,
+  ): Promise<void>;
+  /** Atomically consumes an unused, unexpired EMAIL_VERIFICATION token by its SHA-256 hex hash. */
+  consumeVerificationToken(
+    tokenHash: string,
+    now: Date,
+    tx?: Tx,
+  ): Promise<{ userId: bigint; userPublicId: string } | null>;
+  /** Finds an active account whose email is not yet verified, plus the timestamp of its latest token. */
+  findUnverifiedByEmail(email: string): Promise<UnverifiedAccountMatch | null>;
+  /** Sets `UserSecurity.emailVerifiedAt` for the user. */
+  markEmailVerified(userId: bigint, at: Date, tx?: Tx): Promise<void>;
+  /** Runs a multi-step write inside a single database transaction (TransactionService). */
+  runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** Records an audit log entry inside the active transaction (without email or token). */
+  recordAudit(entry: AuthAuditRecord, tx?: Tx): Promise<void>;
 }
 
 export const AUTH_REPOSITORY = Symbol('AUTH_REPOSITORY');

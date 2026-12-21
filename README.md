@@ -134,6 +134,24 @@ In production (`NODE_ENV=production`), `REDIS_URL` is **required** so all API in
    ```
 5. Redeploy the API and verify `GET /ready` returns `200 OK` with `"redis": { "status": "up" }`.
 
+### Transactional Email (Resend SMTP & Email Verification)
+
+The API sends confirmation emails through `@nestjs/mail` (`src/mail/`):
+
+- **Development / local:** Leave `MAIL_HOST` empty to use `LogMailTransport({ body: false })` — no real emails are sent, and confirmation links/tokens are never written to logs.
+- **Production (`NODE_ENV=production`):** `MAIL_HOST`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, and `WEB_PUBLIC_URL` are **required**. With Resend SMTP:
+  ```env
+  MAIL_HOST=smtp.resend.com
+  MAIL_PORT=465
+  MAIL_USER=resend
+  MAIL_PASSWORD=<RESEND_API_KEY>
+  MAIL_FROM="Karsys <no-reply@your-verified-domain.com>"
+  WEB_PUBLIC_URL=https://app.your-domain.com
+  EMAIL_VERIFICATION_PATH=/confirmar-correo
+  EMAIL_VERIFICATION_TTL=24h
+  EMAIL_RESEND_COOLDOWN=60s
+  ```
+
 ## Observability
 
 In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.

@@ -1,6 +1,12 @@
 export const DEFAULT_RBAC_CACHE_TTL = 600;
 export const DEFAULT_REFRESH_TOKEN_TTL = '30d';
 export const DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL = '90d';
+export const DEFAULT_MAIL_PORT = 587;
+export const DEFAULT_MAIL_FROM = 'Karsys <no-reply@karsys.local>';
+export const DEFAULT_WEB_PUBLIC_URL = 'http://localhost:5173';
+export const DEFAULT_EMAIL_VERIFICATION_PATH = '/confirmar-correo';
+export const DEFAULT_EMAIL_VERIFICATION_TTL = '24h';
+export const DEFAULT_EMAIL_RESEND_COOLDOWN = '60s';
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -11,11 +17,11 @@ const DURATION_UNITS_MS: Record<string, number> = {
   w: 604_800_000,
 };
 
-/** Parses a duration string (e.g. "30d", "1h") or positive ms number into milliseconds. */
-export function parseDurationMs(value: unknown, name: string): number {
+/** Parses a duration string (e.g. "30d", "1h", "60s") or ms number into milliseconds. */
+export function parseDurationMs(value: unknown, name: string, allowZero = false): number {
   if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value <= 0) {
-      throw new Error(`${name} must be a positive duration (e.g. "30d" or milliseconds).`);
+    if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0)) {
+      throw new Error(`${name} must be a positive duration (e.g. "24h" or milliseconds).`);
     }
     return Math.round(value);
   }
@@ -23,15 +29,15 @@ export function parseDurationMs(value: unknown, name: string): number {
     const trimmed = value.trim();
     if (/^\d+$/.test(trimmed)) {
       const ms = Number(trimmed);
-      if (ms > 0) return ms;
+      if (ms > 0 || (allowZero && ms === 0)) return ms;
     }
     const match = /^(\d+(?:\.\d+)?)(ms|s|m|h|d|w)$/.exec(trimmed);
     if (match) {
       const ms = Math.round(Number(match[1]) * DURATION_UNITS_MS[match[2]]);
-      if (ms > 0) return ms;
+      if (ms > 0 || (allowZero && ms === 0)) return ms;
     }
   }
-  throw new Error(`${name} must be a positive duration (e.g. "30d", "90d", or milliseconds).`);
+  throw new Error(`${name} must be a positive duration (e.g. "24h", "60s", or milliseconds).`);
 }
 
 /**
@@ -57,12 +63,13 @@ export function resolveRedisUrl(env: Record<string, unknown>): string | undefine
 }
 
 export function validateEnv(config: Record<string, unknown>): Record<string, unknown> {
+  const isProd = config.NODE_ENV === 'production';
   const redisUrl = resolveRedisUrl(config);
   if (redisUrl && !/^rediss?:\/\//i.test(redisUrl)) {
     throw new Error('REDIS_URL must start with redis:// or rediss://');
   }
 
-  if (config.NODE_ENV === 'production' && !redisUrl) {
+  if (isProd && !redisUrl) {
     throw new Error('REDIS_URL is required when NODE_ENV=production.');
   }
 
@@ -102,11 +109,85 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     throw new Error('AUTH_REFRESH_TOKEN_TTL must not exceed AUTH_REFRESH_TOKEN_ABSOLUTE_TTL.');
   }
 
+  // Mail & Email Verification configuration
+  const mailHost = typeof config.MAIL_HOST === 'string' ? config.MAIL_HOST.trim() : '';
+  const mailUser = typeof config.MAIL_USER === 'string' ? config.MAIL_USER.trim() : '';
+  const mailPassword = typeof config.MAIL_PASSWORD === 'string' ? config.MAIL_PASSWORD : '';
+  const mailFrom =
+    typeof config.MAIL_FROM === 'string' && config.MAIL_FROM.trim()
+      ? config.MAIL_FROM.trim()
+      : DEFAULT_MAIL_FROM;
+
+  let mailPort = DEFAULT_MAIL_PORT;
+  const rawMailPort = config.MAIL_PORT;
+  const mailPortProvided =
+    (typeof rawMailPort === 'number' && !Number.isNaN(rawMailPort)) ||
+    (typeof rawMailPort === 'string' && rawMailPort.trim() !== '');
+  if (mailPortProvided) {
+    const parsedPort = Number(rawMailPort);
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      throw new Error('MAIL_PORT must be a valid TCP port (1-65535).');
+    }
+    mailPort = parsedPort;
+  }
+
+  const rawWebPublicUrl =
+    typeof config.WEB_PUBLIC_URL === 'string' && config.WEB_PUBLIC_URL.trim()
+      ? config.WEB_PUBLIC_URL.trim()
+      : '';
+  if (isProd) {
+    if (!mailHost) throw new Error('MAIL_HOST is required when NODE_ENV=production.');
+    if (!mailUser) throw new Error('MAIL_USER is required when NODE_ENV=production.');
+    if (!mailPassword) throw new Error('MAIL_PASSWORD is required when NODE_ENV=production.');
+    if (!(typeof config.MAIL_FROM === 'string' && config.MAIL_FROM.trim())) {
+      throw new Error('MAIL_FROM is required when NODE_ENV=production.');
+    }
+    if (!rawWebPublicUrl) {
+      throw new Error('WEB_PUBLIC_URL is required when NODE_ENV=production.');
+    }
+  }
+
+  const webPublicUrl = (rawWebPublicUrl || DEFAULT_WEB_PUBLIC_URL).replace(/\/+$/, '');
+  if (!/^https?:\/\/[^/\s]+/i.test(webPublicUrl)) {
+    throw new Error('WEB_PUBLIC_URL must be a valid http:// or https:// URL.');
+  }
+
+  const rawPath =
+    typeof config.EMAIL_VERIFICATION_PATH === 'string' && config.EMAIL_VERIFICATION_PATH.trim()
+      ? config.EMAIL_VERIFICATION_PATH.trim()
+      : DEFAULT_EMAIL_VERIFICATION_PATH;
+  const emailVerificationPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+
+  const emailVerificationTtl =
+    typeof config.EMAIL_VERIFICATION_TTL === 'string' && config.EMAIL_VERIFICATION_TTL.trim()
+      ? config.EMAIL_VERIFICATION_TTL.trim()
+      : typeof config.EMAIL_VERIFICATION_TTL === 'number'
+        ? config.EMAIL_VERIFICATION_TTL
+        : DEFAULT_EMAIL_VERIFICATION_TTL;
+  parseDurationMs(emailVerificationTtl, 'EMAIL_VERIFICATION_TTL');
+
+  const emailResendCooldown =
+    typeof config.EMAIL_RESEND_COOLDOWN === 'string' && config.EMAIL_RESEND_COOLDOWN.trim()
+      ? config.EMAIL_RESEND_COOLDOWN.trim()
+      : typeof config.EMAIL_RESEND_COOLDOWN === 'number'
+        ? config.EMAIL_RESEND_COOLDOWN
+        : DEFAULT_EMAIL_RESEND_COOLDOWN;
+  parseDurationMs(emailResendCooldown, 'EMAIL_RESEND_COOLDOWN', true);
+
   return {
     ...config,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,
+    MAIL_HOST: mailHost,
+    MAIL_PORT: mailPort,
+    MAIL_USER: mailUser,
+    MAIL_PASSWORD: mailPassword,
+    MAIL_FROM: mailFrom,
+    WEB_PUBLIC_URL: webPublicUrl,
+    EMAIL_VERIFICATION_PATH: emailVerificationPath,
+    EMAIL_VERIFICATION_TTL: emailVerificationTtl,
+    EMAIL_RESEND_COOLDOWN: emailResendCooldown,
     ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
   };
 }

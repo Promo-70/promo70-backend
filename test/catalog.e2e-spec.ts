@@ -10,6 +10,7 @@ import { AUDIT_RECORDER } from './../src/common/audit.js';
 import { PrismaModule } from './../src/prisma/prisma.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
+import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
 
 // Runs against the database in DATABASE_URL (Dev) and deletes everything it creates.
 describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
@@ -61,12 +62,13 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       manufacturerId: String(manufacturer.id),
       technicalSourceId: String(source.id), carId: String(car.id) });
 
-    const registered = await gql(
-      `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-      { i: { username: `cat-${s}`, email: `cat-${s}@example.test`, fullName: 'Catalog E2E', password: 'clave-de-prueba-1' } },
-      false,
-    );
-    token = registered.data!.register.accessToken;
+    const registered = await registerVerifiedUser(app, prisma, {
+      username: `cat-${s}`,
+      email: `cat-${s}@example.test`,
+      fullName: 'Catalog E2E',
+      password: 'clave-de-prueba-1',
+    });
+    token = registered.accessToken;
 
     // Assign ADMIN (*) role so the test exercises real SQL RBAC permissions.
     const wildcard = await prisma.permission.upsert({
@@ -267,16 +269,17 @@ describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout:
 
   async function signUpAs(name: string, roleCode: string) {
     const username = `${s}-${name}`;
-    const res = await gql(
-      `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-      { i: { username, email: `${username}@example.test`, fullName: username, password: 'clave-de-prueba-1' } },
-      false,
-    );
+    const signed = await registerVerifiedUser(app, prisma, {
+      username,
+      email: `${username}@example.test`,
+      fullName: username,
+      password: 'clave-de-prueba-1',
+    });
     const user = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true, publicId: true } });
     const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode }, select: { id: true } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
     await app.get(RbacService).invalidateUser(user.publicId);
-    return { token: res.data!.register.accessToken as string, id: user.id };
+    return { token: signed.accessToken, id: user.id };
   }
 
   const CREATE_PRODUCT = `mutation($d: ProductCreateInput!) { createProduct(data: $d) { id publicId oemCode } }`;

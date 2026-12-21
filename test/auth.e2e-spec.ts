@@ -1,16 +1,19 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import type { Redis } from 'ioredis';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { hashVerificationToken } from './../src/auth/auth.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { REDIS_CLIENT } from './../src/redis/redis.module.js';
 
 // Runs against the database in DATABASE_URL (and Redis when REDIS_URL is set) and cleans up its test users.
-describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
+describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
   let app: INestApplication<App>;
+  const mailbox = new InMemoryMailTransport();
   const suffix = Date.now().toString(36);
   const username = `e2e-${suffix}`;
   const email = `e2e-${suffix}@example.test`;
@@ -31,20 +34,19 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
 
   const REGISTER = `mutation($input: RegisterInput!) {
     register(input: $input) {
-      accessToken
-      expiresIn
-      refreshToken
-      refreshExpiresIn
+      verificationSent
       user { id username email emailVerified roles }
     }
   }`;
+  const VERIFY_EMAIL = `mutation($token: String!) { verifyEmail(token: $token) }`;
+  const RESEND_VERIFICATION = `mutation($email: String!) { resendVerificationEmail(email: $email) }`;
   const LOGIN = `mutation($input: LoginInput!) {
     login(input: $input) {
       accessToken
       expiresIn
       refreshToken
       refreshExpiresIn
-      user { id username }
+      user { id username emailVerified }
     }
   }`;
   const REFRESH = `mutation($token: String!) {
@@ -58,12 +60,14 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
   }`;
   const LOGOUT = `mutation($refreshToken: String!) { logout(refreshToken: $refreshToken) }`;
   const LOGOUT_ALL = `mutation { logoutAll }`;
-  const ME = `{ me { id username roles } }`;
+  const ME = `{ me { id username roles emailVerified } }`;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PasswordHasher)
       .useValue(new PasswordHasher({ logN: 10 }))
+      .overrideProvider(MailTransport)
+      .useValue(mailbox)
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -79,6 +83,7 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
     });
     for (const user of users) {
       await prisma.auditLog.deleteMany({ where: { entityPublicId: user.publicId } });
+      await prisma.userToken.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
       await prisma.user.delete({ where: { id: user.id } });
     }
@@ -96,25 +101,32 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
     await app.close();
   });
 
-  it('registers, signs in, rotates refresh tokens, detects reuse, logs out, and respects absolute TTL', async () => {
-    // 1. Register returns accessToken + refreshToken + refreshExpiresIn
+  it('registers pending confirmation, verifies email, signs in, rotates refresh tokens, detects reuse, logs out, and respects absolute TTL', async () => {
+    const prisma = app.get(PrismaService);
+
+    // 1. Register creates a pending account and sends confirmation link (no tokens yet)
     const registered = await gql(REGISTER, {
       input: { username, email, fullName: 'Prueba E2E', password },
     }).expect(200);
     expect(registered.body.errors).toBeUndefined();
     const regData = registered.body.data.register;
     createdUserPublicIds.push(regData.user.id);
+    expect(regData.verificationSent).toBe(true);
     expect(regData.user).toMatchObject({ username, email, emailVerified: false, roles: [] });
-    expect(regData.refreshToken).toEqual(expect.any(String));
-    expect(regData.refreshExpiresIn).toBeGreaterThan(0);
 
-    // me requires a bearer token
-    const anonymous = await gql(ME);
-    expect(anonymous.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
-    const me = await gql(ME, {}, regData.accessToken).expect(200);
-    expect(me.body.data.me).toEqual({ id: regData.user.id, username, roles: [] });
+    // Confirm raw token is in the email link, and ONLY its SHA-256 hex hash is stored in DB
+    const sentMail = mailbox.assertSent({ to: email });
+    const rawVerifyToken = sentMail.link('/confirmar-correo').searchParams.get('token');
+    expect(rawVerifyToken).toBeTruthy();
 
-    // Duplicate registration is refused
+    const dbUser = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true } });
+    const dbToken = await prisma.userToken.findFirstOrThrow({
+      where: { userId: dbUser.id, tokenType: 'EMAIL_VERIFICATION' },
+    });
+    expect(dbToken.tokenHash).toBe(hashVerificationToken(rawVerifyToken!));
+    expect(dbToken.tokenHash).not.toBe(rawVerifyToken);
+
+    // Duplicate registration is refused with CONFLICT on email
     const duplicate = await gql(REGISTER, {
       input: { username, email, fullName: 'Otra', password },
     });
@@ -123,11 +135,43 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
       details: { field: 'email' },
     });
 
-    // 2. Login with email in capitals (Session A)
+    // Login before verification is refused with EMAIL_NOT_VERIFIED
+    const unverifiedLogin = await gql(LOGIN, { input: { login: email, password } }, undefined, '/graphql?lang=es');
+    expect(unverifiedLogin.body.errors?.[0]?.extensions?.code).toBe('EMAIL_NOT_VERIFIED');
+    expect(unverifiedLogin.body.errors?.[0]?.message).toContain('confirmado');
+
+    // Resend for an unknown email still returns true (no account enumeration)
+    const resendUnknown = await gql(RESEND_VERIFICATION, { email: 'desconocido@example.test' }).expect(200);
+    expect(resendUnknown.body.data.resendVerificationEmail).toBe(true);
+
+    // Verify email activates the account and writes an AuditLog entry
+    const verified = await gql(VERIFY_EMAIL, { token: rawVerifyToken! }).expect(200);
+    expect(verified.body.errors).toBeUndefined();
+    expect(verified.body.data.verifyEmail).toBe(true);
+
+    // Reusing the same confirmation token fails with INVALID_VERIFICATION_TOKEN
+    const reusedVerify = await gql(VERIFY_EMAIL, { token: rawVerifyToken! });
+    expect(reusedVerify.body.errors?.[0]?.extensions?.code).toBe('INVALID_VERIFICATION_TOKEN');
+
+    // me requires a bearer token
+    const anonymous = await gql(ME);
+    expect(anonymous.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+
+    // 2. Login with email in capitals (Session A) now succeeds
     const loginA = await gql(LOGIN, { input: { login: email.toUpperCase(), password } }).expect(200);
+    expect(loginA.body.errors).toBeUndefined();
     const sessionA = loginA.body.data.login;
-    expect(sessionA.user.username).toBe(username);
+    expect(sessionA.user).toMatchObject({ username, emailVerified: true });
     expect(sessionA.refreshToken).toEqual(expect.any(String));
+    expect(sessionA.refreshExpiresIn).toBeGreaterThan(0);
+
+    const me = await gql(ME, {}, sessionA.accessToken).expect(200);
+    expect(me.body.data.me).toEqual({
+      id: regData.user.id,
+      username,
+      roles: [],
+      emailVerified: true,
+    });
 
     // 3. Rotate Session A's refresh token
     const rotatedA = await gql(REFRESH, { token: sessionA.refreshToken }).expect(200);
@@ -148,8 +192,6 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
     const successorAfterReuse = await gql(REFRESH, { token: nextA.refreshToken });
     expect(successorAfterReuse.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
 
-    // Wait briefly for the async AuditLog listener to persist
-    const prisma = app.get(PrismaService);
     let auditRow = null;
     for (let i = 0; i < 10; i++) {
       auditRow = await prisma.auditLog.findFirst({
@@ -183,10 +225,15 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
       input: { username: otherUsername, email: otherEmail, fullName: 'Otro', password },
     }).expect(200);
     createdUserPublicIds.push(otherReg.body.data.register.user.id);
+    const otherMail = mailbox.assertSent({ to: otherEmail });
+    const otherVerifyToken = otherMail.link('/confirmar-correo').searchParams.get('token')!;
+    await gql(VERIFY_EMAIL, { token: otherVerifyToken }).expect(200);
+    const otherLogin = await gql(LOGIN, { input: { login: otherUsername, password } }).expect(200);
+
     const crossLogout = await gql(
       LOGOUT,
       { refreshToken: sessionC2.refreshToken },
-      otherReg.body.data.register.accessToken,
+      otherLogin.body.data.login.accessToken,
     ).expect(200);
     expect(crossLogout.body.data.logout).toBe(false);
 
@@ -205,7 +252,6 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
       const loginD = await gql(LOGIN, { input: { login: username, password } }).expect(200);
       const sessionD = loginD.body.data.login;
 
-      // Advance clock past 90 days (AUTH_REFRESH_TOKEN_ABSOLUTE_TTL)
       tokenService.clock = () => startMs + 91 * 24 * 60 * 60 * 1000;
       const expiredRes = await gql(REFRESH, { token: sessionD.refreshToken });
       expect(expiredRes.body.errors?.[0]?.extensions).toMatchObject({
@@ -255,7 +301,6 @@ describe('Auth & Refresh Tokens (e2e)', { timeout: 60_000 }, () => {
       const refreshWhileDown = await gql(REFRESH, { token: refreshToken });
       expect(refreshWhileDown.body.errors?.[0]?.extensions?.code).toBe('SERVICE_UNAVAILABLE');
 
-      // Access token remains valid because JWT verification does not depend on Redis
       const meWhileDown = await gql(ME, {}, accessToken).expect(200);
       expect(meWhileDown.body.data.me.username).toBe(username);
     } finally {

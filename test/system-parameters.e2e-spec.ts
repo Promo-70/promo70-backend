@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
+import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
 import { SystemParameterService } from './../src/system-parameters/system-parameters.service.js';
 
 // PL-17: business parameters and the warranty coverage of a category.
@@ -54,18 +55,12 @@ describe('Business parameters (e2e, PL-17)', { timeout: 120_000 }, () => {
 
   async function signUpAs(name: string, roleCode: string) {
     const username = `${s}-${name}`;
-    const res = await gql(
-      `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-      {
-        i: {
-          username,
-          email: `${username}@example.test`,
-          fullName: username,
-          password: 'clave-de-prueba-1',
-        },
-      },
-      false,
-    );
+    const signed = await registerVerifiedUser(app, prisma, {
+      username,
+      email: `${username}@example.test`,
+      fullName: username,
+      password: 'clave-de-prueba-1',
+    });
     const user = await prisma.user.findUniqueOrThrow({
       where: { username },
       select: { id: true, publicId: true },
@@ -78,7 +73,7 @@ describe('Business parameters (e2e, PL-17)', { timeout: 120_000 }, () => {
       data: { userId: user.id, roleId: role.id },
     });
     await app.get(RbacService).invalidateUser(user.publicId);
-    return { token: res.data!.register.accessToken as string, id: user.id };
+    return { token: signed.accessToken, id: user.id };
   }
 
   const UPDATE = `mutation($i: UpdateSystemParameterInput!) { updateSystemParameter(input: $i) { paramKey paramValue dataType updatedBy } }`;

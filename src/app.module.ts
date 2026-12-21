@@ -22,6 +22,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { PurchasingModule } from './purchasing/purchasing.module.js';
 import { SystemParametersModule } from './system-parameters/system-parameters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { AppMailModule } from './mail/mail.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -34,6 +35,7 @@ import { StockModule } from './stock/stock.module.js';
     ScheduleModule.forRoot(),
     PrismaModule,
     RedisModule,
+    AppMailModule,
     AuthModule,
     RbacModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({

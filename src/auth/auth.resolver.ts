@@ -1,16 +1,44 @@
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '@nestjs/authentication';
+import { requestTraceId } from '../common/audit.js';
 import type { AuthUser } from './auth.repository.js';
 import { AuthService, type AuthResult } from './auth.service.js';
-import { AuthPayload, LoginInput, Me, RegisterInput } from './auth.types.js';
+import { AuthPayload, LoginInput, Me, RegisterInput, RegisterResult } from './auth.types.js';
+
+type GraphQLRequestContext = {
+  req?: { headers?: Record<string, string | string[] | undefined> };
+};
 
 @Resolver()
 export class AuthResolver {
   constructor(private readonly auth: AuthService) {}
 
-  @Mutation(() => AuthPayload, { description: 'Creates a customer account (no roles) and signs it in' })
-  async register(@Args('input', { type: () => RegisterInput }) input: RegisterInput) {
-    return toPayload(await this.auth.register(input));
+  @Mutation(() => RegisterResult, {
+    description: 'Creates a customer account pending email confirmation and sends a verification link',
+  })
+  async register(@Args('input', { type: () => RegisterInput }) input: RegisterInput): Promise<RegisterResult> {
+    const { user, verificationSent } = await this.auth.register(input);
+    return { user: toMe(user), verificationSent };
+  }
+
+  @Mutation(() => Boolean, {
+    description: 'Confirms a user email address using the one-time verification token',
+  })
+  async verifyEmail(
+    @Args('token', { type: () => String }) token: string,
+    @Context() ctx?: GraphQLRequestContext,
+  ): Promise<boolean> {
+    return this.auth.verifyEmail(token, requestTraceId(ctx));
+  }
+
+  @Mutation(() => Boolean, {
+    description: 'Re-sends the email confirmation link if the account exists and is unverified (always returns true)',
+  })
+  async resendVerificationEmail(
+    @Args('email', { type: () => String }) email: string,
+    @Context() ctx?: GraphQLRequestContext,
+  ): Promise<boolean> {
+    return this.auth.resendVerificationEmail(email, requestTraceId(ctx));
   }
 
   @Mutation(() => AuthPayload, { description: 'Signs in with email or username. 5 failed attempts lock the account for 15 minutes' })

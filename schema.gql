@@ -1430,8 +1430,10 @@ type Mutation {
   """
   refreshToken(token: String!): AuthPayload!
 
-  """Creates a customer account (no roles) and signs it in"""
-  register(input: RegisterInput!): AuthPayload!
+  """
+  Creates a customer account pending email confirmation and sends a verification link
+  """
+  register(input: RegisterInput!): RegisterResult!
 
   """
   Registers a rate by hand. Audited; the same value for the same date changes nothing
@@ -1440,6 +1442,11 @@ type Mutation {
 
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
+
+  """
+  Re-sends the email confirmation link if the account exists and is unverified (always returns true)
+  """
+  resendVerificationEmail(email: String!): Boolean!
 
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
@@ -1532,6 +1539,9 @@ type Mutation {
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
+
+  """Confirms a user email address using the one-time verification token"""
+  verifyEmail(token: String!): Boolean!
 }
 
 type NotificationLog {
@@ -4008,6 +4018,14 @@ input RegisterRateInput {
 
   """Bolivars per dollar, up to 6 decimals, greater than 0"""
   rateValue: Decimal
+}
+
+"""Account created pending email confirmation"""
+type RegisterResult {
+  user: Me!
+
+  """Whether the confirmation email was accepted by the mail transport"""
+  verificationSent: Boolean!
 }
 
 type RepositionRule {
