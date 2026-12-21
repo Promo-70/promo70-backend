@@ -106,22 +106,33 @@ $ mau deploy
 
 With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
 
-### Redis in Coolify (RBAC permission cache)
+### Redis in Coolify (RBAC permission cache & refresh tokens)
 
-In production (`NODE_ENV=production`), `REDIS_URL` is **required** so all API instances share the RBAC permission cache and invalidations take effect immediately.
+In production (`NODE_ENV=production`), `REDIS_URL` is **required** so all API instances share the RBAC permission cache and persist rotating refresh tokens (`auth:rt:*`).
+
+**Mandatory Redis settings for production** (already configured in `docker-compose.yml` for local development):
+- `maxmemory-policy noeviction` — **required** so Redis never evicts refresh-token revocation markers (`auth:rt:revoked:*`), which would allow a stolen token to work again.
+- `appendonly yes` (AOF persistence) — ensures a Redis restart does not wipe active sessions and sign every user out.
 
 1. In Coolify, open your project/environment and click **+ New → Database → Redis** (keep it inside the same Docker network as the API; do not expose port `6379` publicly).
-2. In the Redis resource settings, copy the **Redis URL (internal)** — for example:
+2. In the Redis resource's **Custom Redis Configuration** (or startup command), ensure:
+   ```conf
+   maxmemory-policy noeviction
+   appendonly yes
+   ```
+3. In the Redis resource settings, copy the **Redis URL (internal)** — for example:
    ```text
    redis://default:<PASSWORD>@<REDIS_SERVICE_NAME>:6379
    ```
    *(If Coolify provides `REDIS_USERNAME` and `REDIS_PASSWORD` separately, you can either embed them in `REDIS_URL` or set `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, and `REDIS_PASSWORD` on the API service.)*
-3. On the API service in Coolify, add:
+4. On the API service in Coolify, add:
    ```env
    REDIS_URL=redis://default:<PASSWORD>@<REDIS_SERVICE_NAME>:6379
    RBAC_CACHE_TTL=600
+   AUTH_REFRESH_TOKEN_TTL=30d
+   AUTH_REFRESH_TOKEN_ABSOLUTE_TTL=90d
    ```
-4. Redeploy the API and verify `GET /ready` returns `200 OK` with `"redis": { "status": "up" }`.
+5. Redeploy the API and verify `GET /ready` returns `200 OK` with `"redis": { "status": "up" }`.
 
 ## Observability
 

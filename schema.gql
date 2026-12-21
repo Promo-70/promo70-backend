@@ -189,13 +189,19 @@ input AuditLogWhereInput {
 }
 
 """
-Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again
+Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires
 """
 type AuthPayload {
   accessToken: String!
 
   """Seconds until the access token expires"""
   expiresIn: Int!
+
+  """Seconds until the refresh token expires"""
+  refreshExpiresIn: Int!
+
+  """Opaque single-use refresh token"""
+  refreshToken: String!
   user: Me!
 }
 
@@ -1405,11 +1411,24 @@ type Mutation {
   """
   login(input: LoginInput!): AuthPayload!
 
+  """
+  Signs out the session associated with the given refresh token (revokes its family)
+  """
+  logout(refreshToken: String!): Boolean!
+
+  """Signs out all sessions of the signed-in user across every device"""
+  logoutAll: Boolean!
+
   """Receives goods of a purchase order and shows ordered against received"""
   receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
 
   """Receives goods returned under warranty, in custody or damaged"""
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
+
+  """
+  Rotates a valid refresh token and issues a new access + refresh token pair
+  """
+  refreshToken(token: String!): AuthPayload!
 
   """Creates a customer account (no roles) and signs it in"""
   register(input: RegisterInput!): AuthPayload!

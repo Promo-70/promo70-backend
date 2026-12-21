@@ -24,7 +24,6 @@ export class JwtAuth extends JwtBearerProvider<AuthUser> {
 declare module '@nestjs/authentication' {
   interface AuthenticationTypes {
     user: AuthUser;
-    // No refresh tokens for now (they will live in Redis): issue() returns an access token alone.
-    refreshTokens: false;
+    refreshTokens: true;
   }
 }

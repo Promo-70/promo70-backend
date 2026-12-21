@@ -20,7 +20,11 @@
     "usernameTaken": "That username is already taken.",
     "signInRequired": "Sign in to perform this operation: it records who made the change.",
     "forbidden": "You do not have permission to perform this action.",
-    "unauthenticated": "Authentication is required to perform this action."
+    "unauthenticated": "Authentication is required to perform this action.",
+    "invalidRefreshToken": "The refresh token is invalid or has been revoked.",
+    "refreshTokenExpired": "The refresh token has expired. Sign in again.",
+    "refreshTokenReused": "Refresh token reuse was detected. The session has been revoked; sign in again.",
+    "serviceUnavailable": "Authentication service is temporarily unavailable. Try again later."
   },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",

@@ -9,6 +9,8 @@ export const MANUAL_RULES: RuleMap = {
   // Auth & RBAC self/admin
   'Query.me': ANY_AUTHENTICATED,
   'Query.myPermissions': ANY_AUTHENTICATED,
+  'Mutation.logout': ANY_AUTHENTICATED,
+  'Mutation.logoutAll': ANY_AUTHENTICATED,
   'Query.roles': ['rbac.manage'],
   'Query.permissions': ['rbac.manage'],
   'Mutation.assignRole': ['rbac.manage'],

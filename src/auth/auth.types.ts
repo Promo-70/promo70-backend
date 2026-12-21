@@ -45,13 +45,22 @@ export class Me {
   roles!: string[];
 }
 
-@ObjectType({ description: 'Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again' })
+@ObjectType({
+  description:
+    'Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires',
+})
 export class AuthPayload {
   @Field(() => String)
   accessToken!: string;
 
   @Field(() => Int, { description: 'Seconds until the access token expires' })
   expiresIn!: number;
+
+  @Field(() => String, { description: 'Opaque single-use refresh token' })
+  refreshToken!: string;
+
+  @Field(() => Int, { description: 'Seconds until the refresh token expires' })
+  refreshExpiresIn!: number;
 
   @Field(() => Me)
   user!: Me;

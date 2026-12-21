@@ -1,9 +1,18 @@
-import { DEFAULT_RBAC_CACHE_TTL, resolveRedisUrl, validateEnv } from './env.validation.js';
+import {
+  DEFAULT_RBAC_CACHE_TTL,
+  DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL,
+  DEFAULT_REFRESH_TOKEN_TTL,
+  parseDurationMs,
+  resolveRedisUrl,
+  validateEnv,
+} from './env.validation.js';
 
 describe('env validation', () => {
-  it('allows missing REDIS_URL outside production and defaults RBAC_CACHE_TTL to 600', () => {
+  it('allows missing REDIS_URL outside production and applies TTL defaults', () => {
     const result = validateEnv({ NODE_ENV: 'development' });
     expect(result.RBAC_CACHE_TTL).toBe(DEFAULT_RBAC_CACHE_TTL);
+    expect(result.AUTH_REFRESH_TOKEN_TTL).toBe(DEFAULT_REFRESH_TOKEN_TTL);
+    expect(result.AUTH_REFRESH_TOKEN_ABSOLUTE_TTL).toBe(DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL);
     expect(result.REDIS_URL).toBeUndefined();
   });
 
@@ -18,6 +27,26 @@ describe('env validation', () => {
     expect(() => validateEnv({ RBAC_CACHE_TTL: '0' })).toThrow(/RBAC_CACHE_TTL/);
     expect(() => validateEnv({ RBAC_CACHE_TTL: 'abc' })).toThrow(/RBAC_CACHE_TTL/);
     expect(validateEnv({ RBAC_CACHE_TTL: '120' }).RBAC_CACHE_TTL).toBe(120);
+  });
+
+  it('validates AUTH_REFRESH_TOKEN_TTL and AUTH_REFRESH_TOKEN_ABSOLUTE_TTL', () => {
+    expect(parseDurationMs('30d', 'AUTH_REFRESH_TOKEN_TTL')).toBe(30 * 86_400_000);
+    expect(parseDurationMs('90d', 'AUTH_REFRESH_TOKEN_ABSOLUTE_TTL')).toBe(90 * 86_400_000);
+    expect(() => validateEnv({ AUTH_REFRESH_TOKEN_TTL: 'invalid' })).toThrow(
+      /AUTH_REFRESH_TOKEN_TTL/,
+    );
+    expect(() => validateEnv({ AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '0' })).toThrow(
+      /AUTH_REFRESH_TOKEN_ABSOLUTE_TTL/,
+    );
+    expect(() =>
+      validateEnv({ AUTH_REFRESH_TOKEN_TTL: '100d', AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '90d' }),
+    ).toThrow(/must not exceed/);
+    const custom = validateEnv({
+      AUTH_REFRESH_TOKEN_TTL: '7d',
+      AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '30d',
+    });
+    expect(custom.AUTH_REFRESH_TOKEN_TTL).toBe('7d');
+    expect(custom.AUTH_REFRESH_TOKEN_ABSOLUTE_TTL).toBe('30d');
   });
 
   it('builds REDIS_URL from REDIS_HOST, REDIS_PORT, REDIS_USERNAME, and REDIS_PASSWORD', () => {

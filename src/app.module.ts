@@ -24,6 +24,7 @@ import { SystemParametersModule } from './system-parameters/system-parameters.mo
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
+import { RedisModule } from './redis/redis.module.js';
 import { StockModule } from './stock/stock.module.js';
 
 @Module({
@@ -32,6 +33,7 @@ import { StockModule } from './stock/stock.module.js';
     I18nModule.forRoot(i18nOptions()),
     ScheduleModule.forRoot(),
     PrismaModule,
+    RedisModule,
     AuthModule,
     RbacModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({

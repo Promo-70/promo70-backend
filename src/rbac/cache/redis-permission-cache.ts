@@ -32,6 +32,7 @@ export interface RedisLike {
 export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
   private readonly logger = new Logger(RedisPermissionCache.name);
   private readonly client: RedisLike;
+  private readonly ownsClient: boolean;
 
   constructor(redisUrlOrClient: string | RedisLike) {
     if (typeof redisUrlOrClient === 'string') {
@@ -46,8 +47,10 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
         this.logger.debug(`Redis client error: ${error.message}`);
       });
       this.client = client as unknown as RedisLike;
+      this.ownsClient = true;
     } else {
       this.client = redisUrlOrClient;
+      this.ownsClient = false;
     }
   }
 
@@ -100,6 +103,7 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    if (!this.ownsClient) return;
     try {
       await this.client.quit?.();
     } catch {

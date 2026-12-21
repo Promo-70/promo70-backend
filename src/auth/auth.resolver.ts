@@ -18,6 +18,30 @@ export class AuthResolver {
     return toPayload(await this.auth.login(input));
   }
 
+  @Mutation(() => AuthPayload, {
+    description: 'Rotates a valid refresh token and issues a new access + refresh token pair',
+  })
+  async refreshToken(@Args('token', { type: () => String }) token: string) {
+    return toPayload(await this.auth.refreshToken(token));
+  }
+
+  @Mutation(() => Boolean, {
+    description: 'Signs out the session associated with the given refresh token (revokes its family)',
+  })
+  async logout(
+    @Args('refreshToken', { type: () => String }) refreshToken: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<boolean> {
+    return this.auth.logout(refreshToken, user);
+  }
+
+  @Mutation(() => Boolean, {
+    description: 'Signs out all sessions of the signed-in user across every device',
+  })
+  async logoutAll(@CurrentUser() user: AuthUser): Promise<boolean> {
+    return this.auth.logoutAll(user);
+  }
+
   @Query(() => Me, { description: 'The signed-in user. Requires a bearer access token' })
   me(@CurrentUser() user: AuthUser): Me {
     return toMe(user);

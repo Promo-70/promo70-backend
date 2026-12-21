@@ -15,6 +15,8 @@ body:graphql {
     login(input: $input) {
       accessToken
       expiresIn
+      refreshToken
+      refreshExpiresIn
       user { id username email fullName emailVerified roles }
     }
   }
@@ -33,6 +35,7 @@ script:post-response {
   const data = res.body.data && res.body.data.login;
   if (data) {
     bru.setEnvVar("accessToken", data.accessToken);
+    bru.setEnvVar("refreshToken", data.refreshToken);
   }
 }
 

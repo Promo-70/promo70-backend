@@ -1,12 +1,25 @@
-import { PasswordHasher } from '@nestjs/authentication';
+import { createHash } from 'node:crypto';
+import {
+  type AuthenticationStorage,
+  PasswordHasher,
+  RefreshTokenError,
+} from '@nestjs/authentication';
 import type { I18nContext } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import { createI18nContext } from '../i18n/testing/i18n-context.js';
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
-import { AuthService, LOCK_DURATION_MS, MAX_FAILED_ATTEMPTS, type TokenIssuer } from './auth.service.js';
+import type { RbacService } from '../rbac/rbac.service.js';
+import {
+  AuthService,
+  LOCK_DURATION_MS,
+  MAX_FAILED_ATTEMPTS,
+  type TokenManager,
+} from './auth.service.js';
 import { FakeAuthRepository } from './testing/fake-auth.repository.js';
 
-const PAIR = { accessToken: 'access', expiresIn: 3600 };
+const DEFAULT_REFRESH_EXPIRES_IN = 30 * 86_400;
+const RAW_PAIR = { accessToken: 'access', refreshToken: 'refresh-1', expiresIn: 3600 };
+const EXPECTED_PAIR = { ...RAW_PAIR, refreshExpiresIn: DEFAULT_REFRESH_EXPIRES_IN };
 const VALID = { username: 'Taller.Perez', email: 'Perez@Example.com ', fullName: ' José Pérez ', password: 'correcta-123' };
 
 async function expectGraphQLError(promise: Promise<unknown>, code: string) {
@@ -23,7 +36,14 @@ async function expectGraphQLError(promise: Promise<unknown>, code: string) {
 
 describe('AuthService', () => {
   let repo: FakeAuthRepository;
-  let tokens: { issue: ReturnType<typeof vi.fn> };
+  let tokens: {
+    issue: ReturnType<typeof vi.fn>;
+    refresh: ReturnType<typeof vi.fn>;
+    revoke: ReturnType<typeof vi.fn>;
+    revokeAll: ReturnType<typeof vi.fn>;
+  };
+  let rbac: { warmUserPermissions: ReturnType<typeof vi.fn>; invalidateUser: ReturnType<typeof vi.fn> };
+  let storage: { refreshTokens: { getRefreshToken: ReturnType<typeof vi.fn> } };
   let service: AuthService;
   let now: Date;
   let i18n: I18nContext;
@@ -35,8 +55,29 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     repo = new FakeAuthRepository();
-    tokens = { issue: vi.fn().mockResolvedValue(PAIR) };
-    service = new AuthService(repo, hasher, tokens as unknown as TokenIssuer);
+    tokens = {
+      issue: vi.fn().mockResolvedValue(RAW_PAIR),
+      refresh: vi.fn(),
+      revoke: vi.fn().mockResolvedValue(true),
+      revokeAll: vi.fn().mockResolvedValue(undefined),
+    };
+    rbac = {
+      warmUserPermissions: vi.fn().mockResolvedValue(undefined),
+      invalidateUser: vi.fn().mockResolvedValue(undefined),
+    };
+    storage = {
+      refreshTokens: {
+        getRefreshToken: vi.fn(),
+      },
+    };
+    service = new AuthService(
+      repo,
+      hasher,
+      tokens as unknown as TokenManager,
+      rbac as unknown as RbacService,
+      undefined,
+      storage as unknown as AuthenticationStorage,
+    );
     now = new Date('2026-12-06T12:00:00Z');
     service.now = () => now;
   });
@@ -54,10 +95,10 @@ describe('AuthService', () => {
       expect(result.user).toMatchObject({ publicId: account.publicId, username: 'taller.perez', emailVerified: false });
     });
 
-    it('signs the new user in, with the public id as the token subject', async () => {
+    it('signs the new user in with access + refresh tokens and public id as subject', async () => {
       const result = await register();
       expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, { method: 'password' });
-      expect(result.tokens).toEqual(PAIR);
+      expect(result.tokens).toEqual(EXPECTED_PAIR);
     });
 
     it.each([
@@ -96,11 +137,12 @@ describe('AuthService', () => {
     beforeEach(async () => {
       await register();
       tokens.issue.mockClear();
+      tokens.revokeAll.mockClear();
     });
 
     it.each(['perez@example.com', 'PEREZ@example.com', 'taller.perez'])('signs in with %s', async (login) => {
       const result = await service.login({ login, password: 'correcta-123' });
-      expect(result.tokens).toEqual(PAIR);
+      expect(result.tokens).toEqual(EXPECTED_PAIR);
       expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, { method: 'password' });
     });
 
@@ -123,11 +165,13 @@ describe('AuthService', () => {
       await expectValidationError(service.login({ login: 'taller.perez', password: '' }), 'password', 'REQUIRED');
     });
 
-    it(`locks the account for 15 minutes after ${MAX_FAILED_ATTEMPTS} failed attempts`, async () => {
+    it(`locks the account for 15 minutes and revokes all refresh tokens after ${MAX_FAILED_ATTEMPTS} failed attempts`, async () => {
       for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
         await expectGraphQLError(service.login({ login: 'taller.perez', password: 'incorrecta' }), 'UNAUTHENTICATED');
       }
       expect(repo.accounts[0].lockedUntil).toEqual(new Date(now.getTime() + LOCK_DURATION_MS));
+      expect(tokens.revokeAll).toHaveBeenCalledTimes(1);
+      expect(tokens.revokeAll).toHaveBeenCalledWith(repo.accounts[0].publicId);
 
       // Even the right password is refused while locked.
       await expectGraphQLError(service.login({ login: 'taller.perez', password: 'correcta-123' }), 'ACCOUNT_LOCKED');
@@ -157,7 +201,7 @@ describe('AuthService', () => {
 
     it('stores a stronger hash when the stored one uses weaker parameters', async () => {
       const strong = new PasswordHasher({ logN: 11 });
-      service = new AuthService(repo, strong, tokens as unknown as TokenIssuer);
+      service = new AuthService(repo, strong, tokens as unknown as TokenManager);
       service.now = () => now;
       await service.login({ login: 'taller.perez', password: 'correcta-123' });
       expect(repo.accounts[0].passwordHash).toContain('ln=11');
@@ -169,6 +213,131 @@ describe('AuthService', () => {
       );
       expect(error.message).toBe('Usuario o contraseña incorrectos.');
     });
+
+    it('returns SERVICE_UNAVAILABLE when the refresh token store fails on login', async () => {
+      tokens.issue.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      await expectGraphQLError(
+        service.login({ login: 'taller.perez', password: 'correcta-123' }),
+        'SERVICE_UNAVAILABLE',
+      );
+    });
   });
 
+  describe('refreshToken', () => {
+    beforeEach(async () => {
+      await register();
+    });
+
+    it('rotates a valid refresh token for an active user', async () => {
+      const account = repo.accounts[0];
+      tokens.refresh.mockImplementationOnce(
+        async (_token: string, opts: { claims: (c: Record<string, unknown>, uid: string) => Promise<Record<string, unknown>> }) => {
+          await opts.claims({}, account.publicId);
+          return { accessToken: 'access-2', refreshToken: 'refresh-2', expiresIn: 3600 };
+        },
+      );
+
+      const result = await service.refreshToken('refresh-1');
+      expect(result.tokens).toEqual({
+        accessToken: 'access-2',
+        refreshToken: 'refresh-2',
+        expiresIn: 3600,
+        refreshExpiresIn: DEFAULT_REFRESH_EXPIRES_IN,
+      });
+      expect(result.user.publicId).toBe(account.publicId);
+    });
+
+    it('refuses refresh for an inactive user with UNAUTHENTICATED (RF-08)', async () => {
+      const account = repo.accounts[0];
+      account.isActive = false;
+      tokens.refresh.mockImplementationOnce(
+        async (_token: string, opts: { claims: (c: Record<string, unknown>, uid: string) => Promise<Record<string, unknown>> }) => {
+          await opts.claims({}, account.publicId);
+          return RAW_PAIR;
+        },
+      );
+
+      await expectGraphQLError(service.refreshToken('refresh-1'), 'UNAUTHENTICATED');
+    });
+
+    it('maps RefreshTokenError reasons to UNAUTHENTICATED with i18n messages', async () => {
+      tokens.refresh.mockRejectedValueOnce(new RefreshTokenError('reused'));
+      const reused = await i18n.run('es', () =>
+        expectGraphQLError(service.refreshToken('refresh-1'), 'UNAUTHENTICATED'),
+      );
+      expect(reused.extensions.reason).toBe('REUSED');
+      expect(reused.message).toBe(
+        'Se detectó la reutilización del token de actualización. La sesión fue revocada; inicia sesión de nuevo.',
+      );
+
+      tokens.refresh.mockRejectedValueOnce(new RefreshTokenError('expired'));
+      const expired = await i18n.run('es', () =>
+        expectGraphQLError(service.refreshToken('refresh-1'), 'UNAUTHENTICATED'),
+      );
+      expect(expired.extensions.reason).toBe('EXPIRED');
+      expect(expired.message).toBe('El token de actualización expiró. Inicia sesión de nuevo.');
+
+      tokens.refresh.mockRejectedValueOnce(new RefreshTokenError('invalid'));
+      const invalid = await expectGraphQLError(service.refreshToken('refresh-1'), 'UNAUTHENTICATED');
+      expect(invalid.extensions.reason).toBe('INVALID');
+    });
+
+    it('returns SERVICE_UNAVAILABLE when Redis fails during refresh', async () => {
+      tokens.refresh.mockRejectedValueOnce(new Error('Redis connection closed'));
+      await expectGraphQLError(service.refreshToken('refresh-1'), 'SERVICE_UNAVAILABLE');
+    });
+  });
+
+  describe('logout, logoutAll, and RF-07 revocation hooks', () => {
+    it('logout revokes only when the token belongs to the signed-in user', async () => {
+      const { user } = await register();
+      const rawToken = 'my-refresh-token';
+      const expectedHash = createHash('sha256').update(rawToken).digest('base64url');
+
+      storage.refreshTokens.getRefreshToken.mockResolvedValueOnce({
+        id: expectedHash,
+        familyId: 'fam-1',
+        userId: user.publicId,
+      });
+      await expect(service.logout(rawToken, user)).resolves.toBe(true);
+      expect(tokens.revoke).toHaveBeenCalledWith(rawToken);
+
+      tokens.revoke.mockClear();
+      storage.refreshTokens.getRefreshToken.mockResolvedValueOnce({
+        id: expectedHash,
+        familyId: 'fam-other',
+        userId: 'someone-else',
+      });
+      await expect(service.logout(rawToken, user)).resolves.toBe(false);
+      expect(tokens.revoke).not.toHaveBeenCalled();
+    });
+
+    it('logout and logoutAll return SERVICE_UNAVAILABLE when Redis fails', async () => {
+      const { user } = await register();
+      storage.refreshTokens.getRefreshToken.mockRejectedValueOnce(new Error('Redis down'));
+      await expectGraphQLError(service.logout('tok', user), 'SERVICE_UNAVAILABLE');
+
+      tokens.revokeAll.mockRejectedValueOnce(new Error('Redis down'));
+      await expectGraphQLError(service.logoutAll(user), 'SERVICE_UNAVAILABLE');
+    });
+
+    it('logoutAll revokes all families of the signed-in user', async () => {
+      const { user } = await register();
+      await expect(service.logoutAll(user)).resolves.toBe(true);
+      expect(tokens.revokeAll).toHaveBeenCalledWith(user.publicId);
+    });
+
+    it('revokes all sessions on password change (RF-07)', async () => {
+      const { user } = await register();
+      await service.onPasswordChanged(user.publicId);
+      expect(tokens.revokeAll).toHaveBeenCalledWith(user.publicId);
+    });
+
+    it('revokes all sessions and invalidates RBAC cache on user deactivation (RF-07)', async () => {
+      const { user } = await register();
+      await service.onUserDeactivated(user.publicId);
+      expect(tokens.revokeAll).toHaveBeenCalledWith(user.publicId);
+      expect(rbac.invalidateUser).toHaveBeenCalledWith(user.publicId);
+    });
+  });
 });
