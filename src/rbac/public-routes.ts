@@ -7,6 +7,8 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
   'Mutation.register',
   'Mutation.verifyEmail',
   'Mutation.resendVerificationEmail',
+  'Mutation.requestPasswordReset',
+  'Mutation.resetPassword',
   'Mutation.login',
   'Mutation.refreshToken',
 

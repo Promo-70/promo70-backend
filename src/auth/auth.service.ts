@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AuthenticationStorage,
@@ -15,6 +15,9 @@ import {
   DEFAULT_EMAIL_RESEND_COOLDOWN,
   DEFAULT_EMAIL_VERIFICATION_PATH,
   DEFAULT_EMAIL_VERIFICATION_TTL,
+  DEFAULT_PASSWORD_RESET_COOLDOWN,
+  DEFAULT_PASSWORD_RESET_PATH,
+  DEFAULT_PASSWORD_RESET_TTL,
   DEFAULT_REFRESH_TOKEN_TTL,
   DEFAULT_WEB_PUBLIC_URL,
   parseDurationMs,
@@ -66,13 +69,17 @@ export interface RegisterOutcome {
 }
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
   private readonly refreshExpiresIn: number;
   private readonly emailVerificationTtlMs: number;
   private readonly emailResendCooldownMs: number;
+  private readonly passwordResetTtlMs: number;
+  private readonly passwordResetCooldownMs: number;
   private readonly webPublicUrl: string;
   private readonly emailVerificationPath: string;
+  private readonly passwordResetPath: string;
+  private readonly pendingMails = new Set<Promise<unknown>>();
 
   /** Clock, replaced in tests. */
   now = () => new Date();
@@ -104,6 +111,19 @@ export class AuthService {
       true,
     );
 
+    const rawResetTtl =
+      this.config?.get<string | number>('PASSWORD_RESET_TTL') ?? DEFAULT_PASSWORD_RESET_TTL;
+    this.passwordResetTtlMs = parseDurationMs(rawResetTtl, 'PASSWORD_RESET_TTL');
+
+    const rawResetCooldown =
+      this.config?.get<string | number>('PASSWORD_RESET_COOLDOWN') ??
+      DEFAULT_PASSWORD_RESET_COOLDOWN;
+    this.passwordResetCooldownMs = parseDurationMs(
+      rawResetCooldown,
+      'PASSWORD_RESET_COOLDOWN',
+      true,
+    );
+
     this.webPublicUrl = (
       this.config?.get<string>('WEB_PUBLIC_URL') ?? DEFAULT_WEB_PUBLIC_URL
     ).replace(/\/+$/, '');
@@ -112,6 +132,16 @@ export class AuthService {
     this.emailVerificationPath = configuredPath.startsWith('/')
       ? configuredPath
       : `/${configuredPath}`;
+
+    const configuredResetPath =
+      this.config?.get<string>('PASSWORD_RESET_PATH') ?? DEFAULT_PASSWORD_RESET_PATH;
+    this.passwordResetPath = configuredResetPath.startsWith('/')
+      ? configuredResetPath
+      : `/${configuredResetPath}`;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.allSettled([...this.pendingMails]);
   }
 
   /**
@@ -232,6 +262,96 @@ export class AuthService {
   }
 
   /**
+   * Public password-reset request (PL-15). Always returns `true` for valid emails
+   * without revealing whether the account exists or is active, and dispatches the
+   * email asynchronously so response timing does not leak account existence (RT-03).
+   */
+  async requestPasswordReset(email: string): Promise<boolean> {
+    const normalized = required('email', email).toLowerCase();
+    if (!EMAIL.test(normalized) || normalized.length > 150) {
+      throw validationError('email', 'INVALID');
+    }
+
+    const match = await this.repo.findActiveByEmailForReset(normalized);
+    if (!match) {
+      return true;
+    }
+
+    const now = this.now();
+    if (
+      match.lastTokenCreatedAt &&
+      now.getTime() - match.lastTokenCreatedAt.getTime() < this.passwordResetCooldownMs
+    ) {
+      return true;
+    }
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = hashVerificationToken(rawToken);
+    const expiresAt = new Date(now.getTime() + this.passwordResetTtlMs);
+
+    await this.repo.runInTransaction(async (tx) => {
+      await this.repo.createPasswordResetToken(match.account.id, tokenHash, expiresAt, now, tx);
+    });
+
+    // Fire-and-forget after commit so SMTP latency never leaks whether an account exists (RT-03).
+    const dispatch = this.sendPasswordResetEmail(match.account, rawToken).finally(() => {
+      this.pendingMails.delete(dispatch);
+    });
+    this.pendingMails.add(dispatch);
+
+    return true;
+  }
+
+  /**
+   * Public password reset (PL-15). Validates password rules before consuming the token,
+   * updates the password, resets lockout counters, audits `PASSWORD_RESET`, and revokes
+   * all refresh token families. If Redis fails, the transaction rolls back and returns
+   * `SERVICE_UNAVAILABLE` so the password is not changed without revoking sessions (RT-05).
+   */
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    traceId: string = randomUUID(),
+  ): Promise<boolean> {
+    const password = newPassword ?? '';
+    if (!password) throw validationError('newPassword', 'REQUIRED');
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      throw validationError('newPassword', 'INVALID');
+    }
+
+    const rawToken = (token ?? '').trim();
+    if (!rawToken) {
+      throw invalidResetTokenError();
+    }
+
+    const tokenHash = hashVerificationToken(rawToken);
+    const passwordHash = await this.hasher.hash(password);
+    const now = this.now();
+
+    await this.repo.runInTransaction(async (tx) => {
+      const consumed = await this.repo.consumePasswordResetToken(tokenHash, now, tx);
+      if (!consumed) {
+        throw invalidResetTokenError();
+      }
+      await this.repo.updatePasswordAfterReset(consumed.userId, passwordHash, now, tx);
+      await this.repo.recordAudit(
+        {
+          userId: consumed.userId,
+          userPublicId: consumed.userPublicId,
+          action: 'UPDATE',
+          reason: 'PASSWORD_RESET',
+          traceId,
+        },
+        tx,
+      );
+      // Revoke sessions before commit so a Redis failure rolls back the password change (RT-05).
+      await this.runTokenOp('resetPassword', () => this.tokens.revokeAll(consumed.userPublicId));
+    });
+
+    return true;
+  }
+
+  /**
    * Password sign-in with email or username. Unknown accounts, inactive ones and
    * wrong passwords get the same answer, after the same hash check.
    */
@@ -348,6 +468,24 @@ export class AuthService {
     });
   }
 
+  private async sendPasswordResetEmail(account: AuthAccount, rawToken: string): Promise<boolean> {
+    if (!this.mail) {
+      return false;
+    }
+    const url = new URL(this.passwordResetPath, this.webPublicUrl);
+    url.searchParams.set('token', rawToken);
+
+    return this.mail.send({
+      to: account.email,
+      template: 'password-reset',
+      context: {
+        fullName: account.fullName,
+        resetUrl: url.toString(),
+        expiresInLabel: formatSpanishDuration(this.passwordResetTtlMs),
+      },
+    });
+  }
+
   private async signIn(account: AuthAccount): Promise<AuthResult> {
     const pair = await this.runTokenOp('issue', () =>
       this.tokens.issue(account.publicId, { method: 'password' }),
@@ -434,6 +572,12 @@ function invalidRefreshTokenError(): GraphQLError {
 function invalidVerificationTokenError(): GraphQLError {
   return new GraphQLError(t('errors.auth.invalidVerificationToken'), {
     extensions: { code: 'INVALID_VERIFICATION_TOKEN' },
+  });
+}
+
+function invalidResetTokenError(): GraphQLError {
+  return new GraphQLError(t('errors.auth.invalidResetToken'), {
+    extensions: { code: 'UNAUTHENTICATED', reason: 'RESET_LINK_INVALID' },
   });
 }
 

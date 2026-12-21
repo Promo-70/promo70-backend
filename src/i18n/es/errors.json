@@ -26,7 +26,8 @@
     "refreshTokenReused": "Se detectó la reutilización del token de actualización. La sesión fue revocada; inicia sesión de nuevo.",
     "serviceUnavailable": "El servicio de autenticación no está disponible temporalmente. Intenta más tarde.",
     "emailNotVerified": "Tu correo electrónico aún no ha sido confirmado. Revisa tu bandeja de entrada o solicita un nuevo enlace de confirmación.",
-    "invalidVerificationToken": "El enlace de confirmación no es válido, venció o ya fue utilizado. Solicita uno nuevo."
+    "invalidVerificationToken": "El enlace de confirmación no es válido, venció o ya fue utilizado. Solicita uno nuevo.",
+    "invalidResetToken": "El enlace para restablecer la contraseña no es válido, venció o ya fue utilizado. Solicita uno nuevo."
   },
   "catalog": {
     "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",

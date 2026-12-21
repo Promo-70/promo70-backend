@@ -7,12 +7,19 @@ export interface EmailVerificationContext {
   expiresInLabel: string;
 }
 
+export interface PasswordResetContext {
+  fullName: string;
+  resetUrl: string;
+  /** Human-readable expiration label in Spanish (e.g. "30 minutos"). */
+  expiresInLabel: string;
+}
+
 /**
  * Registry of transactional email templates.
- * PL-15 (password reset) extends this map with its template context.
  */
 export interface MailTemplateMap {
   'email-verification': EmailVerificationContext;
+  'password-reset': PasswordResetContext;
 }
 
 export type MailTemplateName = keyof MailTemplateMap;

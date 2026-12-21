@@ -10,13 +10,14 @@ import type {
 
 export interface FakeUserToken {
   userId: bigint;
+  tokenType: 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
   tokenHash: string;
   expiresAt: Date;
   usedAt: Date | null;
   createdAt: Date;
 }
 
-/** In-memory accounts, verification tokens, and audit records to test AuthService without a database. */
+/** In-memory accounts, tokens, and audit records to test AuthService without a database. */
 export class FakeAuthRepository implements AuthRepository {
   accounts: AuthAccount[] = [];
   tokens: FakeUserToken[] = [];
@@ -50,6 +51,7 @@ export class FakeAuthRepository implements AuthRepository {
       failedAttempts: 0,
       lockedUntil: null,
       emailVerifiedAt: null,
+      passwordUpdatedAt: new Date(0),
       roles: [],
     };
     this.accounts.push(account);
@@ -73,12 +75,13 @@ export class FakeAuthRepository implements AuthRepository {
     now: Date,
   ): Promise<void> {
     for (const token of this.tokens) {
-      if (token.userId === userId && token.usedAt === null) {
+      if (token.userId === userId && token.tokenType === 'EMAIL_VERIFICATION' && token.usedAt === null) {
         token.usedAt = now;
       }
     }
     this.tokens.push({
       userId,
+      tokenType: 'EMAIL_VERIFICATION',
       tokenHash,
       expiresAt,
       usedAt: null,
@@ -90,7 +93,9 @@ export class FakeAuthRepository implements AuthRepository {
     tokenHash: string,
     now: Date,
   ): Promise<{ userId: bigint; userPublicId: string } | null> {
-    const token = this.tokens.find((t) => t.tokenHash === tokenHash);
+    const token = this.tokens.find(
+      (t) => t.tokenHash === tokenHash && t.tokenType === 'EMAIL_VERIFICATION',
+    );
     if (!token || token.usedAt !== null || token.expiresAt <= now) {
       return null;
     }
@@ -109,7 +114,7 @@ export class FakeAuthRepository implements AuthRepository {
     );
     if (!account) return null;
     const latest = this.tokens
-      .filter((t) => t.userId === account.id)
+      .filter((t) => t.userId === account.id && t.tokenType === 'EMAIL_VERIFICATION')
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
     return {
       account,
@@ -121,8 +126,84 @@ export class FakeAuthRepository implements AuthRepository {
     this.byId(userId).emailVerifiedAt = at;
   }
 
+  async findActiveByEmailForReset(email: string): Promise<UnverifiedAccountMatch | null> {
+    const key = email.toLowerCase();
+    const account = this.accounts.find((a) => a.isActive && a.email === key);
+    if (!account) return null;
+    const latest = this.tokens
+      .filter((t) => t.userId === account.id && t.tokenType === 'PASSWORD_RESET')
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    return {
+      account,
+      lastTokenCreatedAt: latest?.createdAt ?? null,
+    };
+  }
+
+  async createPasswordResetToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<void> {
+    for (const token of this.tokens) {
+      if (token.userId === userId && token.tokenType === 'PASSWORD_RESET' && token.usedAt === null) {
+        token.usedAt = now;
+      }
+    }
+    this.tokens.push({
+      userId,
+      tokenType: 'PASSWORD_RESET',
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+      createdAt: now,
+    });
+  }
+
+  async consumePasswordResetToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<{ userId: bigint; userPublicId: string } | null> {
+    const token = this.tokens.find(
+      (t) => t.tokenHash === tokenHash && t.tokenType === 'PASSWORD_RESET',
+    );
+    if (!token || token.usedAt !== null || token.expiresAt <= now) {
+      return null;
+    }
+    const account = this.accounts.find((a) => a.id === token.userId && a.isActive);
+    if (!account) {
+      return null;
+    }
+    token.usedAt = now;
+    return { userId: account.id, userPublicId: account.publicId };
+  }
+
+  async updatePasswordAfterReset(
+    userId: bigint,
+    passwordHash: string,
+    at: Date,
+  ): Promise<void> {
+    const account = this.byId(userId);
+    Object.assign(account, {
+      passwordHash,
+      passwordUpdatedAt: at,
+      failedAttempts: 0,
+      lockedUntil: null,
+    });
+  }
+
   async runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-    return fn(undefined as unknown as Tx);
+    const accountsSnapshot = this.accounts.map((a) => ({ ...a, roles: [...a.roles] }));
+    const tokensSnapshot = this.tokens.map((t) => ({ ...t }));
+    const auditsSnapshot = this.audits.map((a) => ({ ...a }));
+    try {
+      return await fn(undefined as unknown as Tx);
+    } catch (error) {
+      this.accounts = accountsSnapshot;
+      this.tokens = tokensSnapshot;
+      this.audits = auditsSnapshot;
+      throw error;
+    }
   }
 
   async recordAudit(entry: AuthAuditRecord): Promise<void> {
@@ -144,6 +225,7 @@ function toUser(a: AuthAccount): AuthUser {
     email: a.email,
     fullName: a.fullName,
     emailVerified: a.emailVerifiedAt != null,
+    passwordUpdatedAt: a.passwordUpdatedAt ?? null,
     roles: a.roles,
   };
 }

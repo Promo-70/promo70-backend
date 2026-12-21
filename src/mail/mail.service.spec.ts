@@ -28,6 +28,27 @@ describe('MailService', () => {
     expect(String(payload.html)).toContain('María &lt;Admin&gt;');
   });
 
+  it('renders the Spanish password-reset template and sends it via Mailer', async () => {
+    const mailer = { send: vi.fn().mockResolvedValue({ id: 'msg-2' }) };
+    const service = new MailService(mailer as unknown as Mailer);
+
+    const sent = await service.send({
+      to: 'cliente@example.com',
+      template: 'password-reset',
+      context: {
+        fullName: 'Carlos',
+        resetUrl: 'https://karsys.example.com/restablecer-contrasena?token=reset-tok-1',
+        expiresInLabel: '30 minutos',
+      },
+    });
+
+    expect(sent).toBe(true);
+    const [payload] = mailer.send.mock.calls[0];
+    expect(payload.subject).toBe('Restablece tu contraseña en Karsys');
+    expect(payload.text).toContain('30 minutos');
+    expect(payload.text).toContain('reset-tok-1');
+  });
+
   it('never throws on transport failure and never logs the verification link or token', async () => {
     const secretUrl = 'https://karsys.example.com/confirmar-correo?token=super-secret-xyz';
     const mailer = {

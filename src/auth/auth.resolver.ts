@@ -41,6 +41,24 @@ export class AuthResolver {
     return this.auth.resendVerificationEmail(email, requestTraceId(ctx));
   }
 
+  @Mutation(() => Boolean, {
+    description: 'Requests a password reset link valid for 30 minutes (always returns true without revealing accounts)',
+  })
+  async requestPasswordReset(@Args('email', { type: () => String }) email: string): Promise<boolean> {
+    return this.auth.requestPasswordReset(email);
+  }
+
+  @Mutation(() => Boolean, {
+    description: 'Resets the account password using a valid reset token and revokes all active sessions',
+  })
+  async resetPassword(
+    @Args('token', { type: () => String }) token: string,
+    @Args('newPassword', { type: () => String }) newPassword: string,
+    @Context() ctx?: GraphQLRequestContext,
+  ): Promise<boolean> {
+    return this.auth.resetPassword(token, newPassword, requestTraceId(ctx));
+  }
+
   @Mutation(() => AuthPayload, { description: 'Signs in with email or username. 5 failed attempts lock the account for 15 minutes' })
   async login(@Args('input', { type: () => LoginInput }) input: LoginInput) {
     return toPayload(await this.auth.login(input));

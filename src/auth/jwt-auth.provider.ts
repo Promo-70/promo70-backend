@@ -16,8 +16,18 @@ export class JwtAuth extends JwtBearerProvider<AuthUser> {
     registry.registerProvider(this);
   }
 
-  protected validate({ sub }: JwtClaims) {
-    return sub ? this.repo.findUserByPublicId(sub) : null;
+  protected async validate({ sub, iat }: JwtClaims) {
+    if (!sub) return null;
+    const user = await this.repo.findUserByPublicId(sub);
+    if (!user) return null;
+    if (
+      typeof iat === 'number' &&
+      user.passwordUpdatedAt &&
+      iat < Math.floor(user.passwordUpdatedAt.getTime() / 1000)
+    ) {
+      return null;
+    }
+    return user;
   }
 }
 

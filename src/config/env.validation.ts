@@ -7,6 +7,9 @@ export const DEFAULT_WEB_PUBLIC_URL = 'http://localhost:5173';
 export const DEFAULT_EMAIL_VERIFICATION_PATH = '/confirmar-correo';
 export const DEFAULT_EMAIL_VERIFICATION_TTL = '24h';
 export const DEFAULT_EMAIL_RESEND_COOLDOWN = '60s';
+export const DEFAULT_PASSWORD_RESET_PATH = '/restablecer-contrasena';
+export const DEFAULT_PASSWORD_RESET_TTL = '30m';
+export const DEFAULT_PASSWORD_RESET_COOLDOWN = '60s';
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -174,6 +177,28 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
         : DEFAULT_EMAIL_RESEND_COOLDOWN;
   parseDurationMs(emailResendCooldown, 'EMAIL_RESEND_COOLDOWN', true);
 
+  const rawResetPath =
+    typeof config.PASSWORD_RESET_PATH === 'string' && config.PASSWORD_RESET_PATH.trim()
+      ? config.PASSWORD_RESET_PATH.trim()
+      : DEFAULT_PASSWORD_RESET_PATH;
+  const passwordResetPath = rawResetPath.startsWith('/') ? rawResetPath : `/${rawResetPath}`;
+
+  const passwordResetTtl =
+    typeof config.PASSWORD_RESET_TTL === 'string' && config.PASSWORD_RESET_TTL.trim()
+      ? config.PASSWORD_RESET_TTL.trim()
+      : typeof config.PASSWORD_RESET_TTL === 'number'
+        ? config.PASSWORD_RESET_TTL
+        : DEFAULT_PASSWORD_RESET_TTL;
+  parseDurationMs(passwordResetTtl, 'PASSWORD_RESET_TTL');
+
+  const passwordResetCooldown =
+    typeof config.PASSWORD_RESET_COOLDOWN === 'string' && config.PASSWORD_RESET_COOLDOWN.trim()
+      ? config.PASSWORD_RESET_COOLDOWN.trim()
+      : typeof config.PASSWORD_RESET_COOLDOWN === 'number'
+        ? config.PASSWORD_RESET_COOLDOWN
+        : DEFAULT_PASSWORD_RESET_COOLDOWN;
+  parseDurationMs(passwordResetCooldown, 'PASSWORD_RESET_COOLDOWN', true);
+
   return {
     ...config,
     RBAC_CACHE_TTL: rbacCacheTtl,
@@ -188,6 +213,9 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     EMAIL_VERIFICATION_PATH: emailVerificationPath,
     EMAIL_VERIFICATION_TTL: emailVerificationTtl,
     EMAIL_RESEND_COOLDOWN: emailResendCooldown,
+    PASSWORD_RESET_PATH: passwordResetPath,
+    PASSWORD_RESET_TTL: passwordResetTtl,
+    PASSWORD_RESET_COOLDOWN: passwordResetCooldown,
     ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
   };
 }

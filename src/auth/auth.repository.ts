@@ -8,6 +8,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   emailVerified: boolean;
+  passwordUpdatedAt?: Date | null;
   /** Role codes, e.g. VENDEDOR. Empty for customers who registered themselves. */
   roles: string[];
 }
@@ -72,6 +73,29 @@ export interface AuthRepository {
   findUnverifiedByEmail(email: string): Promise<UnverifiedAccountMatch | null>;
   /** Sets `UserSecurity.emailVerifiedAt` for the user. */
   markEmailVerified(userId: bigint, at: Date, tx?: Tx): Promise<void>;
+  /** Finds an active account by email plus the timestamp of its latest PASSWORD_RESET token. */
+  findActiveByEmailForReset(email: string): Promise<UnverifiedAccountMatch | null>;
+  /** Invalidates any active PASSWORD_RESET tokens for the user and inserts the new hashed token. */
+  createPasswordResetToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    tx?: Tx,
+  ): Promise<void>;
+  /** Atomically consumes an unused, unexpired PASSWORD_RESET token for an active user. */
+  consumePasswordResetToken(
+    tokenHash: string,
+    now: Date,
+    tx?: Tx,
+  ): Promise<{ userId: bigint; userPublicId: string } | null>;
+  /** Updates password hash, stamps passwordUpdatedAt, and clears failed attempts / lockout. */
+  updatePasswordAfterReset(
+    userId: bigint,
+    passwordHash: string,
+    at: Date,
+    tx?: Tx,
+  ): Promise<void>;
   /** Runs a multi-step write inside a single database transaction (TransactionService). */
   runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
   /** Records an audit log entry inside the active transaction (without email or token). */

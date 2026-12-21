@@ -319,6 +319,58 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
     });
   });
 
+  it('requests a password reset, resets the password, revokes previous refresh tokens, and signs in with the new password (PL-15)', async () => {
+    const REQUEST_RESET = `mutation($email: String!) { requestPasswordReset(email: $email) }`;
+    const RESET_PASSWORD = `mutation($token: String!, $newPassword: String!) { resetPassword(token: $token, newPassword: $newPassword) }`;
+
+    // Start an active session before resetting the password
+    const beforeLogin = await gql(LOGIN, { input: { login: username, password } }).expect(200);
+    const oldRefreshToken = beforeLogin.body.data.login.refreshToken as string;
+
+    // Request password reset for unknown email -> returns true without revealing account status
+    const unknownReq = await gql(REQUEST_RESET, { email: 'no-existe@example.test' }).expect(200);
+    expect(unknownReq.body.data.requestPasswordReset).toBe(true);
+
+    // Request password reset for our user
+    const reqRes = await gql(REQUEST_RESET, { email }).expect(200);
+    expect(reqRes.body.data.requestPasswordReset).toBe(true);
+
+    // Wait briefly for async fire-and-forget mail dispatch into InMemoryMailTransport
+    let resetMail = mailbox.find({ to: email, subject: 'Restablece tu contraseña en Karsys' });
+    for (let i = 0; i < 20 && !resetMail; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      resetMail = mailbox.find({ to: email, subject: 'Restablece tu contraseña en Karsys' });
+    }
+    expect(resetMail).toBeDefined();
+    const rawResetToken = resetMail!.link('/restablecer-contrasena').searchParams.get('token')!;
+    expect(rawResetToken).toBeTruthy();
+
+    // Reset password succeeds
+    const newPassword = 'nueva-clave-segura-2';
+    const resetRes = await gql(RESET_PASSWORD, { token: rawResetToken, newPassword }).expect(200);
+    expect(resetRes.body.errors).toBeUndefined();
+    expect(resetRes.body.data.resetPassword).toBe(true);
+
+    // Reusing the reset link fails with UNAUTHENTICATED (RESET_LINK_INVALID)
+    const reusedReset = await gql(RESET_PASSWORD, { token: rawResetToken, newPassword: 'otra-clave-999' });
+    expect(reusedReset.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'UNAUTHENTICATED',
+      reason: 'RESET_LINK_INVALID',
+    });
+
+    // Previous refresh token is revoked
+    const oldRefreshRes = await gql(REFRESH, { token: oldRefreshToken });
+    expect(oldRefreshRes.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+
+    // Old password fails; new password succeeds
+    const oldPwdLogin = await gql(LOGIN, { input: { login: username, password } });
+    expect(oldPwdLogin.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+
+    const newPwdLogin = await gql(LOGIN, { input: { login: username, password: newPassword } }).expect(200);
+    expect(newPwdLogin.body.errors).toBeUndefined();
+    expect(newPwdLogin.body.data.login.user.username).toBe(username);
+  });
+
   it('keeps the public search and health open', async () => {
     await request(app.getHttpServer()).get('/health').expect(200);
     const search = await gql(`{ vehicleBrands { id name } }`);

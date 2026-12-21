@@ -150,6 +150,9 @@ The API sends confirmation emails through `@nestjs/mail` (`src/mail/`):
   EMAIL_VERIFICATION_PATH=/confirmar-correo
   EMAIL_VERIFICATION_TTL=24h
   EMAIL_RESEND_COOLDOWN=60s
+  PASSWORD_RESET_PATH=/restablecer-contrasena
+  PASSWORD_RESET_TTL=30m
+  PASSWORD_RESET_COOLDOWN=60s
   ```
 
 ## Observability

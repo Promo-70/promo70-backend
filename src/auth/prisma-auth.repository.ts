@@ -18,7 +18,15 @@ const ACCOUNT_SELECT = {
   email: true,
   fullName: true,
   isActive: true,
-  userSecurity: { select: { passwordHash: true, failedAttempts: true, lockedUntil: true, emailVerifiedAt: true } },
+  userSecurity: {
+    select: {
+      passwordHash: true,
+      failedAttempts: true,
+      lockedUntil: true,
+      emailVerifiedAt: true,
+      passwordUpdatedAt: true,
+    },
+  },
   userRolesAsUser: { where: { role: { isActive: true } }, select: { role: { select: { code: true } } } },
 } as const;
 
@@ -29,7 +37,13 @@ type AccountRow = {
   email: string;
   fullName: string;
   isActive: boolean;
-  userSecurity: { passwordHash: string; failedAttempts: number; lockedUntil: Date | null; emailVerifiedAt: Date | null } | null;
+  userSecurity: {
+    passwordHash: string;
+    failedAttempts: number;
+    lockedUntil: Date | null;
+    emailVerifiedAt: Date | null;
+    passwordUpdatedAt: Date;
+  } | null;
   userRolesAsUser: { role: { code: string } }[];
 };
 
@@ -191,6 +205,107 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 
+  async findActiveByEmailForReset(email: string): Promise<UnverifiedAccountMatch | null> {
+    const row = await this.prisma.user.findFirst({
+      where: {
+        isActive: true,
+        email: { equals: email, mode: 'insensitive' },
+        userSecurity: { isNot: null },
+      },
+      select: {
+        ...ACCOUNT_SELECT,
+        userTokens: {
+          where: { tokenType: 'PASSWORD_RESET' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+    if (!row) return null;
+    return {
+      account: toAccount(row),
+      lastTokenCreatedAt: row.userTokens[0]?.createdAt ?? null,
+    };
+  }
+
+  async createPasswordResetToken(
+    userId: bigint,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    tx?: Tx,
+  ): Promise<void> {
+    const client = this.db(tx);
+    await client.userToken.updateMany({
+      where: { userId, tokenType: 'PASSWORD_RESET', usedAt: null },
+      data: { usedAt: now },
+    });
+    await client.userToken.create({
+      data: {
+        userId,
+        tokenType: 'PASSWORD_RESET',
+        tokenHash,
+        expiresAt,
+      },
+    });
+  }
+
+  async consumePasswordResetToken(
+    tokenHash: string,
+    now: Date,
+    tx?: Tx,
+  ): Promise<{ userId: bigint; userPublicId: string } | null> {
+    const client = this.db(tx);
+    const token = await client.userToken.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        userId: true,
+        tokenType: true,
+        expiresAt: true,
+        usedAt: true,
+        user: { select: { publicId: true, isActive: true } },
+      },
+    });
+    if (
+      !token ||
+      token.tokenType !== 'PASSWORD_RESET' ||
+      token.usedAt !== null ||
+      token.expiresAt <= now ||
+      !token.user.isActive
+    ) {
+      return null;
+    }
+
+    const updated = await client.userToken.updateMany({
+      where: { id: token.id, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (updated.count !== 1) {
+      return null;
+    }
+
+    return { userId: token.userId, userPublicId: token.user.publicId };
+  }
+
+  async updatePasswordAfterReset(
+    userId: bigint,
+    passwordHash: string,
+    at: Date,
+    tx?: Tx,
+  ): Promise<void> {
+    await this.db(tx).userSecurity.update({
+      where: { userId },
+      data: {
+        passwordHash,
+        passwordUpdatedAt: at,
+        failedAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+  }
+
   runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.txService.run(fn);
   }
@@ -222,6 +337,7 @@ function toAccount(row: AccountRow): AuthAccount {
     failedAttempts: row.userSecurity?.failedAttempts ?? 0,
     lockedUntil: row.userSecurity?.lockedUntil ?? null,
     emailVerifiedAt: row.userSecurity?.emailVerifiedAt ?? null,
+    passwordUpdatedAt: row.userSecurity?.passwordUpdatedAt ?? null,
     roles: row.userRolesAsUser.map((r) => r.role.code),
   };
 }

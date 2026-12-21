@@ -1444,9 +1444,19 @@ type Mutation {
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
 
   """
+  Requests a password reset link valid for 30 minutes (always returns true without revealing accounts)
+  """
+  requestPasswordReset(email: String!): Boolean!
+
+  """
   Re-sends the email confirmation link if the account exists and is unverified (always returns true)
   """
   resendVerificationEmail(email: String!): Boolean!
+
+  """
+  Resets the account password using a valid reset token and revokes all active sessions
+  """
+  resetPassword(newPassword: String!, token: String!): Boolean!
 
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage

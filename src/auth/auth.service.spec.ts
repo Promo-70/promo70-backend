@@ -464,4 +464,166 @@ describe('AuthService', () => {
       expect(rbac.invalidateUser).toHaveBeenCalledWith(user.publicId);
     });
   });
+
+  describe('requestPasswordReset & resetPassword (PL-15)', () => {
+    const lastResetToken = (): string => {
+      const call = [...mail.send.mock.calls]
+        .reverse()
+        .find(([arg]) => arg.template === 'password-reset')?.[0];
+      expect(call).toBeDefined();
+      const url = new URL(call.context.resetUrl);
+      const tok = url.searchParams.get('token');
+      expect(tok).toBeTruthy();
+      return tok!;
+    };
+
+    beforeEach(async () => {
+      await register();
+      mail.send.mockClear();
+      tokens.revokeAll.mockClear();
+    });
+
+    it('sends a reset link for an existing email and stores only its SHA-256 hash', async () => {
+      await expect(service.requestPasswordReset('PEREZ@example.com')).resolves.toBe(true);
+      await service.onModuleDestroy();
+
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const rawToken = lastResetToken();
+      const resetTokens = repo.tokens.filter((t) => t.tokenType === 'PASSWORD_RESET');
+      expect(resetTokens).toHaveLength(1);
+      expect(resetTokens[0].tokenHash).toBe(hashVerificationToken(rawToken));
+      expect(resetTokens[0].tokenHash).not.toBe(rawToken);
+    });
+
+    it('returns true and sends nothing for unknown or inactive accounts, and validates email format', async () => {
+      await expect(service.requestPasswordReset('no-existe@example.com')).resolves.toBe(true);
+      await service.onModuleDestroy();
+      expect(mail.send).not.toHaveBeenCalled();
+
+      repo.accounts[0].isActive = false;
+      await expect(service.requestPasswordReset('perez@example.com')).resolves.toBe(true);
+      await service.onModuleDestroy();
+      expect(mail.send).not.toHaveBeenCalled();
+
+      await expectValidationError(service.requestPasswordReset('invalido'), 'email', 'INVALID');
+    });
+
+    it('rejects a 31-minute-old link and a used link with UNAUTHENTICATED (RESET_LINK_INVALID)', async () => {
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const expiredToken = lastResetToken();
+
+      now = new Date(now.getTime() + 31 * 60_000);
+      const expiredErr = await i18n.run('es', () =>
+        expectGraphQLError(service.resetPassword(expiredToken, 'nueva-clave-123'), 'UNAUTHENTICATED'),
+      );
+      expect(expiredErr.extensions.reason).toBe('RESET_LINK_INVALID');
+
+      // Issue a fresh link and consume it
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const freshToken = lastResetToken();
+      await expect(service.resetPassword(freshToken, 'nueva-clave-123', 'trace-reset')).resolves.toBe(true);
+
+      const usedErr = await expectGraphQLError(
+        service.resetPassword(freshToken, 'otra-clave-456'),
+        'UNAUTHENTICATED',
+      );
+      expect(usedErr.extensions.reason).toBe('RESET_LINK_INVALID');
+    });
+
+    it('a new link invalidates the previous one (after cooldown)', async () => {
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const first = lastResetToken();
+      mail.send.mockClear();
+
+      // Within 60s cooldown -> ignored silently
+      now = new Date(now.getTime() + 30_000);
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      expect(mail.send).not.toHaveBeenCalled();
+
+      // Past cooldown -> new link invalidates first
+      now = new Date(now.getTime() + 31_000);
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const second = lastResetToken();
+      expect(second).not.toBe(first);
+
+      await expectGraphQLError(service.resetPassword(first, 'nueva-clave-123'), 'UNAUTHENTICATED');
+      await expect(service.resetPassword(second, 'nueva-clave-123')).resolves.toBe(true);
+    });
+
+    it('rejects an invalid password without consuming the reset link', async () => {
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const tok = lastResetToken();
+
+      await expectValidationError(service.resetPassword(tok, ''), 'newPassword', 'REQUIRED');
+      await expectValidationError(service.resetPassword(tok, 'short'), 'newPassword', 'INVALID');
+      await expectValidationError(service.resetPassword(tok, 'x'.repeat(129)), 'newPassword', 'INVALID');
+
+      // Link is still valid after rejected passwords
+      await expect(service.resetPassword(tok, 'clave-valida-123')).resolves.toBe(true);
+    });
+
+    it('updates password, unlocks account, audits PASSWORD_RESET, and revokes all sessions', async () => {
+      repo.accounts[0].failedAttempts = 5;
+      repo.accounts[0].lockedUntil = new Date(now.getTime() + 60_000);
+
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const tok = lastResetToken();
+
+      await expect(service.resetPassword(tok, 'nueva-clave-999', 'trace-p15')).resolves.toBe(true);
+      expect(await hasher.verify('nueva-clave-999', repo.accounts[0].passwordHash!)).toBe(true);
+      expect(repo.accounts[0].failedAttempts).toBe(0);
+      expect(repo.accounts[0].lockedUntil).toBeNull();
+      expect(tokens.revokeAll).toHaveBeenCalledWith(repo.accounts[0].publicId);
+      expect(repo.audits).toContainEqual(
+        expect.objectContaining({
+          userId: repo.accounts[0].id,
+          userPublicId: repo.accounts[0].publicId,
+          action: 'UPDATE',
+          reason: 'PASSWORD_RESET',
+          traceId: 'trace-p15',
+        }),
+      );
+    });
+
+    it('allows only one winner under two simultaneous resetPassword calls with the same token', async () => {
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const tok = lastResetToken();
+
+      const results = await Promise.allSettled([
+        service.resetPassword(tok, 'nueva-clave-111'),
+        service.resetPassword(tok, 'nueva-clave-222'),
+      ]);
+
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0].reason as GraphQLError).extensions).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        reason: 'RESET_LINK_INVALID',
+      });
+    });
+
+    it('rolls back password change and responds SERVICE_UNAVAILABLE when Redis fails (RT-05)', async () => {
+      const originalHash = repo.accounts[0].passwordHash;
+      await service.requestPasswordReset('perez@example.com');
+      await service.onModuleDestroy();
+      const tok = lastResetToken();
+
+      tokens.revokeAll.mockRejectedValueOnce(new Error('Redis down'));
+      await expectGraphQLError(service.resetPassword(tok, 'nueva-clave-123'), 'SERVICE_UNAVAILABLE');
+
+      // Password was not changed and reset token remains unconsumed
+      expect(repo.accounts[0].passwordHash).toBe(originalHash);
+      const resetToken = repo.tokens.find((t) => t.tokenType === 'PASSWORD_RESET');
+      expect(resetToken?.usedAt).toBeNull();
+    });
+  });
 });
