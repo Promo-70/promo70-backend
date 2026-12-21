@@ -5,7 +5,12 @@
 export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
   // Auth
   'Mutation.register',
+  'Mutation.verifyEmail',
+  'Mutation.resendVerificationEmail',
+  'Mutation.requestPasswordReset',
+  'Mutation.resetPassword',
   'Mutation.login',
+  'Mutation.refreshToken',
 
   // Public stock search (SE-01)
   'Query.searchByCode',

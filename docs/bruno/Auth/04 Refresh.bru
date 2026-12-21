@@ -1,0 +1,53 @@
+meta {
+  name: Refresh
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation RefreshToken($token: String!) {
+    refreshToken(token: $token) {
+      accessToken
+      expiresIn
+      refreshToken
+      refreshExpiresIn
+      user { id username email fullName emailVerified roles }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "token": "{{refreshToken}}"
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.refreshToken;
+  if (data) {
+    bru.setEnvVar("accessToken", data.accessToken);
+    bru.setEnvVar("refreshToken", data.refreshToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.refreshToken.accessToken: isString
+  res.body.data.refreshToken.refreshToken: isString
+}
+
+docs {
+  # refreshToken
+
+  Rotates a valid single-use refresh token and returns a new `accessToken` + `refreshToken` pair.
+
+  - Presenting an already-used refresh token fails with `UNAUTHENTICATED` (`reason: "REUSED"`) and revokes the entire token family.
+  - The post-response script updates both `accessToken` and `refreshToken` in the active environment.
+}

@@ -1,4 +1,15 @@
-import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
+import { Field, InputType, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+
+export enum AuthClient {
+  WEB = 'WEB',
+  MOBILE = 'MOBILE',
+  BACKOFFICE = 'BACKOFFICE',
+}
+
+registerEnumType(AuthClient, {
+  name: 'AuthClient',
+  description: 'Client environment initiating the session (WEB, MOBILE, or BACKOFFICE)',
+});
 
 @InputType({ description: 'Public sign-up of a customer account' })
 export class RegisterInput {
@@ -22,6 +33,13 @@ export class LoginInput {
 
   @Field(() => String, { nullable: true })
   password?: string | null;
+
+  @Field(() => AuthClient, {
+    nullable: true,
+    defaultValue: AuthClient.WEB,
+    description: 'Client environment (WEB, MOBILE, or BACKOFFICE). BACKOFFICE requires at least one staff role',
+  })
+  client?: AuthClient | null;
 }
 
 @ObjectType({ description: 'The signed-in user' })
@@ -45,13 +63,33 @@ export class Me {
   roles!: string[];
 }
 
-@ObjectType({ description: 'Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again' })
+@ObjectType({ description: 'Account created pending email confirmation' })
+export class RegisterResult {
+  @Field(() => Me)
+  user!: Me;
+
+  @Field(() => Boolean, {
+    description: 'Whether the confirmation email was accepted by the mail transport',
+  })
+  verificationSent!: boolean;
+}
+
+@ObjectType({
+  description:
+    'Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires',
+})
 export class AuthPayload {
   @Field(() => String)
   accessToken!: string;
 
   @Field(() => Int, { description: 'Seconds until the access token expires' })
   expiresIn!: number;
+
+  @Field(() => String, { description: 'Opaque single-use refresh token' })
+  refreshToken!: string;
+
+  @Field(() => Int, { description: 'Seconds until the refresh token expires' })
+  refreshExpiresIn!: number;
 
   @Field(() => Me)
   user!: Me;

@@ -11,6 +11,7 @@ import { isPublicCoordinate } from './../src/rbac/public-routes.js';
 import { RbacEngine } from './../src/rbac/rbac.engine.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
 import { asUser } from './../src/rbac/testing/rbac-test.helpers.js';
+import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
 
 describe('RBAC engine (e2e)', { timeout: 120_000 }, () => {
   let app: INestApplication<App>;
@@ -40,11 +41,13 @@ describe('RBAC engine (e2e)', { timeout: 120_000 }, () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    const registered = await gql(
-      `mutation { register(input: { username: "${username}", email: "${username}@example.test", fullName: "RBAC E2E", password: "clave-de-prueba-1" }) { accessToken } }`,
-      false,
-    );
-    token = registered.data!.register.accessToken;
+    const registered = await registerVerifiedUser(app, prisma, {
+      username,
+      email: `${username}@example.test`,
+      fullName: 'RBAC E2E',
+      password: 'clave-de-prueba-1',
+    });
+    token = registered.accessToken;
   });
 
   afterAll(async () => {
@@ -152,14 +155,17 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
   };
 
   async function registerWithRole(uname: string, roleCode: string) {
-    const res = await gql(
-      `mutation { register(input: { username: "${uname}", email: "${uname}@example.test", fullName: "${uname}", password: "clave-de-prueba-1" }) { accessToken } }`,
-    );
+    const signed = await registerVerifiedUser(app, prisma, {
+      username: uname,
+      email: `${uname}@example.test`,
+      fullName: uname,
+      password: 'clave-de-prueba-1',
+    });
     const user = await prisma.user.findUniqueOrThrow({ where: { username: uname }, select: { id: true, publicId: true } });
     const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode }, select: { id: true } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
     await app.get(RbacService).invalidateUser(user.publicId);
-    return res.data!.register.accessToken as string;
+    return signed.accessToken;
   }
 
   beforeAll(async () => {
@@ -205,11 +211,14 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
   it('invalidates cached permissions immediately on invalidateUser and invalidateAll', async () => {
     const rbac = app.get(RbacService);
     const uname = `cache-${s}`;
-    const reg = await gql(
-      `mutation { register(input: { username: "${uname}", email: "${uname}@example.test", fullName: "Cache E2E", password: "clave-de-prueba-1" }) { accessToken user { id } } }`,
-    );
-    const bearer = reg.data!.register.accessToken as string;
-    const publicId = reg.data!.register.user.id as string;
+    const reg = await registerVerifiedUser(app, prisma, {
+      username: uname,
+      email: `${uname}@example.test`,
+      fullName: 'Cache E2E',
+      password: 'clave-de-prueba-1',
+    });
+    const bearer = reg.accessToken;
+    const publicId = reg.user.id;
     const user = await prisma.user.findUniqueOrThrow({ where: { publicId }, select: { id: true } });
     const adminRole = await prisma.role.findUniqueOrThrow({ where: { code: 'ADMIN' }, select: { id: true } });
 
@@ -299,11 +308,14 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
     // Create a temporary user and role to test immediate assign/revoke + grant/revoke
     const uname = `adm-${s}`;
     const roleCode = `TMP_${s}`.toUpperCase();
-    const reg = await gql(
-      `mutation { register(input: { username: "${uname}", email: "${uname}@example.test", fullName: "Admin Target", password: "clave-de-prueba-1" }) { accessToken user { id } } }`,
-    );
-    const targetToken = reg.data!.register.accessToken as string;
-    const targetPublicId = reg.data!.register.user.id as string;
+    const reg = await registerVerifiedUser(app, prisma, {
+      username: uname,
+      email: `${uname}@example.test`,
+      fullName: 'Admin Target',
+      password: 'clave-de-prueba-1',
+    });
+    const targetToken = reg.accessToken;
+    const targetPublicId = reg.user.id;
     const targetUser = await prisma.user.findUniqueOrThrow({ where: { publicId: targetPublicId }, select: { id: true } });
     const tempRole = await prisma.role.create({ data: { code: roleCode, name: 'Temp Role', isActive: true } });
 
@@ -378,11 +390,13 @@ describe('RBAC Redis outage fallback (e2e)', { timeout: 120_000 }, () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    const reg = await gql(
-      `mutation { register(input: { username: "${username}", email: "${username}@example.test", fullName: "Fallback E2E", password: "clave-de-prueba-1" }) { accessToken } }`,
-      false,
-    );
-    token = reg.data!.register.accessToken;
+    const reg = await registerVerifiedUser(app, prisma, {
+      username,
+      email: `${username}@example.test`,
+      fullName: 'Fallback E2E',
+      password: 'clave-de-prueba-1',
+    });
+    token = reg.accessToken;
     const user = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true } });
     const role = await prisma.role.findUniqueOrThrow({ where: { code: 'VENDEDOR' }, select: { id: true } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });

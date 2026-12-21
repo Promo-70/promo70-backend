@@ -20,7 +20,16 @@
     "usernameTaken": "That username is already taken.",
     "signInRequired": "Sign in to perform this operation: it records who made the change.",
     "forbidden": "You do not have permission to perform this action.",
-    "unauthenticated": "Authentication is required to perform this action."
+    "unauthenticated": "Authentication is required to perform this action.",
+    "invalidRefreshToken": "The refresh token is invalid or has been revoked.",
+    "refreshTokenExpired": "The refresh token has expired. Sign in again.",
+    "refreshTokenReused": "Refresh token reuse was detected. The session has been revoked; sign in again.",
+    "serviceUnavailable": "Authentication service is temporarily unavailable. Try again later.",
+    "emailNotVerified": "Your email address has not been confirmed yet. Check your inbox or request a new confirmation link.",
+    "invalidVerificationToken": "The confirmation link is invalid, expired, or has already been used. Request a new one.",
+    "invalidResetToken": "The password reset link is invalid, expired, or has already been used. Request a new one.",
+    "sessionIdle": "Your session expired due to inactivity. Sign in again.",
+    "backofficeNotAllowed": "This account does not have staff roles to sign in to the backoffice."
   },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",

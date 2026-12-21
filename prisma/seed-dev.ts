@@ -51,10 +51,11 @@ async function main() {
         create: { username: u.username, email: u.email, fullName: u.fullName, isActive: true },
       });
 
+      const now = new Date();
       await prisma.userSecurity.upsert({
         where: { userId: user.id },
-        update: { passwordHash, failedAttempts: 0, lockedUntil: null },
-        create: { userId: user.id, passwordHash },
+        update: { passwordHash, failedAttempts: 0, lockedUntil: null, emailVerifiedAt: now },
+        create: { userId: user.id, passwordHash, emailVerifiedAt: now },
       });
 
       await prisma.userRole.deleteMany({

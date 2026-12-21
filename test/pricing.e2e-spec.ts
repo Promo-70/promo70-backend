@@ -10,6 +10,7 @@ import {
 } from './../src/pricing/bcv-rate.source.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
+import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
 
 // GC-01: official rate (insert-only, audited, public current rate) and the price/cost permission.
 // The BCV page is replaced by a fake: these tests do not depend on www.bcv.org.ve being up.
@@ -64,18 +65,12 @@ describe(
 
     async function signUpAs(name: string, roleCode: string) {
       const username = `${s}-${name}`;
-      const res = await gql(
-        `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-        {
-          i: {
-            username,
-            email: `${username}@example.test`,
-            fullName: username,
-            password: 'clave-de-prueba-1',
-          },
-        },
-        false,
-      );
+      const signed = await registerVerifiedUser(app, prisma, {
+        username,
+        email: `${username}@example.test`,
+        fullName: username,
+        password: 'clave-de-prueba-1',
+      });
       const user = await prisma.user.findUniqueOrThrow({
         where: { username },
         select: { id: true, publicId: true },
@@ -88,7 +83,7 @@ describe(
         data: { userId: user.id, roleId: role.id },
       });
       await app.get(RbacService).invalidateUser(user.publicId);
-      return { token: res.data!.register.accessToken as string, id: user.id };
+      return { token: signed.accessToken, id: user.id };
     }
 
     const REGISTER = `mutation($i: RegisterRateInput!) { registerRate(input: $i) { created rate { id publicId rateValue effectiveDate registeredBy } } }`;
@@ -410,19 +405,13 @@ describe(
 
       // A customer whose partner has a list: 10 % off, and 9.00 from 5 units
       const username = `${s}-cliente`;
-      const reg = await gql(
-        `mutation($i: RegisterInput!) { register(input: $i) { accessToken } }`,
-        {
-          i: {
-            username,
-            email: `${username}@example.test`,
-            fullName: username,
-            password: 'clave-de-prueba-1',
-          },
-        },
-        false,
-      );
-      const customerToken = reg.data!.register.accessToken as string;
+      const signedCustomer = await registerVerifiedUser(app, prisma, {
+        username,
+        email: `${username}@example.test`,
+        fullName: username,
+        password: 'clave-de-prueba-1',
+      });
+      const customerToken = signedCustomer.accessToken;
       const priceList = await prisma.priceList.create({
         data: {
           code: s.toUpperCase(),

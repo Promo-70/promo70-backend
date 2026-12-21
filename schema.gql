@@ -188,14 +188,27 @@ input AuditLogWhereInput {
   userId: BigInt
 }
 
+"""Client environment initiating the session (WEB, MOBILE, or BACKOFFICE)"""
+enum AuthClient {
+  BACKOFFICE
+  MOBILE
+  WEB
+}
+
 """
-Send accessToken as "Authorization: Bearer <token>". When it expires, sign in again
+Send accessToken as "Authorization: Bearer <token>". Use refreshToken with the refreshToken mutation before it expires
 """
 type AuthPayload {
   accessToken: String!
 
   """Seconds until the access token expires"""
   expiresIn: Int!
+
+  """Seconds until the refresh token expires"""
+  refreshExpiresIn: Int!
+
+  """Opaque single-use refresh token"""
+  refreshToken: String!
   user: Me!
 }
 
@@ -1141,6 +1154,11 @@ input KnowledgeChunkWhereInput {
 }
 
 input LoginInput {
+  """
+  Client environment (WEB, MOBILE, or BACKOFFICE). BACKOFFICE requires at least one staff role
+  """
+  client: AuthClient = WEB
+
   """Email or username"""
   login: String
   password: String
@@ -1405,14 +1423,29 @@ type Mutation {
   """
   login(input: LoginInput!): AuthPayload!
 
+  """
+  Signs out the session associated with the given refresh token (revokes its family)
+  """
+  logout(refreshToken: String!): Boolean!
+
+  """Signs out all sessions of the signed-in user across every device"""
+  logoutAll: Boolean!
+
   """Receives goods of a purchase order and shows ordered against received"""
   receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
 
   """Receives goods returned under warranty, in custody or damaged"""
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
 
-  """Creates a customer account (no roles) and signs it in"""
-  register(input: RegisterInput!): AuthPayload!
+  """
+  Rotates a valid refresh token and issues a new access + refresh token pair
+  """
+  refreshToken(token: String!): AuthPayload!
+
+  """
+  Creates a customer account pending email confirmation and sends a verification link
+  """
+  register(input: RegisterInput!): RegisterResult!
 
   """
   Registers a rate by hand. Audited; the same value for the same date changes nothing
@@ -1421,6 +1454,21 @@ type Mutation {
 
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
+
+  """
+  Requests a password reset link valid for 30 minutes (always returns true without revealing accounts)
+  """
+  requestPasswordReset(email: String!): Boolean!
+
+  """
+  Re-sends the email confirmation link if the account exists and is unverified (always returns true)
+  """
+  resendVerificationEmail(email: String!): Boolean!
+
+  """
+  Resets the account password using a valid reset token and revokes all active sessions
+  """
+  resetPassword(newPassword: String!, token: String!): Boolean!
 
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
@@ -1513,6 +1561,9 @@ type Mutation {
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
+
+  """Confirms a user email address using the one-time verification token"""
+  verifyEmail(token: String!): Boolean!
 }
 
 type NotificationLog {
@@ -3989,6 +4040,14 @@ input RegisterRateInput {
 
   """Bolivars per dollar, up to 6 decimals, greater than 0"""
   rateValue: Decimal
+}
+
+"""Account created pending email confirmation"""
+type RegisterResult {
+  user: Me!
+
+  """Whether the confirmation email was accepted by the mail transport"""
+  verificationSent: Boolean!
 }
 
 type RepositionRule {

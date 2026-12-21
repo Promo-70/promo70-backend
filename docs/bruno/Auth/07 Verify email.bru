@@ -1,0 +1,38 @@
+meta {
+  name: Verify email
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation VerifyEmail($token: String!) {
+    verifyEmail(token: $token)
+  }
+}
+
+body:graphql:vars {
+  {
+    "token": "{{verificationToken}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.verifyEmail: eq true
+}
+
+docs {
+  # verifyEmail
+
+  Confirms an account's email address using the one-time token from the confirmation link.
+
+  - Expired, already-used, or unknown tokens all return `INVALID_VERIFICATION_TOKEN`.
+  - Once confirmed, the user can sign in via `Login`.
+}

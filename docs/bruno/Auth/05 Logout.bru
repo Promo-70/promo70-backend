@@ -1,0 +1,38 @@
+meta {
+  name: Logout
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation Logout($refreshToken: String!) {
+    logout(refreshToken: $refreshToken)
+  }
+}
+
+body:graphql:vars {
+  {
+    "refreshToken": "{{refreshToken}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # logout
+
+  Revokes the refresh-token family of the provided `refreshToken` (closes only this session; other devices remain signed in). Requires a valid bearer `accessToken`.
+}
