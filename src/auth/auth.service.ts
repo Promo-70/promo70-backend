@@ -285,7 +285,8 @@ export class AuthService implements OnModuleDestroy {
       );
     });
 
-    await this.sendVerificationEmail(match.account, rawToken);
+    // Fire-and-forget after commit so SMTP latency never leaks which emails are unverified accounts.
+    this.dispatchInBackground(this.sendVerificationEmail(match.account, rawToken));
     return true;
   }
 
@@ -322,10 +323,7 @@ export class AuthService implements OnModuleDestroy {
     });
 
     // Fire-and-forget after commit so SMTP latency never leaks whether an account exists (RT-03).
-    const dispatch = this.sendPasswordResetEmail(match.account, rawToken).finally(() => {
-      this.pendingMails.delete(dispatch);
-    });
-    this.pendingMails.add(dispatch);
+    this.dispatchInBackground(this.sendPasswordResetEmail(match.account, rawToken));
 
     return true;
   }
@@ -361,7 +359,10 @@ export class AuthService implements OnModuleDestroy {
       if (!consumed) {
         throw invalidResetTokenError();
       }
-      await this.repo.updatePasswordAfterReset(consumed.userId, passwordHash, now, tx);
+      // Access tokens carry iat in whole seconds and JwtAuth rejects iat before this second, so
+      // rounding up also drops tokens issued earlier in the same second as the reset.
+      const cutoff = new Date(Math.ceil((now.getTime() + 1) / 1000) * 1000);
+      await this.repo.updatePasswordAfterReset(consumed.userId, passwordHash, cutoff, tx);
       await this.repo.recordAudit(
         {
           userId: consumed.userId,
@@ -412,12 +413,16 @@ export class AuthService implements OnModuleDestroy {
       });
     }
 
-    const client = input.client ?? AuthClient.WEB;
-    if (client === AuthClient.BACKOFFICE && account.roles.length === 0) {
+    const requested = input.client ?? AuthClient.WEB;
+    const isStaff = account.roles.length > 0;
+    if (requested === AuthClient.BACKOFFICE && !isStaff) {
       throw new GraphQLError(t('errors.auth.backofficeNotAllowed'), {
         extensions: { code: 'FORBIDDEN' },
       });
     }
+    // The client field is chosen by the caller, so staff always get backoffice rules (idle expiry,
+    // short access token): otherwise signing in as WEB would skip the PL-14 idle control.
+    const client = isStaff ? AuthClient.BACKOFFICE : requested;
 
     const rehash = this.hasher.needsRehash(account.passwordHash!) ? await this.hasher.hash(password) : undefined;
     await this.repo.recordSuccessfulLogin(account.id, now, rehash);
@@ -649,6 +654,14 @@ export class AuthService implements OnModuleDestroy {
     } else {
       await this.repo.recordFailedLogin(account.id, attempts, account.lockedUntil);
     }
+  }
+
+  /** Sends after the response; tracked so shutdown waits for it. MailService never rejects. */
+  private dispatchInBackground(send: Promise<unknown>): void {
+    const dispatch = send.finally(() => {
+      this.pendingMails.delete(dispatch);
+    });
+    this.pendingMails.add(dispatch);
   }
 
   private async runTokenOp<T>(operation: string, fn: () => Promise<T>): Promise<T> {

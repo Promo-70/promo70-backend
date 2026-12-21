@@ -238,6 +238,19 @@ describe('AuthService', () => {
       await expect(service.resendVerificationEmail('perez@example.com')).resolves.toBe(true);
       expect(mail.send).not.toHaveBeenCalled();
     });
+
+    it('resendVerificationEmail answers without waiting for the mail transport', async () => {
+      await register();
+      now = new Date(now.getTime() + 61_000);
+      let deliver!: (sent: boolean) => void;
+      mail.send.mockReturnValueOnce(new Promise<boolean>((resolve) => (deliver = resolve)));
+
+      await expect(service.resendVerificationEmail('perez@example.com')).resolves.toBe(true);
+      expect(mail.send).toHaveBeenCalledTimes(2);
+
+      deliver(true);
+      await service.onModuleDestroy();
+    });
   });
 
   describe('login', () => {
@@ -276,6 +289,18 @@ describe('AuthService', () => {
         claims: { client: 'backoffice' },
       });
     });
+
+    it.each([undefined, AuthClient.WEB, AuthClient.MOBILE])(
+      'gives staff a backoffice session even when they sign in as %s (PL-14)',
+      async (client) => {
+        repo.accounts[0].roles = ['GERENTE'];
+        await service.login({ login: 'taller.perez', password: 'correcta-123', client });
+        expect(tokens.issue).toHaveBeenCalledWith(repo.accounts[0].publicId, {
+          method: 'password',
+          claims: { client: 'backoffice' },
+        });
+      },
+    );
 
     it('rejects an unverified account with EMAIL_NOT_VERIFIED only when the password is correct', async () => {
       repo.accounts[0].emailVerifiedAt = null;
@@ -626,6 +651,8 @@ describe('AuthService', () => {
       expect(await hasher.verify('nueva-clave-999', repo.accounts[0].passwordHash!)).toBe(true);
       expect(repo.accounts[0].failedAttempts).toBe(0);
       expect(repo.accounts[0].lockedUntil).toBeNull();
+      // Rounded up to the next second, so access tokens issued earlier in the same second are rejected.
+      expect(repo.accounts[0].passwordUpdatedAt).toEqual(new Date('2026-12-06T12:00:01Z'));
       expect(tokens.revokeAll).toHaveBeenCalledWith(repo.accounts[0].publicId);
       expect(repo.audits).toContainEqual(
         expect.objectContaining({

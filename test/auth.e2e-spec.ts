@@ -377,7 +377,16 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
     });
     expect(customerBackoffice.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
 
-    // Assign VENDEDOR role so user can open both WEB and BACKOFFICE sessions
+    // The reset cut-off is the next whole second: tokens issued in the reset's second are rejected.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // A customer WEB session has no idle expiry.
+    const customerWeb = await gql(LOGIN, {
+      input: { login: username, password: newPassword, client: 'WEB' },
+    }).expect(200);
+    expect(customerWeb.body.data.login.expiresIn).toBe(3600);
+    const customerWebToken = customerWeb.body.data.login.accessToken as string;
+
+    // Assign VENDEDOR role: from now on every session of this user follows backoffice rules
     const prisma = app.get(PrismaService);
     const dbUser = await prisma.user.findUniqueOrThrow({ where: { username }, select: { id: true } });
     const vendedorRole = await prisma.role.findUniqueOrThrow({ where: { code: 'VENDEDOR' }, select: { id: true } });
@@ -396,6 +405,8 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
       }).expect(200);
       expect(boLogin.body.errors).toBeUndefined();
       expect(boLogin.body.data.login.expiresIn).toBe(600); // 10m backoffice access token
+      // Staff signing in as WEB still get a backoffice session, so they cannot skip the idle expiry
+      expect(webLogin.body.data.login.expiresIn).toBe(600);
 
       const webToken = webLogin.body.data.login.accessToken as string;
       const boToken = boLogin.body.data.login.accessToken as string;
@@ -408,7 +419,7 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
       // Advance simulated activity clock past 30 minutes of inactivity
       activity.now = () => baseMs + 31 * 60_000;
 
-      // BACKOFFICE session fails with SESSION_IDLE on both API call and refresh; WEB keeps working
+      // BACKOFFICE session fails with SESSION_IDLE on both API call and refresh; the customer WEB session keeps working
       const boIdleMe = await gql(ME, {}, boToken, '/graphql?lang=es');
       expect(boIdleMe.body.errors?.[0]?.extensions).toMatchObject({
         code: 'UNAUTHENTICATED',
@@ -419,7 +430,11 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
         code: 'UNAUTHENTICATED',
         reason: 'SESSION_IDLE',
       });
-      expect((await gql(ME, {}, webToken).expect(200)).body.errors).toBeUndefined();
+      expect((await gql(ME, {}, webToken)).body.errors?.[0]?.extensions).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        reason: 'SESSION_IDLE',
+      });
+      expect((await gql(ME, {}, customerWebToken).expect(200)).body.errors).toBeUndefined();
 
       // Fresh BACKOFFICE session + logout invalidates both refresh token and activity key
       activity.now = () => baseMs + 32 * 60_000;
