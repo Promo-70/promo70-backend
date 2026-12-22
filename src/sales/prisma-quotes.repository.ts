@@ -107,6 +107,8 @@ export class PrismaQuotesRepository implements QuotesRepository {
 function where(filter: QuoteFilter): Prisma.SaleWhereInput {
   return {
     status: 'QUOTATION',
+    // Counter order drafts (GC-03) are QUOTATION with a POS session: not quotations.
+    posSessionId: null,
     ...(filter.customerId != null ? { customerId: filter.customerId } : {}),
   };
 }

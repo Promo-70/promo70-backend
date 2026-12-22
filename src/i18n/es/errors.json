@@ -131,7 +131,11 @@
     "noRate": "No hay tasa oficial vigente: no se puede cotizar en bolívares.",
     "customerInactive": "El cliente está inactivo.",
     "notCustomer": "El partner no es un cliente.",
-    "noPartner": "Tu usuario no tiene ficha de cliente."
+    "noPartner": "Tu usuario no tiene ficha de cliente.",
+    "notDraft": "La orden ya no es un borrador de mostrador.",
+    "insufficientStock": "No hay existencias suficientes en el almacén de la caja para la línea {line}.",
+    "sessionClosed": "La sesión de caja no está abierta.",
+    "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales."
   },
   "orders": {
     "insufficientStock": "No hay existencias suficientes para la línea {line}.",

@@ -1,0 +1,33 @@
+meta {
+  name: Confirm with payments short
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation Confirm($publicId: String!) {
+    confirmCounterOrder(publicId: $publicId) { status }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{shortCounterOrderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq payments
+}

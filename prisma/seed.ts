@@ -618,6 +618,26 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Cotizar y convertir cotizaciones en nombre de un cliente',
   },
   {
+    code: 'sales.order.read',
+    module: 'sales',
+    description: 'Ver ventas de mostrador, sus pagos y comprobantes',
+  },
+  {
+    code: 'sales.order.create',
+    module: 'sales',
+    description: 'Armar órdenes de venta de mostrador',
+  },
+  {
+    code: 'sales.order.confirm',
+    module: 'sales',
+    description: 'Confirmar ventas de mostrador: salida de existencias y comprobante',
+  },
+  {
+    code: 'sales.payment.create',
+    module: 'sales',
+    description: 'Registrar pagos en caja de ventas de mostrador',
+  },
+  {
     code: 'orders.order.read',
     module: 'orders',
     description: 'Ver todos los pedidos en línea y sus pagos reportados',
@@ -831,6 +851,9 @@ const BASE_ROLES: ReadonlyArray<{
       // Quotations (GC-04): for any customer
       'sales.quote.read',
       'sales.quote.create',
+      // Counter sales (GC-03): builds the order; the cashier collects and confirms
+      'sales.order.read',
+      'sales.order.create',
       // Online orders (GC-05)
       'orders.order.read',
       P.sales.sale.read,
@@ -877,6 +900,10 @@ const BASE_ROLES: ReadonlyArray<{
     permissions: [
       'pos.*',
       'billing.*',
+      // Counter sales (GC-03): collects payments and confirms
+      'sales.order.read',
+      'sales.order.confirm',
+      'sales.payment.create',
       // Catalog lookup at the till (SE-03): reading only
       P.catalog.product.read,
       P.catalog.productCategory.read,

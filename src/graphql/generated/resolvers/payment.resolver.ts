@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { PaymentCreateInput, PaymentUpdateInput, PaymentWhereInput } from '../inputs.js';
 import { Payment, Partner, PaymentMethod, POSSession, Currency, Rate, User, PaymentPartial } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => Payment)
 export class PaymentResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [Payment], { name: "payments" })
-  payments(
-    @Args('where', { type: () => PaymentWhereInput, nullable: true }) where?: PaymentWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("payment", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "paymentsCount" })
-  paymentsCount(@Args('where', { type: () => PaymentWhereInput, nullable: true }) where?: PaymentWhereInput) {
-    return this.crud.count("payment", where);
-  }
-
-  @Query(() => Payment, { name: "payment", nullable: true })
-  payment(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("payment", id);
-  }
-
-  @Mutation(() => Payment, { name: "createPayment" })
-  createPayment(@Args('data', { type: () => PaymentCreateInput }) data: PaymentCreateInput) {
-    return this.crud.create("payment", data);
-  }
-
-  @Mutation(() => Payment, { name: "updatePayment" })
-  updatePayment(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => PaymentUpdateInput }) data: PaymentUpdateInput,
-  ) {
-    return this.crud.update("payment", id, data, true);
-  }
-
-  @Mutation(() => Payment, { name: "deletePayment" })
-  deletePayment(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("payment", id);
-  }
 
   @ResolveField("partner", () => Partner)
   partner(@Parent() parent: Payment) {

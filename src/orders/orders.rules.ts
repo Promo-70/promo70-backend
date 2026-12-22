@@ -103,18 +103,8 @@ export function paymentFields(
   };
 }
 
-/**
- * USD equivalent of a payment: the amount itself in the base currency (USD), otherwise the amount
- * divided by the official rate, 2 decimals ROUND_HALF_UP.
- */
-export function usdEquivalent(
-  amount: Prisma.Decimal,
-  inBaseCurrency: boolean,
-  rate: Prisma.Decimal,
-): Prisma.Decimal {
-  const usd = inBaseCurrency ? amount : amount.div(rate);
-  return usd.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-}
+// USD equivalent of a payment: shared with counter sales (GC-03).
+export { usdEquivalent } from '../sales/sales.rules.js';
 
 function text(
   value: string | null | undefined,

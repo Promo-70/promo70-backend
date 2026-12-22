@@ -1,0 +1,45 @@
+meta {
+  name: Create counter order
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateCounterOrder($input: CreateCounterOrderInput!) {
+    createCounterOrder(input: $input) {
+      publicId orderNumber status channel totalUsd totalVes exchangeRateVes
+      saleLines { productId qty unitPriceUsd unitPriceVes subtotalUsd subtotalVes }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{counterOrderPublicId}}",
+      "customerId": "{{customerId}}",
+      "posSessionId": "{{posSessionId}}",
+      "lines": [{ "productId": "{{productId}}", "qty": "2" }]
+    }
+  }
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("counterOrderPublicId")) bru.setEnvVar("counterOrderPublicId", require("crypto").randomUUID());
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.createCounterOrder.status: eq QUOTATION
+}

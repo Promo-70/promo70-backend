@@ -300,11 +300,21 @@ export class PrismaInventoryRepository implements InventoryRepository {
       WHERE p.id = s.id`;
   }
 
-  lockSellableQuants(tx: Tx, productId: bigint, locationId?: bigint) {
-    const location =
+  lockSellableQuants(
+    tx: Tx,
+    productId: bigint,
+    locationId?: bigint,
+    warehouseId?: bigint,
+  ) {
+    const location = Prisma.sql`${
       locationId == null
         ? Prisma.empty
-        : Prisma.sql`AND q.location_id = ${locationId}`;
+        : Prisma.sql`AND q.location_id = ${locationId}`
+    } ${
+      warehouseId == null
+        ? Prisma.empty
+        : Prisma.sql`AND l.warehouse_id = ${warehouseId}`
+    }`;
     return tx.$queryRaw<
       Array<{
         id: bigint;

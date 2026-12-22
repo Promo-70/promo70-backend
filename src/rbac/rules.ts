@@ -112,6 +112,15 @@ export const MANUAL_RULES: RuleMap = {
   'Query.quotes': ['sales.quote.read'],
   'Query.quotesCount': ['sales.quote.read'],
 
+  // Counter sales (GC-03)
+  'Query.salesOrders': ['sales.order.read'],
+  'Query.salesOrder': ['sales.order.read'],
+  'Query.salesOrderPayments': ['sales.order.read'],
+  'Query.salesOrderInvoices': ['sales.order.read'],
+  'Mutation.createCounterOrder': ['sales.order.create'],
+  'Mutation.registerOrderPayment': ['sales.payment.create'],
+  'Mutation.confirmCounterOrder': ['sales.order.confirm'],
+
   // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
   // staff need orders.order.read to see all
   'Query.myOrders': ANY_AUTHENTICATED,

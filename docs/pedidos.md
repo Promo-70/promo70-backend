@@ -78,7 +78,7 @@ Sin rutas ni flotas. Transiciones de `fulfillment_status`:
 | `ordersToDispatch` | `orders.dispatch.read` (ALMACENISTA; GERENTE por `*.*.read`) |
 | `markOrderSent`, `markOrderDelivered` | `orders.dispatch.update` (ALMACENISTA, GERENTE; ADMIN por `*`) |
 
-`StockReservation` ya no tiene CRUD genérico.
+`StockReservation` ya no tiene CRUD genérico. Desde GC-03 tampoco `Sale`, `SaleLine`, `Payment`, `PaymentPartial`, `Invoice` ni `InvoiceLine`: `fulfillment_status` solo cambia por estas reglas.
 
 ## Pendiente con negocio
 
@@ -91,4 +91,3 @@ Sin rutas ni flotas. Transiciones de `fulfillment_status`:
 - No se despacha sin pago verificado salvo crédito (RF-06 de GC-07): confirmar.
 - Con varias cuotas, el vencimiento usa la última (RT-03 de GC-07): confirmar.
 - Tope de tiempo sin conexión del móvil (`OFFLINE_MAX_TTL_HOURS`, GC-06): el backend solo garantiza la idempotencia.
-- El CRUD genérico de `Sale` todavía permite escribir `fulfillment_status` sin estas reglas a quien tenga `sales.sale.update`.
