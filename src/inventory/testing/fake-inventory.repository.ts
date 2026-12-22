@@ -281,13 +281,17 @@ export class FakeInventoryRepository implements InventoryRepository {
     _tx: Tx,
     productId: bigint,
     locationId?: bigint,
+    warehouseId?: bigint,
   ): Promise<LockedQuant[]> {
+    const warehouseOf = (id: bigint) =>
+      this.locations.find((l) => l.id === id)?.warehouseId;
     return Promise.resolve(
       this.sellable
         .filter(
           (q) =>
             q.productId === productId &&
-            (locationId == null || q.locationId === locationId),
+            (locationId == null || q.locationId === locationId) &&
+            (warehouseId == null || warehouseOf(q.locationId) === warehouseId),
         )
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .map(({ productId: _p, ...q }) => ({ ...q })),

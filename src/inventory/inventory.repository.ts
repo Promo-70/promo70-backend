@@ -148,13 +148,15 @@ export interface InventoryRepository {
   /** Sets Product.qtyAvailable, qtyReserved, qtyInCustody and qtyDamaged from StockQuant. */
   recalcProducts(tx: Tx, productIds: bigint[]): Promise<void>;
   /**
-   * Sellable AVAILABLE quants of a product (optionally of one location), locked FOR UPDATE in id
-   * order, so two orders for the same product queue instead of reading the same free quantity.
+   * Sellable AVAILABLE quants of a product (optionally of one location or one warehouse), locked
+   * FOR UPDATE in id order, so two orders for the same product queue instead of reading the same
+   * free quantity.
    */
   lockSellableQuants(
     tx: Tx,
     productId: bigint,
     locationId?: bigint,
+    warehouseId?: bigint,
   ): Promise<LockedQuant[]>;
   /** Adds (qty > 0) or removes (qty < 0) reserved units; false when the quant lacks free or reserved units. */
   changeReserved(tx: Tx, quantId: bigint, qty: string): Promise<boolean>;

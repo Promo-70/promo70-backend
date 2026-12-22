@@ -281,13 +281,20 @@ export class QuotesService {
     return value as SalesChannel;
   }
 
+  /** A counter order draft (GC-03) has a POS session; a quotation never has one. */
   private mayRead(sale: Sale, caller: QuoteCaller) {
-    return sale.customerId === caller.partnerId || caller.can(QUOTE_READ);
+    return (
+      sale.posSessionId == null &&
+      (sale.customerId === caller.partnerId || caller.can(QUOTE_READ))
+    );
   }
 
-  /** The owner, or staff with sales.quote.create. */
+  /** The owner, or staff with sales.quote.create. Never a counter order draft. */
   mayConvert(sale: Sale, caller: QuoteCaller) {
-    return sale.customerId === caller.partnerId || caller.can(QUOTE_CREATE);
+    return (
+      sale.posSessionId == null &&
+      (sale.customerId === caller.partnerId || caller.can(QUOTE_CREATE))
+    );
   }
 }
 

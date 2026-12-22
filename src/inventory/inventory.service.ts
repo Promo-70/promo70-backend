@@ -56,14 +56,21 @@ export class InventoryService {
    * Reserves `qty` of a product on its sellable AVAILABLE quants (custody and damaged units are
    * never sold). Quants are locked in id order and each update re-checks the free quantity, so two
    * orders cannot reserve the same units. Null when there are not enough free units: nothing is
-   * reserved then. Call `refresh` once the order's lines are done.
+   * reserved then. Call `refresh` once the order's lines are done. With `warehouseId`, only that
+   * warehouse's shelves count (a counter sale takes the stock of its POS).
    */
   async reserve(
     tx: Tx,
     productId: bigint,
     qty: Prisma.Decimal,
+    warehouseId?: bigint,
   ): Promise<LocationQty[] | null> {
-    const quants = await this.repo.lockSellableQuants(tx, productId);
+    const quants = await this.repo.lockSellableQuants(
+      tx,
+      productId,
+      undefined,
+      warehouseId,
+    );
     const free = (q: (typeof quants)[number]) =>
       new Prisma.Decimal(q.qtyOnHand).minus(q.qtyReserved);
     const total = quants.reduce((sum, q) => sum.plus(free(q)), ZERO);

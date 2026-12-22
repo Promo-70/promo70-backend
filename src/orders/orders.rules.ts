@@ -103,18 +103,8 @@ export function paymentFields(
   };
 }
 
-/**
- * USD equivalent of a payment: the amount itself in the base currency (USD), otherwise the amount
- * divided by the official rate, 2 decimals ROUND_HALF_UP.
- */
-export function usdEquivalent(
-  amount: Prisma.Decimal,
-  inBaseCurrency: boolean,
-  rate: Prisma.Decimal,
-): Prisma.Decimal {
-  const usd = inBaseCurrency ? amount : amount.div(rate);
-  return usd.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-}
+// USD equivalent of a payment: shared with counter sales (GC-03).
+export { usdEquivalent } from '../sales/sales.rules.js';
 
 function text(
   value: string | null | undefined,
@@ -134,4 +124,60 @@ function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ---- Fulfillment (GC-07) ----
+
+export type FulfillmentStep = 'RECEIVED' | 'SENT' | 'DELIVERED' | 'CANCELLED';
+
+/**
+ * Allowed changes of fulfillment_status: RECEIVED to SENT, SENT to DELIVERED and, for an order
+ * picked up at the store, RECEIVED to DELIVERED. Nothing leaves DELIVERED or CANCELLED here.
+ */
+export function canTransition(
+  from: FulfillmentStep,
+  to: FulfillmentStep,
+  deliveryType: DeliveryType,
+): boolean {
+  if (from === 'RECEIVED' && to === 'SENT') return true;
+  if (from === 'SENT' && to === 'DELIVERED') return true;
+  return from === 'RECEIVED' && to === 'DELIVERED' && deliveryType === 'PICKUP';
+}
+
+/** Date the customer received the order: now by default, never in the future nor before it was sent. */
+export function receivedAt(
+  raw: Date | null | undefined,
+  sentAt: Date | null,
+  now: Date,
+): Date {
+  if (raw == null) return now;
+  if (Number.isNaN(raw.getTime()) || raw > now)
+    throw validationError('receivedAt', 'INVALID');
+  if (sentAt && raw < sentAt) throw validationError('receivedAt', 'INVALID');
+  return raw;
+}
+
+/** Caracas has no daylight saving time: UTC-4 all year. */
+const CARACAS_OFFSET_MS = 4 * 3_600_000;
+
+/**
+ * Due date of a credit order: the receipt day in Caracas plus `days`, as a date without time
+ * (midnight UTC, how Prisma writes a @db.Date).
+ */
+export function dueDate(received: Date, days: number): Date {
+  const local = new Date(received.getTime() - CARACAS_OFFSET_MS);
+  return new Date(
+    Date.UTC(
+      local.getUTCFullYear(),
+      local.getUTCMonth(),
+      local.getUTCDate() + days,
+    ),
+  );
+}
+
+/** Days of a payment term: those of its last installment (the largest days_due). Null without lines. */
+export function termDays(
+  lines: ReadonlyArray<{ daysDue: number }>,
+): number | null {
+  return lines.length ? Math.max(...lines.map((l) => l.daysDue)) : null;
 }

@@ -112,6 +112,15 @@ export const MANUAL_RULES: RuleMap = {
   'Query.quotes': ['sales.quote.read'],
   'Query.quotesCount': ['sales.quote.read'],
 
+  // Counter sales (GC-03)
+  'Query.salesOrders': ['sales.order.read'],
+  'Query.salesOrder': ['sales.order.read'],
+  'Query.salesOrderPayments': ['sales.order.read'],
+  'Query.salesOrderInvoices': ['sales.order.read'],
+  'Mutation.createCounterOrder': ['sales.order.create'],
+  'Mutation.registerOrderPayment': ['sales.payment.create'],
+  'Mutation.confirmCounterOrder': ['sales.order.confirm'],
+
   // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
   // staff need orders.order.read to see all
   'Query.myOrders': ANY_AUTHENTICATED,
@@ -122,6 +131,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.reportPayment': ANY_AUTHENTICATED,
   'Query.orders': ['orders.order.read'],
   'Query.ordersCount': ['orders.order.read'],
+  // Order building support (GC-06): the customer's own history and vehicles
+  'Query.myPurchaseHistory': ANY_AUTHENTICATED,
+  'Query.myVehicleParts': ANY_AUTHENTICATED,
+  'Query.orderDraft': ANY_AUTHENTICATED,
+  // Fulfillment (GC-07)
+  'Query.ordersToDispatch': ['orders.dispatch.read'],
+  'Mutation.markOrderSent': ['orders.dispatch.update'],
+  'Mutation.markOrderDelivered': ['orders.dispatch.update'],
 
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],

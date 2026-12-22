@@ -1,7 +1,15 @@
 import type { Tx } from '../../common/transaction.js';
-import { Prisma, type Payment } from '../../generated/prisma/client.js';
+import {
+  Prisma,
+  type FulfillmentStatus,
+  type Payment,
+} from '../../generated/prisma/client.js';
 import type {
+  ClientCarRow,
+  DraftProduct,
+  FulfillmentChange,
   NewOrder,
+  PurchasedProduct,
   NewPayment,
   NewReservation,
   OrderFilter,
@@ -60,6 +68,8 @@ export class FakeOrdersRepository implements OrdersRepository {
     ],
   ]);
   costs = new Map<bigint, string>();
+  /** Payment term days by customer (partner) id. */
+  terms = new Map<bigint, number | null>();
   private seq = 0n;
   private ids = 0n;
 
@@ -264,6 +274,74 @@ export class FakeOrdersRepository implements OrdersRepository {
 
   payments(saleId: bigint): Promise<Payment[]> {
     return Promise.resolve(this.paid.filter((p) => p.saleIds.includes(saleId)));
+  }
+
+  history: Array<PurchasedProduct & { customerId: bigint }> = [];
+  cars = new Map<string, ClientCarRow>();
+  products: Array<DraftProduct & { isActive: boolean }> = [];
+
+  purchaseHistory(customerId: bigint, skip: number, take: number) {
+    return Promise.resolve(
+      this.history
+        .filter((h) => h.customerId === customerId)
+        .map(({ customerId: _c, ...h }) => h)
+        .slice(skip, skip + take),
+    );
+  }
+
+  clientCar(publicId: string) {
+    return Promise.resolve(this.cars.get(publicId) ?? null);
+  }
+
+  draftProducts(ids: bigint[]) {
+    return Promise.resolve(
+      this.products
+        .filter((p) => p.isActive && ids.includes(p.id))
+        .map(({ isActive: _a, ...p }) => p),
+    );
+  }
+
+  verifiedUsd(_tx: Tx, saleId: bigint) {
+    return Promise.resolve(
+      this.paid
+        .filter((p) => p.status === 'VERIFIED' && p.saleIds.includes(saleId))
+        .reduce(
+          (sum, p) =>
+            sum.plus((p as unknown as { applied: string }).applied ?? '0'),
+          new Prisma.Decimal(0),
+        )
+        .toString(),
+    );
+  }
+
+  setFulfillment(
+    _tx: Tx,
+    id: bigint,
+    from: FulfillmentStatus,
+    data: FulfillmentChange,
+  ) {
+    const sale = this.sales.find((s) => s.id === id);
+    if (!sale || sale.status !== 'CONFIRMED' || sale.fulfillmentStatus !== from)
+      return Promise.resolve(false);
+    Object.assign(sale, data);
+    return Promise.resolve(true);
+  }
+
+  termDays(_tx: Tx, saleId: bigint) {
+    const sale = this.sales.find((s) => s.id === saleId);
+    return Promise.resolve(
+      sale ? (this.terms.get(sale.customerId) ?? null) : null,
+    );
+  }
+
+  toDispatch(status: FulfillmentStatus, skip: number, take: number) {
+    return Promise.resolve(
+      this.sales
+        .filter(
+          (s) => s.status === 'CONFIRMED' && s.fulfillmentStatus === status,
+        )
+        .slice(skip, skip + take),
+    );
   }
 
   productCosts(_tx: Tx, ids: bigint[]) {

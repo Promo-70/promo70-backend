@@ -592,6 +592,22 @@ type ControlRunResult {
   total: Int!
 }
 
+"""
+A counter order draft on an open POS session. Prices and rate always come from the server
+"""
+input CreateCounterOrderInput {
+  customerId: BigInt
+
+  """1 to 100 lines, each product once"""
+  lines: [QuoteLineInput!]
+
+  """OPEN POS session; the stock leaves its POS warehouse"""
+  posSessionId: BigInt
+
+  """UUIDv7 made by the client; the same value returns the same order"""
+  publicId: String
+}
+
 input CreateImportBatchInput {
   """fileKey from requestImportUpload, once the CSV is uploaded"""
   fileKey: String
@@ -693,6 +709,35 @@ enum DevicePlatform {
   ANDROID
   IOS
   WEB
+}
+
+type DraftLine {
+  """
+  Units free to sell now: on sellable shelves (no custody or damaged stock) minus those reserved
+  """
+  availableQty: Decimal!
+
+  """Whether availableQty covers qty"""
+  inStock: Boolean!
+  internalSku: String!
+  name: String!
+  productId: BigInt!
+  qty: Decimal!
+  subtotalUsd: Decimal!
+  subtotalVes: Decimal!
+  unitPriceUsd: Decimal!
+  unitPriceVes: Decimal!
+}
+
+type DraftRate {
+  """When it started to apply (BCV "Fecha Valor")"""
+  effectiveDate: DateTime!
+
+  """When it was registered"""
+  registeredAt: DateTime!
+
+  """Bolivars per dollar"""
+  value: Decimal!
 }
 
 enum DriveType {
@@ -947,32 +992,6 @@ type Invoice {
   warrantyClaimId: BigInt
 }
 
-input InvoiceCreateInput {
-  documentNumber: String!
-  issueDate: DateTime!
-
-  """Referencia al documento original en NC/ND"""
-  parentId: BigInt
-  partnerId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  purchaseId: BigInt
-
-  """Conserva la tasa de la venta original en NC (RN-13)"""
-  rate: Decimal!
-  rateId: BigInt!
-  saleId: BigInt
-  totalUsd: Decimal!
-  totalVes: Decimal!
-
-  """FC (Comprobante Orden), NC (Nota de Crédito RN-13), ND"""
-  type: InvoiceType!
-
-  """Vínculo en NC por devolución (RF-10.3)"""
-  warrantyClaimId: BigInt
-}
-
 type InvoiceLine {
   createdAt: DateTime!
   id: BigInt!
@@ -992,84 +1011,10 @@ type InvoiceLine {
   unitPriceUsd: Decimal!
 }
 
-input InvoiceLineCreateInput {
-  invoiceId: BigInt!
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  qty: Decimal!
-  subtotalUsd: Decimal!
-  taxAmountUsd: Decimal
-  taxId: BigInt
-  totalUsd: Decimal!
-  unitPriceUsd: Decimal!
-}
-
-input InvoiceLineUpdateInput {
-  invoiceId: BigInt
-  productId: BigInt
-  qty: Decimal
-  subtotalUsd: Decimal
-  taxAmountUsd: Decimal
-  taxId: BigInt
-  totalUsd: Decimal
-  unitPriceUsd: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input InvoiceLineWhereInput {
-  createdAt: DateTime
-  id: BigInt
-  invoiceId: BigInt
-  productId: BigInt
-  publicId: String
-  qty: Decimal
-  subtotalUsd: Decimal
-  taxAmountUsd: Decimal
-  taxId: BigInt
-  totalUsd: Decimal
-  unitPriceUsd: Decimal
-}
-
 enum InvoiceType {
   FC
   NC
   ND
-}
-
-input InvoiceUpdateInput {
-  documentNumber: String
-  issueDate: DateTime
-  parentId: BigInt
-  partnerId: BigInt
-  purchaseId: BigInt
-  rate: Decimal
-  rateId: BigInt
-  saleId: BigInt
-  totalUsd: Decimal
-  totalVes: Decimal
-  type: InvoiceType
-  warrantyClaimId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input InvoiceWhereInput {
-  createdAt: DateTime
-  documentNumber: String
-  id: BigInt
-  issueDate: DateTime
-  parentId: BigInt
-  partnerId: BigInt
-  publicId: String
-  purchaseId: BigInt
-  rate: Decimal
-  rateId: BigInt
-  saleId: BigInt
-  totalUsd: Decimal
-  totalVes: Decimal
-  type: InvoiceType
-  warrantyClaimId: BigInt
 }
 
 """A purchase order; it waits for approval and does not move stock"""
@@ -1281,6 +1226,11 @@ type Mutation {
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
   """
+  Confirms a counter order whose payments match its total: one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
+  """
+  confirmCounterOrder(publicId: String!): Sale!
+
+  """
   A quotation in force becomes an order (pickup) with the quoted prices and rate, and its units are reserved. Expired: CONFLICT on validUntil with requote true
   """
   convertQuoteToOrder(publicId: String!): Sale!
@@ -1291,6 +1241,11 @@ type Mutation {
   createCategoryUnitMeasure(data: CategoryUnitMeasureCreateInput!): CategoryUnitMeasure!
   createClientCar(data: ClientCarCreateInput!): ClientCar!
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
+
+  """
+  Builds a counter order draft on an open POS session, priced with the customer list and the official rate. Idempotent by publicId
+  """
+  createCounterOrder(input: CreateCounterOrderInput!): Sale!
   createCurrency(data: CurrencyCreateInput!): Currency!
   createEngine(data: EngineCreateInput!): Engine!
 
@@ -1298,8 +1253,6 @@ type Mutation {
   Step 2: validates every row without importing. REJECTED with errors by row and field, or READY with the simulation in summary
   """
   createImportBatch(input: CreateImportBatchInput!): ImportBatch!
-  createInvoice(data: InvoiceCreateInput!): Invoice!
-  createInvoiceLine(data: InvoiceLineCreateInput!): InvoiceLine!
   createLot(data: LotCreateInput!): Lot!
   createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
   createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
@@ -1311,9 +1264,7 @@ type Mutation {
   Audited. Credit limit, payment term and price list need partners.credit.update
   """
   createPartner(input: PartnerCreateInput!): Partner!
-  createPayment(data: PaymentCreateInput!): Payment!
   createPaymentMethod(data: PaymentMethodCreateInput!): PaymentMethod!
-  createPaymentPartial(data: PaymentPartialCreateInput!): PaymentPartial!
   createPaymentTerm(data: PaymentTermCreateInput!): PaymentTerm!
   createPaymentTermLine(data: PaymentTermLineCreateInput!): PaymentTermLine!
 
@@ -1339,8 +1290,6 @@ type Mutation {
   createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
-  createSale(data: SaleCreateInput!): Sale!
-  createSaleLine(data: SaleLineCreateInput!): SaleLine!
   createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
   createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
@@ -1361,8 +1310,6 @@ type Mutation {
   deleteControlQuery(id: BigInt!): ControlQuery!
   deleteCurrency(id: BigInt!): Currency!
   deleteEngine(id: BigInt!): Engine!
-  deleteInvoice(id: BigInt!): Invoice!
-  deleteInvoiceLine(id: BigInt!): InvoiceLine!
   deleteKnowledgeChunk(id: BigInt!): KnowledgeChunk!
   deleteLot(id: BigInt!): Lot!
   deleteManufacturer(id: BigInt!): Manufacturer!
@@ -1375,9 +1322,7 @@ type Mutation {
   Only when nothing refers to it (CONFLICT otherwise: deactivate it). Audited
   """
   deletePartner(id: BigInt!): Partner!
-  deletePayment(id: BigInt!): Payment!
   deletePaymentMethod(id: BigInt!): PaymentMethod!
-  deletePaymentPartial(id: BigInt!): PaymentPartial!
   deletePaymentTerm(id: BigInt!): PaymentTerm!
   deletePaymentTermLine(id: BigInt!): PaymentTermLine!
 
@@ -1410,8 +1355,6 @@ type Mutation {
   deleteRate(id: BigInt!): Rate!
   deleteReasonStockMove(id: BigInt!): ReasonStockMove!
   deleteRepositionRule(id: BigInt!): RepositionRule!
-  deleteSale(id: BigInt!): Sale!
-  deleteSaleLine(id: BigInt!): SaleLine!
   deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
   deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
   deleteStockLocation(id: BigInt!): StockLocation!
@@ -1446,6 +1389,21 @@ type Mutation {
   logoutAll: Boolean!
 
   """
+  SENT to DELIVERED (or RECEIVED to DELIVERED for a pickup) with the date the customer received it. A credit order gets its due date
+  """
+  markOrderDelivered(
+    publicId: String!
+
+    """Default now; not in the future nor before it was sent"""
+    receivedAt: DateTime
+  ): Sale!
+
+  """
+  RECEIVED to SENT. The payment must be verified (except credit) and the order leaves stock. Repeating it returns the order
+  """
+  markOrderSent(publicId: String!): Sale!
+
+  """
   Places an order and reserves its units for RESERVATION_TTL_MINUTES. Not enough stock: CONFLICT on lines.<i>.qty. Idempotent by publicId
   """
   placeOrder(input: PlaceOrderInput!): Sale!
@@ -1470,6 +1428,11 @@ type Mutation {
   Creates a customer account pending email confirmation and sends a verification link
   """
   register(input: RegisterInput!): RegisterResult!
+
+  """
+  Collects a payment for a counter order draft, VERIFIED by the cashier, at the official rate of the day. Cannot exceed the total (VAL-001 on payments). Idempotent by publicId
+  """
+  registerOrderPayment(input: RegisterOrderPaymentInput!): Payment!
 
   """
   Registers a rate by hand. Audited; the same value for the same date changes nothing
@@ -1554,8 +1517,6 @@ type Mutation {
   updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
   updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
   updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
-  updateInvoice(data: InvoiceUpdateInput!, id: BigInt!): Invoice!
-  updateInvoiceLine(data: InvoiceLineUpdateInput!, id: BigInt!): InvoiceLine!
   updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
   updateManufacturer(data: ManufacturerUpdateInput!, id: BigInt!): Manufacturer!
@@ -1573,9 +1534,7 @@ type Mutation {
   Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it
   """
   updatePartner(id: BigInt!, input: PartnerUpdateInput!): Partner!
-  updatePayment(data: PaymentUpdateInput!, id: BigInt!): Payment!
   updatePaymentMethod(data: PaymentMethodUpdateInput!, id: BigInt!): PaymentMethod!
-  updatePaymentPartial(data: PaymentPartialUpdateInput!, id: BigInt!): PaymentPartial!
   updatePaymentTerm(data: PaymentTermUpdateInput!, id: BigInt!): PaymentTerm!
   updatePaymentTermLine(data: PaymentTermLineUpdateInput!, id: BigInt!): PaymentTermLine!
   updatePriceList(data: PriceListUpdateInput!, id: BigInt!): PriceList!
@@ -1606,8 +1565,6 @@ type Mutation {
   updateRate(id: BigInt!, input: UpdateRateInput!): Rate!
   updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
   updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
-  updateSale(data: SaleUpdateInput!, id: BigInt!): Sale!
-  updateSaleLine(data: SaleLineUpdateInput!, id: BigInt!): SaleLine!
   updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
   updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
   updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
@@ -1724,6 +1681,28 @@ input NotificationLogWhereInput {
 enum NotificationType {
   APPROVAL_PENDING
   STOCK_ALERT
+}
+
+"""
+Summary of an order before placing it, at today's prices and the rate in force
+"""
+type OrderDraft {
+  lines: [DraftLine!]!
+
+  """Products left out: inactive, missing or without a price"""
+  omittedProductIds: [BigInt!]!
+  rate: DraftRate!
+  subtotalUsd: Decimal!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+}
+
+"""
+Lines to price before placing the order. Nothing is reserved: placeOrder checks again
+"""
+input OrderDraftInput {
+  """1 to 100 lines, each product once"""
+  lines: [QuoteLineInput!]
 }
 
 type POS {
@@ -2100,51 +2079,6 @@ type Payment {
   verifiedByUser: User
 }
 
-input PaymentCreateInput {
-  """
-  Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)
-  """
-  aiExtraction: JSON
-
-  """Monto en la moneda pagada"""
-  amountOriginal: Decimal!
-
-  """Equivalente exacto en USD para imputar a orden"""
-  amountUsdEquivalent: Decimal!
-
-  """Moneda real en que se efectuó el pago"""
-  currencyId: BigInt!
-
-  """Descripción reportada por el cliente (RF-07.3)"""
-  description: String
-
-  """Tasa oficial de la fecha del pago (AF-03)"""
-  exchangeRateVes: Decimal!
-  partnerId: BigInt!
-  paymentDate: DateTime!
-  paymentMethodId: BigInt!
-
-  """Caja donde se cobró o concilió"""
-  posSessionId: BigInt
-
-  """UUIDv7 generado por el cliente; clave de idempotencia"""
-  publicId: String
-  rateId: BigInt!
-
-  """Comprobante adjunto (RF-05.2, AF-04)"""
-  receiptImageUrl: String
-
-  """Obligatorio en pagos electrónicos (RN-06)"""
-  referenceNumber: String
-  rejectionReason: String
-  reportedBy: BigInt
-  status: PaymentStatus
-  verifiedAt: DateTime
-
-  """Responsable que verifica el ingreso (AF-03)"""
-  verifiedBy: BigInt
-}
-
 type PaymentMethod {
   """CASH_USD, CASH_VES, ZELLE, PAGO_MOVIL, TRANSFER_VES, POS_CARD"""
   code: String!
@@ -2219,38 +2153,6 @@ type PaymentPartial {
 
   """Orden de venta a la que se imputa el pago (RF-07.4)"""
   saleId: BigInt!
-}
-
-input PaymentPartialCreateInput {
-  amountAppliedUsd: Decimal!
-  appliedAt: DateTime
-  invoiceId: BigInt
-  paymentId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Orden de venta a la que se imputa el pago (RF-07.4)"""
-  saleId: BigInt!
-}
-
-input PaymentPartialUpdateInput {
-  amountAppliedUsd: Decimal
-  appliedAt: DateTime
-  invoiceId: BigInt
-  paymentId: BigInt
-  saleId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input PaymentPartialWhereInput {
-  amountAppliedUsd: Decimal
-  appliedAt: DateTime
-  id: BigInt
-  invoiceId: BigInt
-  paymentId: BigInt
-  publicId: String
-  saleId: BigInt
 }
 
 enum PaymentStatus {
@@ -2335,52 +2237,6 @@ input PaymentTermWhereInput {
   name: String
   publicId: String
   updatedAt: DateTime
-}
-
-input PaymentUpdateInput {
-  aiExtraction: JSON
-  amountOriginal: Decimal
-  amountUsdEquivalent: Decimal
-  currencyId: BigInt
-  description: String
-  exchangeRateVes: Decimal
-  partnerId: BigInt
-  paymentDate: DateTime
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-  rateId: BigInt
-  receiptImageUrl: String
-  referenceNumber: String
-  rejectionReason: String
-  reportedBy: BigInt
-  status: PaymentStatus
-  verifiedAt: DateTime
-  verifiedBy: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input PaymentWhereInput {
-  amountOriginal: Decimal
-  amountUsdEquivalent: Decimal
-  createdAt: DateTime
-  currencyId: BigInt
-  description: String
-  exchangeRateVes: Decimal
-  id: BigInt
-  partnerId: BigInt
-  paymentDate: DateTime
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-  publicId: String
-  rateId: BigInt
-  receiptImageUrl: String
-  referenceNumber: String
-  rejectionReason: String
-  reportedBy: BigInt
-  status: PaymentStatus
-  updatedAt: DateTime
-  verifiedAt: DateTime
-  verifiedBy: BigInt
 }
 
 type Permission {
@@ -3419,6 +3275,23 @@ enum PurchaseStatus {
   REJECTED
 }
 
+"""
+A product the customer bought before. Repeat it through orderDraft: prices are today's
+"""
+type PurchasedProduct {
+  internalSku: String!
+  lastPurchasedAt: DateTime!
+
+  """Quantity of the last order"""
+  lastQty: Decimal!
+  name: String!
+  productId: BigInt!
+
+  """Orders that included it"""
+  timesPurchased: Int!
+  totalQty: Decimal!
+}
+
 type Query {
   """
   Suggests up to 5 parts from authorized sources, or asks, abstains or falls back
@@ -3528,24 +3401,6 @@ type Query {
 
   """Columns and an example CSV of the import type (RF-05)"""
   importTemplate(importType: String): ImportTemplate!
-  invoice(id: BigInt!): Invoice
-  invoiceLine(id: BigInt!): InvoiceLine
-  invoiceLines(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: InvoiceLineWhereInput
-  ): [InvoiceLine!]!
-  invoiceLinesCount(where: InvoiceLineWhereInput): Int!
-  invoices(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: InvoiceWhereInput
-  ): [Invoice!]!
-  invoicesCount(where: InvoiceWhereInput): Int!
   knowledgeChunk(id: BigInt!): KnowledgeChunk
   knowledgeChunks(
     skip: Int
@@ -3592,6 +3447,16 @@ type Query {
   myPermissions: [String!]!
 
   """
+  Products the signed-in customer bought before, most recent first. Prices are not kept: price them again with orderDraft
+  """
+  myPurchaseHistory(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [PurchasedProduct!]!
+
+  """
   Quotations of the signed-in customer, newest first, expired ones included
   """
   myQuotes(
@@ -3600,6 +3465,21 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): [Sale!]!
+
+  """
+  Parts that fit one of the customer's saved vehicles. Someone else's vehicle answers NOT_FOUND
+  """
+  myVehicleParts(
+    categoryId: BigInt
+    clientCarPublicId: String!
+
+    """Value from VariantRequired.options"""
+    determinantValue: String
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): VehicleSearchResult!
   notificationLog(id: BigInt!): NotificationLog
   notificationLogs(
     skip: Int
@@ -3612,6 +3492,11 @@ type Query {
 
   """An order. Someone else's answers NOT_FOUND"""
   order(publicId: String!): Sale!
+
+  """
+  Availability and prices (USD and VES) of the lines at the rate in force, before placing the order. Reserves nothing
+  """
+  orderDraft(input: OrderDraftInput!): OrderDraft!
 
   """
   Payments reported for an order. REPORTED is pending verification: the order is not paid yet
@@ -3627,6 +3512,19 @@ type Query {
     take: Int
   ): [Sale!]!
   ordersCount(customerId: BigInt): Int!
+
+  """
+  Orders in a fulfillment status (RECEIVED by default), oldest first: the dispatch queue
+  """
+  ordersToDispatch(
+    skip: Int
+
+    """RECEIVED, SENT, DELIVERED or CANCELLED"""
+    status: String
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
   partner(id: BigInt!): Partner
 
   """By name"""
@@ -3638,7 +3536,6 @@ type Query {
     take: Int
   ): [Partner!]!
   partnersCount(filter: PartnerFilter): Int!
-  payment(id: BigInt!): Payment
   paymentMethod(id: BigInt!): PaymentMethod
   paymentMethods(
     skip: Int
@@ -3648,15 +3545,6 @@ type Query {
     where: PaymentMethodWhereInput
   ): [PaymentMethod!]!
   paymentMethodsCount(where: PaymentMethodWhereInput): Int!
-  paymentPartial(id: BigInt!): PaymentPartial
-  paymentPartials(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: PaymentPartialWhereInput
-  ): [PaymentPartial!]!
-  paymentPartialsCount(where: PaymentPartialWhereInput): Int!
   paymentTerm(id: BigInt!): PaymentTerm
   paymentTermLine(id: BigInt!): PaymentTermLine
   paymentTermLines(
@@ -3675,14 +3563,6 @@ type Query {
     where: PaymentTermWhereInput
   ): [PaymentTerm!]!
   paymentTermsCount(where: PaymentTermWhereInput): Int!
-  payments(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: PaymentWhereInput
-  ): [Payment!]!
-  paymentsCount(where: PaymentWhereInput): Int!
 
   """Orders waiting for approval, newest first"""
   pendingPurchaseOrders(skip: Int, take: Int): [Purchase!]!
@@ -3870,24 +3750,28 @@ type Query {
 
   """Lists roles ordered by code. Requires rbac.manage"""
   roles(isActive: Boolean): [Role!]!
-  sale(id: BigInt!): Sale
-  saleLine(id: BigInt!): SaleLine
-  saleLines(
+
+  """
+  A counter sale with its frozen prices, amounts in both currencies and rate
+  """
+  salesOrder(publicId: String!): Sale!
+
+  """Receipts (FC) issued for a counter sale"""
+  salesOrderInvoices(publicId: String!): [Invoice!]!
+
+  """Payments of a counter sale"""
+  salesOrderPayments(publicId: String!): [Payment!]!
+
+  """Counter sales, newest first. QUOTATION is a draft not confirmed yet"""
+  salesOrders(
     skip: Int
+
+    """QUOTATION (draft), CONFIRMED or CANCELLED; all by default"""
+    status: String
 
     """Maximum 500; default 50"""
     take: Int
-    where: SaleLineWhereInput
-  ): [SaleLine!]!
-  saleLinesCount(where: SaleLineWhereInput): Int!
-  sales(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: SaleWhereInput
   ): [Sale!]!
-  salesCount(where: SaleWhereInput): Int!
 
   """Searches by OEM or alternate code; ignores hyphens and spaces"""
   searchByCode(code: String): ProductSearchResult!
@@ -4200,6 +4084,22 @@ input RegisterInput {
 }
 
 """
+A payment collected at the till for a counter order. The rate is the official one of the day: it is not sent
+"""
+input RegisterOrderPaymentInput {
+  """Amount in the method's currency, above 0, up to 2 decimals"""
+  amountOriginal: String
+  orderPublicId: String
+  paymentMethodId: BigInt
+
+  """UUIDv7 made by the client; the same value returns the same payment"""
+  publicId: String
+
+  """Required for electronic methods (requiresReference)"""
+  referenceNumber: String
+}
+
+"""
 Official USD to VES rate typed by hand (the BCV sync registers it automatically)
 """
 input RegisterRateInput {
@@ -4473,69 +4373,6 @@ type Sale {
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
-input SaleCreateInput {
-  """Receptor autorizado (GC-05)"""
-  authorizedReceiver: String
-
-  """Saldo pendiente en órdenes a crédito (RF-07.2)"""
-  balanceDueUsd: Decimal
-
-  """Motivo obligatorio de anulación o cancelación (RN-22, RN-23)"""
-  cancelReason: String
-  cancelledAt: DateTime
-
-  """Supervisor que autoriza la anulación (RN-22)"""
-  cancelledBy: BigInt
-  channel: SalesChannel!
-  confirmedAt: DateTime
-  creditOverrideBy: BigInt
-  creditOverrideReason: String
-  currencyId: BigInt!
-  customerId: BigInt!
-
-  """Fecha de recepción del cliente; inicia cálculo de vencimiento (GC-07)"""
-  deliveredAt: DateTime
-  deliveredBy: BigInt
-
-  """Obligatorio si delivery_type = DELIVERY (GC-05)"""
-  deliveryAddress: String
-  deliveryType: DeliveryType
-  discountUsd: Decimal
-
-  """Fecha de vencimiento del crédito"""
-  dueDate: DateTime
-
-  """Tasa BCV congelada al confirmar operación (RN-04)"""
-  exchangeRateVes: Decimal!
-  fulfillmentStatus: FulfillmentStatus
-  isCreditSale: Boolean
-  orderNumber: String!
-  paymentTermId: BigInt
-
-  """Si es venta presencial de mostrador"""
-  posSessionId: BigInt
-
-  """v2.4: lista con la que se calcularon los precios; nula = precio base"""
-  priceListId: BigInt
-
-  """UUIDv7 generado por el cliente; también es la clave de idempotencia"""
-  publicId: String
-  rateId: BigInt!
-
-  """Vendedor en mostrador o piso"""
-  sellerId: BigInt
-  sentAt: DateTime
-  sentBy: BigInt
-  status: SaleStatus
-  subtotalUsd: Decimal!
-  taxTotalUsd: Decimal
-  totalUsd: Decimal!
-  totalVes: Decimal!
-
-  """Fecha límite si está en estado QUOTATION"""
-  validUntil: DateTime
-}
-
 type SaleLine {
   createdAt: DateTime!
   id: BigInt!
@@ -4568,139 +4405,10 @@ type SaleLine {
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
-input SaleLineCreateInput {
-  """
-  v2.4: regla de lista aplicada; nula si se usó el % general de la lista o el precio base
-  """
-  priceListRuleId: BigInt
-  productId: BigInt!
-  promotionLineId: BigInt
-
-  """UUIDv7"""
-  publicId: String
-  qty: Decimal!
-  saleId: BigInt!
-  subtotalUsd: Decimal!
-  subtotalVes: Decimal!
-
-  """Precio unitario USD congelado"""
-  unitPriceUsd: Decimal!
-
-  """Precio unitario VES congelado"""
-  unitPriceVes: Decimal!
-}
-
-input SaleLineUpdateInput {
-  priceListRuleId: BigInt
-  productId: BigInt
-  promotionLineId: BigInt
-  qty: Decimal
-  saleId: BigInt
-  subtotalUsd: Decimal
-  subtotalVes: Decimal
-  unitPriceUsd: Decimal
-  unitPriceVes: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input SaleLineWhereInput {
-  createdAt: DateTime
-  id: BigInt
-  priceListRuleId: BigInt
-  productId: BigInt
-  promotionLineId: BigInt
-  publicId: String
-  qty: Decimal
-  saleId: BigInt
-  subtotalUsd: Decimal
-  subtotalVes: Decimal
-  unitPriceUsd: Decimal
-  unitPriceVes: Decimal
-}
-
 enum SaleStatus {
   CANCELLED
   CONFIRMED
   QUOTATION
-}
-
-input SaleUpdateInput {
-  authorizedReceiver: String
-  balanceDueUsd: Decimal
-  cancelReason: String
-  cancelledAt: DateTime
-  cancelledBy: BigInt
-  channel: SalesChannel
-  confirmedAt: DateTime
-  creditOverrideBy: BigInt
-  creditOverrideReason: String
-  currencyId: BigInt
-  customerId: BigInt
-  deliveredAt: DateTime
-  deliveredBy: BigInt
-  deliveryAddress: String
-  deliveryType: DeliveryType
-  discountUsd: Decimal
-  dueDate: DateTime
-  exchangeRateVes: Decimal
-  fulfillmentStatus: FulfillmentStatus
-  isCreditSale: Boolean
-  orderNumber: String
-  paymentTermId: BigInt
-  posSessionId: BigInt
-  priceListId: BigInt
-  rateId: BigInt
-  sellerId: BigInt
-  sentAt: DateTime
-  sentBy: BigInt
-  status: SaleStatus
-  subtotalUsd: Decimal
-  taxTotalUsd: Decimal
-  totalUsd: Decimal
-  totalVes: Decimal
-  validUntil: DateTime
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input SaleWhereInput {
-  authorizedReceiver: String
-  balanceDueUsd: Decimal
-  cancelReason: String
-  cancelledAt: DateTime
-  cancelledBy: BigInt
-  channel: SalesChannel
-  confirmedAt: DateTime
-  createdAt: DateTime
-  creditOverrideBy: BigInt
-  creditOverrideReason: String
-  currencyId: BigInt
-  customerId: BigInt
-  deliveredAt: DateTime
-  deliveredBy: BigInt
-  deliveryAddress: String
-  deliveryType: DeliveryType
-  discountUsd: Decimal
-  dueDate: DateTime
-  exchangeRateVes: Decimal
-  fulfillmentStatus: FulfillmentStatus
-  id: BigInt
-  isCreditSale: Boolean
-  orderNumber: String
-  paymentTermId: BigInt
-  posSessionId: BigInt
-  priceListId: BigInt
-  publicId: String
-  rateId: BigInt
-  sellerId: BigInt
-  sentAt: DateTime
-  sentBy: BigInt
-  status: SaleStatus
-  subtotalUsd: Decimal
-  taxTotalUsd: Decimal
-  totalUsd: Decimal
-  totalVes: Decimal
-  updatedAt: DateTime
-  validUntil: DateTime
 }
 
 enum SalesChannel {

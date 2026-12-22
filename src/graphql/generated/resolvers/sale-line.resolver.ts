@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { SaleLineCreateInput, SaleLineUpdateInput, SaleLineWhereInput } from '../inputs.js';
 import { SaleLine, Sale, Product, PromotionLine, PriceListRule, StockReservation, StockMove, WarrantyClaim } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => SaleLine)
 export class SaleLineResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [SaleLine], { name: "saleLines" })
-  saleLines(
-    @Args('where', { type: () => SaleLineWhereInput, nullable: true }) where?: SaleLineWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("saleLine", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "saleLinesCount" })
-  saleLinesCount(@Args('where', { type: () => SaleLineWhereInput, nullable: true }) where?: SaleLineWhereInput) {
-    return this.crud.count("saleLine", where);
-  }
-
-  @Query(() => SaleLine, { name: "saleLine", nullable: true })
-  saleLine(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("saleLine", id);
-  }
-
-  @Mutation(() => SaleLine, { name: "createSaleLine" })
-  createSaleLine(@Args('data', { type: () => SaleLineCreateInput }) data: SaleLineCreateInput) {
-    return this.crud.create("saleLine", data);
-  }
-
-  @Mutation(() => SaleLine, { name: "updateSaleLine" })
-  updateSaleLine(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => SaleLineUpdateInput }) data: SaleLineUpdateInput,
-  ) {
-    return this.crud.update("saleLine", id, data, false);
-  }
-
-  @Mutation(() => SaleLine, { name: "deleteSaleLine" })
-  deleteSaleLine(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("saleLine", id);
-  }
 
   @ResolveField("sale", () => Sale)
   sale(@Parent() parent: SaleLine) {
