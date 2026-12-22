@@ -18,6 +18,10 @@ export const DEFAULT_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 export const DEFAULT_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 /** Longest the import transaction may run (PL-19): 2 minutes. */
 export const DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS = 120_000;
+/** Maximum operations accepted in one offline sync batch (PL-01). */
+export const DEFAULT_SYNC_MAX_BATCH = 100;
+/** Fallback maximum age (hours) of an offline operation when OFFLINE_MAX_TTL_HOURS parameter is absent (PL-01). */
+export const DEFAULT_OFFLINE_MAX_TTL_HOURS = 72;
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -246,6 +250,8 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     PASSWORD_RESET_PATH: passwordResetPath,
     PASSWORD_RESET_TTL: passwordResetTtl,
     PASSWORD_RESET_COOLDOWN: passwordResetCooldown,
+    SYNC_MAX_BATCH: positiveInteger(config, 'SYNC_MAX_BATCH', DEFAULT_SYNC_MAX_BATCH),
+    OFFLINE_MAX_TTL_HOURS: positiveInteger(config, 'OFFLINE_MAX_TTL_HOURS', DEFAULT_OFFLINE_MAX_TTL_HOURS),
     ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
   };
 }

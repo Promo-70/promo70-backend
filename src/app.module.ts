@@ -31,6 +31,7 @@ import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StockModule } from './stock/stock.module.js';
+import { SyncModule } from './sync/sync.module.js';
 import { storageOptions } from './storage/storage.options.js';
 import { TechnicalSourcesModule } from './technical-sources/technical-sources.module.js';
 
@@ -77,6 +78,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     ImportsModule,
     PartnersModule,
     SalesModule,
+    SyncModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -145,4 +145,10 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.createPriceListRule': [P.pricing.priceListRule.create],
   'Mutation.updatePriceListRule': [P.pricing.priceListRule.update],
   'Mutation.deletePriceListRule': [P.pricing.priceListRule.delete],
+
+  // Offline sync queue (PL-01)
+  'Mutation.syncOperations': ['sync.operation.submit'],
+  'Query.syncOperations': ['sync.operation.read', 'sync.operation.submit'],
+  'Query.syncOperation': ['sync.operation.read', 'sync.operation.submit'],
+  'Mutation.resolveSyncOperation': ['sync.operation.review'],
 };

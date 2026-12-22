@@ -1346,7 +1346,6 @@ type Mutation {
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createStockReservation(data: StockReservationCreateInput!): StockReservation!
   createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
-  createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
   createUser(data: UserCreateInput!): User!
@@ -1418,7 +1417,6 @@ type Mutation {
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteStockReservation(id: BigInt!): StockReservation!
   deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
-  deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
   deleteUser(id: BigInt!): User!
@@ -1519,6 +1517,11 @@ type Mutation {
   resetPassword(newPassword: String!, token: String!): Boolean!
 
   """
+  Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01)
+  """
+  resolveSyncOperation(input: ResolveSyncOperationInput!): SyncQueueLog!
+
+  """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
   """
   revokePermission(permissionCode: String!, roleCode: String!): Boolean!
@@ -1537,6 +1540,11 @@ type Mutation {
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
   """
   syncBcvRate: RateRegistration!
+
+  """
+  Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01)
+  """
+  syncOperations(input: SyncBatchInput!): [SyncOperationResult!]!
   updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
@@ -1608,7 +1616,6 @@ type Mutation {
 
   """Lead time and purchase conditions of a supplier. Audited"""
   updateSupplierTerms(input: UpdateSupplierTermsInput!): Partner!
-  updateSyncQueueLog(data: SyncQueueLogUpdateInput!, id: BigInt!): SyncQueueLog!
 
   """
   Changes a value. Applies to new operations only; the reason goes to the audit log
@@ -3882,15 +3889,14 @@ type Query {
 
   """Active partners of type SUPPLIER or BOTH, by name"""
   suppliers(skip: Int, take: Int): [Partner!]!
-  syncQueueLog(id: BigInt!): SyncQueueLog
-  syncQueueLogs(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: SyncQueueLogWhereInput
-  ): [SyncQueueLog!]!
-  syncQueueLogsCount(where: SyncQueueLogWhereInput): Int!
+  """Returns a single sync operation by its publicId (PL-01)"""
+  syncOperation(publicId: String!): SyncQueueLog!
+
+  """
+  Lists offline sync queue operations; callers without sync.operation.review only see their own (PL-01)
+  """
+  syncOperations(filter: SyncOperationsFilterInput, skip: Int, take: Int): [SyncQueueLog!]!
   systemParameter(key: String!): SystemParameter!
 
   """Parameters with value, type, description and last change, by key"""
@@ -4281,6 +4287,16 @@ enum ReservationStatus {
   ACTIVE
   CONSUMED
   RELEASED
+}
+
+"""Manual review decision for a conflicted sync operation (PL-01)"""
+input ResolveSyncOperationInput {
+  correctedPayload: JSON
+  decision: SyncResolutionDecision!
+  publicId: String!
+
+  """Mandatory audit reason (RN-18)"""
+  reason: String!
 }
 
 type Role {
@@ -5137,12 +5153,49 @@ input SupervisedPracticeWhereInput {
   traineeUserId: BigInt
 }
 
+"""Batch of offline operations from a single device (PL-01)"""
+input SyncBatchInput {
+  deviceId: String!
+  operations: [SyncOperationInput!]!
+}
+
+"""Single offline operation submitted by a mobile device (PL-01)"""
+input SyncOperationInput {
+  createdOfflineAt: DateTime!
+  operationType: SyncOperationType!
+  payload: JSON!
+
+  """Client-generated UUIDv7 idempotency key"""
+  publicId: String!
+}
+
+"""Per-operation outcome of syncOperations (PL-01)"""
+type SyncOperationResult {
+  conflictReason: String
+  publicId: String!
+  status: SyncOperationStatus!
+}
+
 enum SyncOperationStatus {
   APPLIED
   CONFLICT_DETECTED
   DISCARDED
   PENDING
   RESOLVED_MANUALLY
+}
+
+"""Supported offline operation types (PL-01)"""
+enum SyncOperationType {
+  INVENTORY_COUNT
+  QUICK_ORDER
+  RECEIPT
+}
+
+"""Filters for listing sync queue operations (PL-01)"""
+input SyncOperationsFilterInput {
+  deviceId: String
+  status: SyncOperationStatus
+  userId: BigInt
 }
 
 type SyncQueueLog {
@@ -5168,52 +5221,11 @@ type SyncQueueLog {
   userId: BigInt!
 }
 
-input SyncQueueLogCreateInput {
-  conflictReason: String
-  createdOfflineAt: DateTime!
-  deviceId: String!
-
-  """RECEIPT, INVENTORY_COUNT, QUICK_ORDER"""
-  operationType: String!
-  payload: JSON!
-
-  """UUIDv7 generado en el dispositivo móvil offline"""
-  publicId: String
-  resolvedAt: DateTime
-  reviewedBy: BigInt
-  status: SyncOperationStatus
-  syncedAt: DateTime
-  userId: BigInt!
-}
-
-input SyncQueueLogUpdateInput {
-  conflictReason: String
-  createdOfflineAt: DateTime
-  deviceId: String
-  operationType: String
-  payload: JSON
-  resolvedAt: DateTime
-  reviewedBy: BigInt
-  status: SyncOperationStatus
-  syncedAt: DateTime
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input SyncQueueLogWhereInput {
-  conflictReason: String
-  createdAt: DateTime
-  createdOfflineAt: DateTime
-  deviceId: String
-  id: BigInt
-  operationType: String
-  publicId: String
-  resolvedAt: DateTime
-  reviewedBy: BigInt
-  status: SyncOperationStatus
-  syncedAt: DateTime
-  updatedAt: DateTime
-  userId: BigInt
+"""Review decision for a sync operation in CONFLICT_DETECTED (PL-01)"""
+enum SyncResolutionDecision {
+  ACCEPT
+  CORRECT
+  DISCARD
 }
 
 type SystemParameter {

@@ -102,12 +102,22 @@ export class ReceivingService {
     input: ReceivePurchase,
     actor: AuditActor,
   ): Promise<PurchaseReceipt> {
+    return this.transactions.run((tx) =>
+      this.receivePurchaseInTx(tx, input, actor),
+    );
+  }
+
+  /** Runs purchase receipt inside a caller-managed transaction (used by offline sync PL-01). */
+  async receivePurchaseInTx(
+    tx: Tx,
+    input: ReceivePurchase,
+    actor: AuditActor,
+  ): Promise<PurchaseReceipt> {
     if (!input.purchaseId) throw documentRequired('purchaseId');
     const lines = receiptLines(input.lines, input.destLocationId, 'AVAILABLE');
     const purchaseId = input.purchaseId;
 
-    return this.transactions.run(async (tx) => {
-      const found = await this.repo.findPurchase(purchaseId, tx);
+    const found = await this.repo.findPurchase(purchaseId, tx);
       if (!found) throw notFoundError();
       // Locked before the retry check: two requests with the same publicId run one after the other.
       await this.repo.lockPurchase(tx, found.id);
@@ -231,7 +241,6 @@ export class ReceivingService {
           picking.pickingType === 'INCOMING_PURCHASE' &&
           picking.purchaseId === found.id,
       });
-    });
   }
 
   async receiveReturn(

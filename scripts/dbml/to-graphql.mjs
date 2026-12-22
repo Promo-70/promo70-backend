@@ -24,6 +24,7 @@ const MODULE_OWNED = new Set([
   'Partner', // src/partners (validated and audited, GC-04)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
+  'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
 ]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`

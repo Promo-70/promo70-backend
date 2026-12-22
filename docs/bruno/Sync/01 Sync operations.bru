@@ -1,0 +1,49 @@
+meta {
+  name: 01 Sync operations
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SyncOperations($input: SyncBatchInput!) {
+    syncOperations(input: $input) {
+      publicId
+      status
+      conflictReason
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "deviceId": "android-device-01",
+      "operations": [
+        {
+          "publicId": "0195a000-0000-7000-8000-000000000001",
+          "operationType": "QUICK_ORDER",
+          "payload": {
+            "lines": [
+              {
+                "productId": "1",
+                "qty": 1,
+                "expectedPriceUsd": "25.00"
+              }
+            ]
+          },
+          "createdOfflineAt": "2026-12-22T12:00:00.000Z"
+        }
+      ]
+    }
+  }
+}

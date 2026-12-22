@@ -132,5 +132,10 @@
     "customerInactive": "El cliente está inactivo.",
     "notCustomer": "El partner no es un cliente.",
     "noPartner": "Tu usuario no tiene ficha de cliente."
+  },
+  "sync": {
+    "foreignPublicId": "Ese identificador de operación pertenece a otro usuario.",
+    "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
+    "unsupportedOperation": "Tipo de operación offline no soportado."
   }
 }
