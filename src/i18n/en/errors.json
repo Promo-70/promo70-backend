@@ -132,5 +132,11 @@
     "customerInactive": "The customer is inactive.",
     "notCustomer": "The partner is not a customer.",
     "noPartner": "Your user has no customer record."
+  },
+  "orders": {
+    "insufficientStock": "Not enough stock for line {line}.",
+    "notOpen": "The order is not open: no payments can be reported for it.",
+    "reservationReleased": "The order's reservation was released (it expired or the payment was rejected): place a new order.",
+    "nothingReserved": "The order has no active reservations to deliver."
   }
 }

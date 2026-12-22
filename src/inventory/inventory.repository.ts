@@ -40,6 +40,7 @@ export interface NewMove {
   doneQty: string;
   unitCostUsd: string;
   purchaseLineId: bigint | null;
+  saleLineId?: bigint | null;
   lines: Array<{
     lotId: bigint | null;
     sourceLocationId: bigint;
@@ -58,9 +59,20 @@ export interface NewPicking {
   destLocationId: bigint;
   purchaseId: bigint | null;
   warrantyClaimId: bigint | null;
+  /** Sale an OUTGOING_SALE picking delivers (one per sale, picking_salida_unica). */
+  saleId?: bigint | null;
   reasonId: bigint;
   createdBy: bigint;
   moves: NewMove[];
+}
+
+/** A sellable AVAILABLE quant, locked for the transaction. */
+export interface LockedQuant {
+  id: bigint;
+  locationId: bigint;
+  lotId: bigint | null;
+  qtyOnHand: string;
+  qtyReserved: string;
 }
 
 /** Stock and receipt data. Every stock change goes through InventoryService, which calls this. */
@@ -93,13 +105,20 @@ export interface InventoryRepository {
     warehouseId: bigint,
     type: 'SUPPLIER' | 'CUSTOMER',
   ): Promise<bigint>;
-  reasonId(tx: Tx, code: 'PURCHASE_IN' | 'WARRANTY_CUSTODY'): Promise<bigint>;
+  reasonId(
+    tx: Tx,
+    code: 'PURCHASE_IN' | 'WARRANTY_CUSTODY' | 'SALE_OUT',
+  ): Promise<bigint>;
   nextPickingSequence(tx: Tx): Promise<bigint>;
-  /** Creates the picking (COMPLETED), its moves and move lines; returns the picking and move ids by product. */
+  /** Creates the picking (COMPLETED), its moves and move lines; returns the picking and move ids by product and in input order. */
   createPicking(
     tx: Tx,
     data: NewPicking,
-  ): Promise<{ picking: StockPicking; moveIds: Map<bigint, bigint> }>;
+  ): Promise<{
+    picking: StockPicking;
+    moveIds: Map<bigint, bigint>;
+    moveIdList: bigint[];
+  }>;
   addReceivedQty(tx: Tx, purchaseLineId: bigint, qty: string): Promise<void>;
   setPurchaseStatus(
     tx: Tx,
@@ -128,4 +147,22 @@ export interface InventoryRepository {
   ): Promise<void>;
   /** Sets Product.qtyAvailable, qtyReserved, qtyInCustody and qtyDamaged from StockQuant. */
   recalcProducts(tx: Tx, productIds: bigint[]): Promise<void>;
+  /**
+   * Sellable AVAILABLE quants of a product (optionally of one location), locked FOR UPDATE in id
+   * order, so two orders for the same product queue instead of reading the same free quantity.
+   */
+  lockSellableQuants(
+    tx: Tx,
+    productId: bigint,
+    locationId?: bigint,
+  ): Promise<LockedQuant[]>;
+  /** Adds (qty > 0) or removes (qty < 0) reserved units; false when the quant lacks free or reserved units. */
+  changeReserved(tx: Tx, quantId: bigint, qty: string): Promise<boolean>;
+  /** Takes reserved units out of the quant (on hand and reserved go down together); fails with INSUFFICIENT_STOCK. */
+  takeReserved(
+    tx: Tx,
+    quant: { quantId: bigint; productId: bigint; qty: string },
+  ): Promise<void>;
+  /** Warehouse of each location. */
+  locationWarehouses(tx: Tx, ids: bigint[]): Promise<Map<bigint, bigint>>;
 }

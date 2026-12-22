@@ -1,0 +1,44 @@
+meta {
+  name: Place order
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation PlaceOrder($input: PlaceOrderInput!) {
+    placeOrder(input: $input) {
+      publicId orderNumber status fulfillmentStatus deliveryType totalUsd totalVes exchangeRateVes
+      saleLines { productId qty unitPriceUsd unitPriceVes }
+      stockReservations { status qty expiresAt }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{orderPublicId}}",
+      "lines": [{ "productId": "{{productId}}", "qty": "1" }]
+    }
+  }
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("orderPublicId")) bru.setEnvVar("orderPublicId", require("crypto").randomUUID());
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

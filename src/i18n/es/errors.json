@@ -132,5 +132,11 @@
     "customerInactive": "El cliente está inactivo.",
     "notCustomer": "El partner no es un cliente.",
     "noPartner": "Tu usuario no tiene ficha de cliente."
+  },
+  "orders": {
+    "insufficientStock": "No hay existencias suficientes para la línea {line}.",
+    "notOpen": "El pedido no está abierto: no se le pueden reportar pagos.",
+    "reservationReleased": "La reserva del pedido se liberó (venció o se rechazó el pago): haz un pedido nuevo.",
+    "nothingReserved": "El pedido no tiene reservas activas para despachar."
   }
 }

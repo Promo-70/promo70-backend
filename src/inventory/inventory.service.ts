@@ -1,10 +1,26 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Tx } from '../common/transaction.js';
-import type { ItemCondition, Prisma } from '../generated/prisma/client.js';
+import { Prisma, type ItemCondition } from '../generated/prisma/client.js';
 import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
+  type NewMove,
 } from './inventory.repository.js';
+
+/** Units reserved at one location. */
+export interface LocationQty {
+  locationId: bigint;
+  qty: Prisma.Decimal;
+}
+
+/** Reserved units of a sale line to deliver (one move each). */
+export interface ReservedIssue {
+  saleLineId: bigint;
+  productId: bigint;
+  locationId: bigint;
+  qty: Prisma.Decimal;
+  unitCostUsd: string;
+}
 
 export interface StockEntry {
   productId: bigint;
@@ -35,6 +51,179 @@ export class InventoryService {
       ...new Set(entries.map((e) => e.productId)),
     ]);
   }
+
+  /**
+   * Reserves `qty` of a product on its sellable AVAILABLE quants (custody and damaged units are
+   * never sold). Quants are locked in id order and each update re-checks the free quantity, so two
+   * orders cannot reserve the same units. Null when there are not enough free units: nothing is
+   * reserved then. Call `refresh` once the order's lines are done.
+   */
+  async reserve(
+    tx: Tx,
+    productId: bigint,
+    qty: Prisma.Decimal,
+  ): Promise<LocationQty[] | null> {
+    const quants = await this.repo.lockSellableQuants(tx, productId);
+    const free = (q: (typeof quants)[number]) =>
+      new Prisma.Decimal(q.qtyOnHand).minus(q.qtyReserved);
+    const total = quants.reduce((sum, q) => sum.plus(free(q)), ZERO);
+    if (total.lt(qty)) return null;
+    const byLocation = new Map<bigint, Prisma.Decimal>();
+    let left = qty;
+    for (const quant of quants) {
+      if (left.lte(0)) break;
+      const take = Prisma.Decimal.min(left, free(quant));
+      if (take.lte(0)) continue;
+      if (!(await this.repo.changeReserved(tx, quant.id, take.toFixed(3))))
+        return null;
+      byLocation.set(
+        quant.locationId,
+        (byLocation.get(quant.locationId) ?? ZERO).plus(take),
+      );
+      left = left.minus(take);
+    }
+    return [...byLocation].map(([locationId, reserved]) => ({
+      locationId,
+      qty: reserved,
+    }));
+  }
+
+  /** Gives back units reserved at a location. Throws when the quants hold less reserved than asked. */
+  async release(tx: Tx, productId: bigint, held: LocationQty): Promise<void> {
+    let left = held.qty;
+    for (const quant of await this.repo.lockSellableQuants(
+      tx,
+      productId,
+      held.locationId,
+    )) {
+      if (left.lte(0)) break;
+      const take = Prisma.Decimal.min(left, quant.qtyReserved);
+      if (take.lte(0)) continue;
+      if (
+        !(await this.repo.changeReserved(tx, quant.id, take.neg().toFixed(3)))
+      )
+        throw new Error(`release: quant ${quant.id} lost its reservation`);
+      left = left.minus(take);
+    }
+    if (left.gt(0))
+      throw new Error(
+        `release: product ${productId} at location ${held.locationId} lacks ${left.toString()} reserved`,
+      );
+  }
+
+  /**
+   * Delivers reserved units: one OUTGOING_SALE picking for the sale (the picking_salida_unica index
+   * allows only one), a move per reserved line and location to the warehouse's customer location,
+   * and on hand and reserved go down together. Returns the move id of each item, in order.
+   */
+  async issueReserved(
+    tx: Tx,
+    sale: { saleId: bigint; orderNumber: string; userId: bigint },
+    items: ReservedIssue[],
+  ): Promise<bigint[]> {
+    const locations = [...new Set(items.map((i) => i.locationId))];
+    const warehouses = await this.repo.locationWarehouses(tx, locations);
+    const customer = new Map<bigint, bigint>();
+    for (const warehouseId of new Set(warehouses.values()))
+      customer.set(
+        warehouseId,
+        await this.repo.virtualLocation(tx, warehouseId, 'CUSTOMER'),
+      );
+    const destOf = (locationId: bigint) =>
+      customer.get(warehouses.get(locationId)!)!;
+
+    // Lots of each move come from the quants that hold the reservation, taken in product order.
+    const ordered = items
+      .map((item, index) => ({ item, index }))
+      .sort(
+        (a, b) =>
+          cmp(a.item.productId, b.item.productId) ||
+          cmp(a.item.locationId, b.item.locationId),
+      );
+    const lines = new Map<number, NewMoveLine[]>();
+    const takes: Array<{ quantId: bigint; productId: bigint; qty: string }> =
+      [];
+    for (const { item, index } of ordered) {
+      let left = item.qty;
+      const moveLines: NewMoveLine[] = [];
+      for (const quant of await this.repo.lockSellableQuants(
+        tx,
+        item.productId,
+        item.locationId,
+      )) {
+        const already = takes
+          .filter((t) => t.quantId === quant.id)
+          .reduce((sum, t) => sum.plus(t.qty), ZERO);
+        const take = Prisma.Decimal.min(
+          left,
+          new Prisma.Decimal(quant.qtyReserved).minus(already),
+        );
+        if (take.lte(0)) continue;
+        takes.push({
+          quantId: quant.id,
+          productId: item.productId,
+          qty: take.toFixed(3),
+        });
+        moveLines.push({
+          lotId: quant.lotId,
+          sourceLocationId: item.locationId,
+          destLocationId: destOf(item.locationId),
+          condition: 'AVAILABLE',
+          qty: take.toFixed(3),
+          scannedByCamera: false,
+        });
+        left = left.minus(take);
+        if (left.lte(0)) break;
+      }
+      if (left.gt(0))
+        throw new Error(
+          `issueReserved: product ${item.productId} at location ${item.locationId} lacks ${left.toString()} reserved`,
+        );
+      lines.set(index, moveLines);
+    }
+    for (const take of takes) await this.repo.takeReserved(tx, take);
+
+    const first = items[0].locationId;
+    const { moveIdList } = await this.repo.createPicking(tx, {
+      pickingNumber: `OUT-${sale.orderNumber}`,
+      pickingType: 'OUTGOING_SALE',
+      sourceLocationId: first,
+      destLocationId: destOf(first),
+      purchaseId: null,
+      warrantyClaimId: null,
+      saleId: sale.saleId,
+      reasonId: await this.repo.reasonId(tx, 'SALE_OUT'),
+      createdBy: sale.userId,
+      moves: items.map((item, index) => ({
+        productId: item.productId,
+        sourceLocationId: item.locationId,
+        destLocationId: destOf(item.locationId),
+        expectedQty: item.qty.toFixed(3),
+        doneQty: item.qty.toFixed(3),
+        unitCostUsd: item.unitCostUsd,
+        purchaseLineId: null,
+        saleLineId: item.saleLineId,
+        lines: lines.get(index)!,
+      })),
+    });
+    await this.refresh(
+      tx,
+      items.map((i) => i.productId),
+    );
+    return moveIdList;
+  }
+
+  /** Recalculates Product.qtyAvailable and qtyReserved after reserving or releasing. */
+  refresh(tx: Tx, productIds: bigint[]): Promise<void> {
+    return this.repo.recalcProducts(tx, [...new Set(productIds)]);
+  }
+}
+
+const ZERO = new Prisma.Decimal(0);
+type NewMoveLine = NewMove['lines'][number];
+
+function cmp(a: bigint, b: bigint): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function key(e: StockEntry): string {

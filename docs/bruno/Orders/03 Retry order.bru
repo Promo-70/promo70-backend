@@ -1,0 +1,40 @@
+meta {
+  name: Retry order
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RetryOrder($input: PlaceOrderInput!) {
+    placeOrder(input: $input) { publicId orderNumber stockReservations { qty } }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{orderPublicId}}",
+      "lines": [{ "productId": "{{productId}}", "qty": "1" }]
+    }
+  }
+}
+
+docs {
+  The same publicId and lines return the order already placed: same number, no second reservation.
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
