@@ -18,10 +18,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.grantPermission': ['rbac.manage'],
   'Mutation.revokePermission': ['rbac.manage'],
 
-  // Procedures & internal cases (TH-01)
+  // Procedures & internal cases (TH-01 / TH-02)
   'Query.procedureDocuments': ['procedures.document.read'],
   'Query.procedureDocument': ['procedures.document.read'],
   'Query.askProcedureAssistant': ['procedures.document.read'],
+  'Query.procedureDocumentHistory': ['procedures.document.manage'],
+  'Mutation.publishProcedureDocument': ['procedures.document.publish'],
+  'Mutation.recordSupervisedPractice': ['procedures.practice.record'],
+  'Query.supervisedPractices': ['procedures.document.read', 'procedures.practice.read'],
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],

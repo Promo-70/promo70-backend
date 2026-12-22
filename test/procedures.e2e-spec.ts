@@ -124,6 +124,11 @@ describe('Procedures & role-scoped internal assistant (TH-01 e2e)', { timeout: 1
   });
 
   afterAll(async () => {
+    if (createdUserIds.length > 0) {
+      await prisma.supervisedPractice.deleteMany({
+        where: { OR: [{ traineeUserId: { in: createdUserIds } }, { supervisorUserId: { in: createdUserIds } }] },
+      });
+    }
     if (createdDocIds.length > 0) {
       await prisma.knowledgeChunk.deleteMany({ where: { procedureDocumentId: { in: createdDocIds } } });
       await prisma.procedureRoleAccess.deleteMany({ where: { procedureDocumentId: { in: createdDocIds } } });
@@ -132,8 +137,10 @@ describe('Procedures & role-scoped internal assistant (TH-01 e2e)', { timeout: 1
     if (createdUserIds.length > 0) {
       await prisma.assistantQuery.deleteMany({ where: { userId: { in: createdUserIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: createdUserIds } } });
-      await prisma.userSecurity.deleteMany({ where: { userId: { in: createdUserIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      await prisma.user.updateMany({
+        where: { id: { in: createdUserIds } },
+        data: { isActive: false },
+      });
     }
     await app.close();
   });
@@ -202,5 +209,144 @@ describe('Procedures & role-scoped internal assistant (TH-01 e2e)', { timeout: 1
         },
       ],
     });
+  });
+
+  it('publishes, replaces a version, queries history, and records immutable supervised practices (TH-02)', async () => {
+    const PUBLISH = `mutation($input: PublishProcedureDocumentInput!) {
+      publishProcedureDocument(input: $input) {
+        id publicId code title version isCurrent replacesDocumentId roleCodes
+      }
+    }`;
+    const HISTORY = `query($code: String!) {
+      procedureDocumentHistory(code: $code) { id code version isCurrent roleCodes }
+    }`;
+    const RECORD_PRACTICE = `mutation($input: RecordSupervisedPracticeInput!) {
+      recordSupervisedPractice(input: $input) {
+        id publicId traineeUserId supervisorUserId documentCode documentVersion result notes
+      }
+    }`;
+    const LIST_PRACTICES = `query($traineeUserId: BigInt) {
+      supervisedPractices(traineeUserId: $traineeUserId) { id traineeUserId documentCode result }
+    }`;
+
+    const pubCode = `TH02-${s}`;
+
+    // VENDEDOR cannot publish
+    const forbiddenPub = await gql(
+      PUBLISH,
+      {
+        input: {
+          code: pubCode,
+          title: 'Intento no autorizado',
+          docType: 'OPERATIONAL_PROCEDURE',
+          contentMarkdown: '# No',
+          version: '1.0',
+          roleCodes: ['VENDEDOR'],
+        },
+      },
+      vendorToken,
+    );
+    expect(forbiddenPub.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+
+    // GERENTE publishes v1.0 for VENDEDOR
+    const v1Res = await gql(
+      PUBLISH,
+      {
+        input: {
+          code: pubCode,
+          title: 'Guía de devoluciones',
+          docType: 'OPERATIONAL_PROCEDURE',
+          contentMarkdown: '# Devoluciones v1',
+          version: '1.0',
+          roleCodes: ['VENDEDOR'],
+        },
+      },
+      managerToken,
+    ).expect(200);
+    expect(v1Res.body.errors).toBeUndefined();
+    const v1Id = BigInt(v1Res.body.data.publishProcedureDocument.id);
+    createdDocIds.push(v1Id);
+    expect(v1Res.body.data.publishProcedureDocument).toMatchObject({
+      code: pubCode,
+      version: '1.0',
+      isCurrent: true,
+      roleCodes: ['VENDEDOR'],
+    });
+
+    // GERENTE replaces v1.0 with v2.0 (omitting roleCodes -> inherits VENDEDOR)
+    const v2Res = await gql(
+      PUBLISH,
+      {
+        input: {
+          code: pubCode,
+          title: 'Guía de devoluciones (actualizada)',
+          docType: 'OPERATIONAL_PROCEDURE',
+          contentMarkdown: '# Devoluciones v2',
+          version: '2.0',
+          replacesDocumentId: String(v1Id),
+        },
+      },
+      managerToken,
+    ).expect(200);
+    expect(v2Res.body.errors).toBeUndefined();
+    const v2Id = BigInt(v2Res.body.data.publishProcedureDocument.id);
+    createdDocIds.push(v2Id);
+    expect(v2Res.body.data.publishProcedureDocument).toMatchObject({
+      code: pubCode,
+      version: '2.0',
+      isCurrent: true,
+      roleCodes: ['VENDEDOR'],
+    });
+
+    // TH-01 list for VENDEDOR shows ONLY v2.0 (never v1.0)
+    const venList = await gql(
+      `query($filter: ProcedureDocumentFilter) { procedureDocuments(filter: $filter) { id version } }`,
+      { filter: { code: pubCode } },
+      vendorToken,
+    ).expect(200);
+    expect(venList.body.data.procedureDocuments).toEqual([{ id: String(v2Id), version: '2.0' }]);
+
+    // History for GERENTE shows both versions (v2.0 current, v1.0 retired)
+    const histRes = await gql(HISTORY, { code: pubCode }, managerToken).expect(200);
+    expect(histRes.body.data.procedureDocumentHistory.map((h: { version: string; isCurrent: boolean }) => ({
+      version: h.version,
+      isCurrent: h.isCurrent,
+    }))).toEqual([
+      { version: '2.0', isCurrent: true },
+      { version: '1.0', isCurrent: false },
+    ]);
+
+    // Record supervised practice for VENDEDOR
+    const vendorUserId = createdUserIds[0];
+    const pracRes = await gql(
+      RECORD_PRACTICE,
+      {
+        input: {
+          traineeUserId: String(vendorUserId),
+          procedureDocumentId: String(v2Id),
+          result: 'APPROVED',
+          notes: 'Excelente dominio del procedimiento',
+        },
+      },
+      managerToken,
+    ).expect(200);
+    expect(pracRes.body.errors).toBeUndefined();
+    expect(pracRes.body.data.recordSupervisedPractice).toMatchObject({
+      documentCode: pubCode,
+      documentVersion: '2.0',
+      result: 'APPROVED',
+    });
+
+    // VENDEDOR sees own practice
+    const venPractices = await gql(LIST_PRACTICES, {}, vendorToken).expect(200);
+    expect(venPractices.body.data.supervisedPractices.some((p: { documentCode: string }) => p.documentCode === pubCode)).toBe(true);
+
+    // No update/delete mutation exists for SupervisedPractice
+    const noEdit = await gql(
+      `mutation { deleteSupervisedPractice(id: "${pracRes.body.data.recordSupervisedPractice.id}") { id } }`,
+      {},
+      managerToken,
+    );
+    expect(noEdit.body.errors?.[0]?.extensions?.code).toBe('GRAPHQL_VALIDATION_FAILED');
   });
 });

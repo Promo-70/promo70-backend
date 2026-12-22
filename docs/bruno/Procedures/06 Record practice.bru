@@ -1,0 +1,58 @@
+meta {
+  name: Record practice
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RecordSupervisedPractice($input: RecordSupervisedPracticeInput!) {
+    recordSupervisedPractice(input: $input) {
+      id
+      publicId
+      traineeUserId
+      traineeName
+      supervisorUserId
+      supervisorName
+      procedureDocumentId
+      documentCode
+      documentTitle
+      documentVersion
+      result
+      notes
+      practicedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "traineeUserId": "2",
+      "procedureDocumentId": "1",
+      "result": "APPROVED",
+      "notes": "Completó el procedimiento correctamente."
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # recordSupervisedPractice
+
+  Records an immutable supervised practice evaluation (`APPROVED` or `NEEDS_REINFORCEMENT`).
+  Requires `procedures.practice.record`. A supervisor cannot evaluate themselves.
+}

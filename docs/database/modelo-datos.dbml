@@ -1395,6 +1395,10 @@ Table ProcedureDocument {
   is_current bool [not null, default: true]
   published_by bigint [ref: > User.id, not null]
   published_at timestamptz [not null, default: `now()`]
+  indexes {
+    code [unique, name: 'procedimiento_vigente_unico', note: 'Una sola versión vigente por código']
+    (code, version) [unique, name: 'procedimiento_version_unica']
+  }
 }
 
 Table ProcedureRoleAccess {

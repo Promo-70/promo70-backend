@@ -1442,6 +1442,11 @@ type Mutation {
   logoutAll: Boolean!
 
   """
+  Publishes a new procedure document version or replaces an existing one, retiring the previous current version (TH-02).
+  """
+  publishProcedureDocument(input: PublishProcedureDocumentInput!): ProcedureVersionSummary!
+
+  """
   Needs the newest run with at least 18 of 20 hits. Retires the source it replaces and its fragments. Audited
   """
   publishTechnicalSource(technicalSourceId: BigInt!): TechnicalSource!
@@ -1451,6 +1456,11 @@ type Mutation {
 
   """Receives goods returned under warranty, in custody or damaged"""
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
+
+  """
+  Records an immutable supervised practice evaluation for a trainee (append-only, TH-02).
+  """
+  recordSupervisedPractice(input: RecordSupervisedPracticeInput!): SupervisedPracticeView!
 
   """
   Rotates a valid refresh token and issues a new access + refresh token pair
@@ -2689,6 +2699,25 @@ type ProcedureRoleAccess {
   roleId: BigInt!
 }
 
+"""
+Versioned procedure document with history metadata and authorized roles (TH-02)
+"""
+type ProcedureVersionSummary {
+  code: String!
+  docType: String!
+  id: BigInt!
+  isCurrent: Boolean!
+  publicId: String!
+  publishedAt: DateTime!
+
+  """Full name of the author who published this version"""
+  publishedByName: String!
+  replacesDocumentId: BigInt
+  roleCodes: [String!]!
+  title: String!
+  version: String!
+}
+
 type Product {
   assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
   category: ProductCategory!
@@ -3279,6 +3308,27 @@ type PublicProductSummary {
   price: PublicPrice!
 }
 
+"""Input to publish or replace a versioned procedure document (TH-02)"""
+input PublishProcedureDocumentInput {
+  code: String!
+  contentMarkdown: String!
+
+  """OPERATIONAL_PROCEDURE, TECHNICAL_CASE, or TRAINING_MATERIAL"""
+  docType: String!
+
+  """
+  Optional id of the previous version being replaced (must share the same code)
+  """
+  replacesDocumentId: BigInt
+
+  """
+  Authorized role codes (if omitted when replacing, inherits from the replaced version)
+  """
+  roleCodes: [String!]
+  title: String!
+  version: String!
+}
+
 type Purchase {
   createdAt: DateTime!
   createdBy: BigInt!
@@ -3678,6 +3728,11 @@ type Query {
   procedureDocument(id: BigInt!): ProcedureDocumentDetail!
 
   """
+  Lists all versions (current and retired) of a procedure document code. Requires procedures.document.manage (TH-02).
+  """
+  procedureDocumentHistory(code: String!): [ProcedureVersionSummary!]!
+
+  """
   Lists current procedures, technical cases, and training guides authorized for the signed-in user roles (TH-01).
   """
   procedureDocuments(
@@ -3866,6 +3921,17 @@ type Query {
     where: StockReservationWhereInput
   ): [StockReservation!]!
   stockReservationsCount(where: StockReservationWhereInput): Int!
+
+  """
+  Lists supervised practices. Workers see only their own; supervisors/GERENTE see all (TH-02).
+  """
+  supervisedPractices(
+    skip: Int
+
+    """Default 50, maximum 500"""
+    take: Int
+    traineeUserId: BigInt
+  ): [SupervisedPracticeView!]!
 
   """Active partners of type SUPPLIER or BOTH, by name"""
   suppliers(skip: Int, take: Int): [Partner!]!
@@ -4114,6 +4180,16 @@ input ReceiveReturnInput {
 
   """Public id of the warranty claim (required)"""
   warrantyClaimId: ID
+}
+
+"""Append-only supervised practice evaluation input (TH-02)"""
+input RecordSupervisedPracticeInput {
+  notes: String
+  procedureDocumentId: BigInt!
+
+  """APPROVED or NEEDS_REINFORCEMENT"""
+  result: String!
+  traineeUserId: BigInt!
 }
 
 """Public sign-up of a customer account"""
@@ -5082,6 +5158,23 @@ type SupervisedPractice {
   traineeUser: User!
 
   """Personal en formación"""
+  traineeUserId: BigInt!
+}
+
+"""Immutable supervised practice evaluation record (TH-02)"""
+type SupervisedPracticeView {
+  documentCode: String!
+  documentTitle: String!
+  documentVersion: String!
+  id: BigInt!
+  notes: String
+  practicedAt: DateTime!
+  procedureDocumentId: BigInt!
+  publicId: String!
+  result: String!
+  supervisorName: String!
+  supervisorUserId: BigInt!
+  traineeName: String!
   traineeUserId: BigInt!
 }
 

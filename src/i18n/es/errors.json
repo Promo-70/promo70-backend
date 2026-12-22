@@ -88,7 +88,10 @@
   "procedures": {
     "notFound": "El documento solicitado no existe.",
     "abstain": "No hay información interna documentada suficiente para tu perfil para responder esta consulta.",
-    "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos."
+    "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos.",
+    "versionTaken": "Ya existe un documento con ese código y esa versión.",
+    "selfPractice": "Un supervisor no puede registrarse a sí mismo como trabajador en práctica.",
+    "roleUnknown": "Uno o más códigos de rol no existen o están inactivos."
   },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",

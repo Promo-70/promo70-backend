@@ -1,7 +1,7 @@
-import { Args, Context, Int, Query, Resolver } from '@nestjs/graphql';
+import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '@nestjs/authentication';
 import type { AuthUser } from '../auth/auth.repository.js';
-import { requestTraceId } from '../common/audit.js';
+import { auditActor, requestTraceId } from '../common/audit.js';
 import { SalesChannel } from '../graphql/generated/enums.js';
 import { BigIntScalar } from '../graphql/scalars.js';
 import { RbacService } from '../rbac/rbac.service.js';
@@ -12,6 +12,10 @@ import {
   ProcedureDocumentDetail,
   ProcedureDocumentFilter,
   ProcedureDocumentSummary,
+  ProcedureVersionSummary,
+  PublishProcedureDocumentInput,
+  RecordSupervisedPracticeInput,
+  SupervisedPracticeView,
 } from './procedure.types.js';
 
 type GraphQLRequestContext = {
@@ -28,6 +32,11 @@ export class ProcedureResolver {
   private async canManage(user: AuthUser): Promise<boolean> {
     const permissions = await this.rbac.loadUserPermissions(user.publicId);
     return hasAnyPermission(permissions, ['procedures.document.manage']);
+  }
+
+  private async canReadAllPractices(user: AuthUser): Promise<boolean> {
+    const permissions = await this.rbac.loadUserPermissions(user.publicId);
+    return hasAnyPermission(permissions, ['procedures.practice.read']);
   }
 
   @Query(() => [ProcedureDocumentSummary], {
@@ -83,5 +92,61 @@ export class ProcedureResolver {
       traceId: requestTraceId(ctx),
       channel: channel ?? SalesChannel.WEB,
     });
+  }
+
+  @Mutation(() => ProcedureVersionSummary, {
+    name: 'publishProcedureDocument',
+    description:
+      'Publishes a new procedure document version or replaces an existing one, retiring the previous current version (TH-02).',
+  })
+  async publishProcedureDocument(
+    @CurrentUser() user: AuthUser,
+    @Args('input', { type: () => PublishProcedureDocumentInput })
+    input: PublishProcedureDocumentInput,
+    @Context() ctx?: GraphQLRequestContext,
+  ): Promise<ProcedureVersionSummary> {
+    return this.procedures.publishDocument(auditActor(user, ctx), input);
+  }
+
+  @Query(() => [ProcedureVersionSummary], {
+    name: 'procedureDocumentHistory',
+    description:
+      'Lists all versions (current and retired) of a procedure document code. Requires procedures.document.manage (TH-02).',
+  })
+  async procedureDocumentHistory(
+    @Args('code', { type: () => String }) code: string,
+  ): Promise<ProcedureVersionSummary[]> {
+    return this.procedures.history(code);
+  }
+
+  @Mutation(() => SupervisedPracticeView, {
+    name: 'recordSupervisedPractice',
+    description:
+      'Records an immutable supervised practice evaluation for a trainee (append-only, TH-02).',
+  })
+  async recordSupervisedPractice(
+    @CurrentUser() user: AuthUser,
+    @Args('input', { type: () => RecordSupervisedPracticeInput })
+    input: RecordSupervisedPracticeInput,
+    @Context() ctx?: GraphQLRequestContext,
+  ): Promise<SupervisedPracticeView> {
+    return this.procedures.recordPractice(auditActor(user, ctx), input);
+  }
+
+  @Query(() => [SupervisedPracticeView], {
+    name: 'supervisedPractices',
+    description:
+      'Lists supervised practices. Workers see only their own; supervisors/GERENTE see all (TH-02).',
+  })
+  async supervisedPractices(
+    @CurrentUser() user: AuthUser,
+    @Args('traineeUserId', { type: () => BigIntScalar, nullable: true })
+    traineeUserId?: bigint | null,
+    @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
+    @Args('take', { type: () => Int, nullable: true, description: 'Default 50, maximum 500' })
+    take?: number | null,
+  ): Promise<SupervisedPracticeView[]> {
+    const readAll = await this.canReadAllPractices(user);
+    return this.procedures.listPractices(user.id, readAll, traineeUserId, skip, take);
   }
 }

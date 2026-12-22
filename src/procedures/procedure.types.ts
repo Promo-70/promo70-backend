@@ -99,3 +99,102 @@ export class ProcedureAssistantAnswer {
   @Field(() => [ProcedureCitation])
   citations!: ProcedureCitation[];
 }
+
+@InputType({ description: 'Input to publish or replace a versioned procedure document (TH-02)' })
+export class PublishProcedureDocumentInput {
+  @Field(() => String)
+  code!: string;
+
+  @Field(() => String)
+  title!: string;
+
+  @Field(() => String, { description: 'OPERATIONAL_PROCEDURE, TECHNICAL_CASE, or TRAINING_MATERIAL' })
+  docType!: string;
+
+  @Field(() => String)
+  contentMarkdown!: string;
+
+  @Field(() => String)
+  version!: string;
+
+  @Field(() => [String], {
+    nullable: true,
+    description: 'Authorized role codes (if omitted when replacing, inherits from the replaced version)',
+  })
+  roleCodes?: string[] | null;
+
+  @Field(() => BigIntScalar, {
+    nullable: true,
+    description: 'Optional id of the previous version being replaced (must share the same code)',
+  })
+  replacesDocumentId?: bigint | null;
+}
+
+@ObjectType({ description: 'Versioned procedure document with history metadata and authorized roles (TH-02)' })
+export class ProcedureVersionSummary extends ProcedureDocumentSummary {
+  @Field(() => Boolean)
+  isCurrent!: boolean;
+
+  @Field(() => BigIntScalar, { nullable: true })
+  replacesDocumentId?: bigint | null;
+
+  @Field(() => [String])
+  roleCodes!: string[];
+}
+
+@InputType({ description: 'Append-only supervised practice evaluation input (TH-02)' })
+export class RecordSupervisedPracticeInput {
+  @Field(() => BigIntScalar)
+  traineeUserId!: bigint;
+
+  @Field(() => BigIntScalar)
+  procedureDocumentId!: bigint;
+
+  @Field(() => String, { description: 'APPROVED or NEEDS_REINFORCEMENT' })
+  result!: string;
+
+  @Field(() => String, { nullable: true })
+  notes?: string | null;
+}
+
+@ObjectType({ description: 'Immutable supervised practice evaluation record (TH-02)' })
+export class SupervisedPracticeView {
+  @Field(() => BigIntScalar)
+  id!: bigint;
+
+  @Field(() => String)
+  publicId!: string;
+
+  @Field(() => BigIntScalar)
+  traineeUserId!: bigint;
+
+  @Field(() => String)
+  traineeName!: string;
+
+  @Field(() => BigIntScalar)
+  supervisorUserId!: bigint;
+
+  @Field(() => String)
+  supervisorName!: string;
+
+  @Field(() => BigIntScalar)
+  procedureDocumentId!: bigint;
+
+  @Field(() => String)
+  documentCode!: string;
+
+  @Field(() => String)
+  documentTitle!: string;
+
+  @Field(() => String)
+  documentVersion!: string;
+
+  @Field(() => String)
+  result!: string;
+
+  @Field(() => String, { nullable: true })
+  notes?: string | null;
+
+  @Field(() => GraphQLISODateTime)
+  practicedAt!: Date;
+}

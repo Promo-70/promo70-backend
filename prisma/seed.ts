@@ -525,6 +525,21 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar y publicar procedimientos y acceso por rol',
   },
   {
+    code: 'procedures.document.publish',
+    module: 'hr',
+    description: 'Publicar y reemplazar versiones de procedimientos y guías',
+  },
+  {
+    code: 'procedures.practice.record',
+    module: 'hr',
+    description: 'Registrar prácticas supervisadas de personal en formación',
+  },
+  {
+    code: 'procedures.practice.read',
+    module: 'hr',
+    description: 'Consultar prácticas supervisadas de todo el personal',
+  },
+  {
     code: 'pricing.cost.read',
     module: 'pricing',
     description: 'Ver costos de productos',
@@ -802,9 +817,12 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
-      // Procedures & training (TH-01)
+      // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
+      'procedures.document.publish',
+      'procedures.practice.record',
+      'procedures.practice.read',
     ],
   },
   {
