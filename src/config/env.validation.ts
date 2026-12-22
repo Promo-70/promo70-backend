@@ -14,6 +14,10 @@ export const DEFAULT_PASSWORD_RESET_TTL = '30m';
 export const DEFAULT_PASSWORD_RESET_COOLDOWN = '60s';
 /** Largest technical source PDF accepted (SE-04): 50 MiB. */
 export const DEFAULT_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
+/** Largest import CSV accepted (PL-19): 10 MiB. */
+export const DEFAULT_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
+/** Longest the import transaction may run (PL-19): 2 minutes. */
+export const DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS = 120_000;
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -272,15 +276,22 @@ export function validateStorage(
     }
   }
 
-  const rawMax = config.SOURCE_MAX_BYTES;
-  const max =
-    rawMax === undefined || rawMax === null || (typeof rawMax === 'string' && !rawMax.trim())
-      ? DEFAULT_SOURCE_MAX_BYTES
-      : Number(rawMax);
-  if (!Number.isInteger(max) || max <= 0) throw new Error('SOURCE_MAX_BYTES must be a positive integer.');
-
   return {
     ...(bucket ? { STORAGE_BUCKET: bucket } : {}),
-    SOURCE_MAX_BYTES: max,
+    SOURCE_MAX_BYTES: positiveInteger(config, 'SOURCE_MAX_BYTES', DEFAULT_SOURCE_MAX_BYTES),
+    IMPORT_MAX_BYTES: positiveInteger(config, 'IMPORT_MAX_BYTES', DEFAULT_IMPORT_MAX_BYTES),
+    IMPORT_TRANSACTION_TIMEOUT_MS: positiveInteger(
+      config,
+      'IMPORT_TRANSACTION_TIMEOUT_MS',
+      DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS,
+    ),
   };
+}
+
+function positiveInteger(config: Record<string, unknown>, name: string, fallback: number): number {
+  const raw = config[name];
+  const value =
+    raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) ? fallback : Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer.`);
+  return value;
 }

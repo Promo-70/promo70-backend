@@ -99,5 +99,22 @@
     "replacedBy": "Replaced by {title} version {version}.",
     "indexingUnavailable": "Document indexing is not available yet: control queries cannot run.",
     "storageUnavailable": "File storage is not available right now."
+  },
+  "imports": {
+    "typeForbidden": "You are not allowed to import this type of template.",
+    "tooLarge": "The file is larger than the allowed maximum.",
+    "fileMissing": "The uploaded file was not found: request a new upload and send it again.",
+    "alreadyImported": "This file was already imported.",
+    "notReady": "The batch is not ready to be approved or rejected.",
+    "storageUnavailable": "File storage is not available right now.",
+    "rowReason": {
+      "REQUIRED": "The value is required.",
+      "INVALID": "The value is not valid.",
+      "TOO_LONG": "The value is too long, or the file has too many rows.",
+      "NOT_FOUND": "No record has that value.",
+      "DUPLICATE": "The value is repeated in the file.",
+      "FORBIDDEN": "You are not allowed to change this value.",
+      "CONFLICT": "The change does not fit the current data."
+    }
   }
 }

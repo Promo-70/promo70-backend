@@ -13,6 +13,7 @@ export const PARAMETER_KEYS = [
   'BUSINESS_CONTACT_INFO',
   'OFFLINE_MAX_TTL_HOURS',
   'PURCHASE_APPROVAL_LIMIT_USD',
+  'IMPORT_MAX_ROWS',
 ] as const;
 export type ParameterKey = (typeof PARAMETER_KEYS)[number];
 
@@ -31,6 +32,7 @@ export interface ParameterValues {
   BUSINESS_CONTACT_INFO: BusinessContactInfo;
   OFFLINE_MAX_TTL_HOURS: number;
   PURCHASE_APPROVAL_LIMIT_USD: Prisma.Decimal;
+  IMPORT_MAX_ROWS: number;
 }
 
 export type DataType = 'INT' | 'DECIMAL' | 'JSON';
@@ -132,6 +134,12 @@ export const PARAMETERS: { [K in ParameterKey]: Definition<K> } = {
       'Monto máximo en USD de una orden de compra que aprueba quien tiene purchasing.order.approve; por encima exige purchasing.order.approve.unlimited. 0 = sin límite',
     initial: '0.00',
     parse: money,
+  },
+  IMPORT_MAX_ROWS: {
+    dataType: 'INT',
+    description: 'Máximo de filas de datos por archivo de importación (PL-19), de 1 a 50000',
+    initial: '5000',
+    parse: integer(1, 50_000),
   },
 };
 

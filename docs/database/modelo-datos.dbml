@@ -325,11 +325,17 @@ Table ImportBatch {
   total_rows int [not null, default: 0]
   error_rows int [not null, default: 0]
   error_report jsonb [note: 'Errores por fila y campo']
+  summary jsonb [note: 'Simulación: registros a crear y a actualizar por tipo (PL-19)']
+  file_hash varchar(64) [note: 'SHA-256 del archivo: no se importa dos veces el mismo (PL-19)']
   uploaded_by bigint [ref: > User.id, not null]
   approved_by bigint [ref: > User.id, null]
   created_at timestamptz [not null, default: `now()`]
   imported_at timestamptz
   updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    file_hash
+  }
 }
 
 Table UserDevice {

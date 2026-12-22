@@ -30,6 +30,15 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'assistant.query.read',
   'catalog.technicalSource.upload',
   'catalog.technicalSource.publish',
+  'imports.batch.read',
+  'imports.batch.create',
+  'imports.batch.approve',
+  'imports.products.create',
+  'imports.cars.create',
+  'imports.compatibilities.create',
+  'imports.prices.create',
+  'imports.partners.create',
+  'imports.stock.create',
 ] as const;
 
 @Injectable()

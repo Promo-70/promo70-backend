@@ -15,6 +15,7 @@ import { formatGraphQLError } from './common/format-error.js';
 import { validateEnv } from './config/env.validation.js';
 import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImportsModule } from './imports/imports.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
@@ -71,6 +72,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     InventoryModule,
     AssistantModule,
     TechnicalSourcesModule,
+    ImportsModule,
     HealthModule,
   ],
   controllers: [AppController],

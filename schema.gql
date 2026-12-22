@@ -592,6 +592,16 @@ type ControlRunResult {
   total: Int!
 }
 
+input CreateImportBatchInput {
+  """fileKey from requestImportUpload, once the CSV is uploaded"""
+  fileKey: String
+
+  """
+  PRODUCTS (CARS, COMPATIBILITIES, PARTNERS, PRICES and INITIAL_STOCK come in later phases)
+  """
+  importType: String
+}
+
 type Currency {
   """USD (Principal), VES"""
   code: String!
@@ -800,6 +810,17 @@ type ImportBatch {
   errorReport: JSON
   errorRows: Int!
 
+  """Problems of the file in file order, paginated"""
+  errors(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [ImportRowError!]!
+
+  """SHA-256 del archivo: no se importa dos veces el mismo (PL-19)"""
+  fileHash: String
+
   """Archivo CSV en Cloudflare R2"""
   fileUrl: String!
   id: BigInt!
@@ -811,59 +832,37 @@ type ImportBatch {
   """UUIDv7"""
   publicId: String!
   status: ImportStatus!
+
+  """Simulación: registros a crear y a actualizar por tipo (PL-19)"""
+  summary: JSON
   totalRows: Int!
   updatedAt: DateTime!
   uploadedBy: BigInt!
   uploadedByUser: User!
 }
 
-input ImportBatchCreateInput {
-  approvedBy: BigInt
+input ImportBatchFilter {
+  importType: String
 
-  """Errores por fila y campo"""
-  errorReport: JSON
-  errorRows: Int
-
-  """Archivo CSV en Cloudflare R2"""
-  fileUrl: String!
-
-  """PRODUCTS, CARS, COMPATIBILITIES, PARTNERS, PRICES, INITIAL_STOCK"""
-  importType: String!
-  importedAt: DateTime
-
-  """UUIDv7"""
-  publicId: String
-  status: ImportStatus
-  totalRows: Int
-  uploadedBy: BigInt!
+  """VALIDATING, REJECTED, READY, APPROVED or IMPORTED"""
+  status: String
 }
 
-input ImportBatchUpdateInput {
-  approvedBy: BigInt
-  errorReport: JSON
-  errorRows: Int
-  fileUrl: String
-  importType: String
-  importedAt: DateTime
-  status: ImportStatus
-  totalRows: Int
-  uploadedBy: BigInt
-}
+"""
+One problem in the file: its line (the header is line 1), column and reason
+"""
+type ImportRowError {
+  """Column name, or file for problems with the whole file"""
+  field: String!
 
-"""Equality filter; the given fields are combined with AND"""
-input ImportBatchWhereInput {
-  approvedBy: BigInt
-  createdAt: DateTime
-  errorRows: Int
-  fileUrl: String
-  id: BigInt
-  importType: String
-  importedAt: DateTime
-  publicId: String
-  status: ImportStatus
-  totalRows: Int
-  updatedAt: DateTime
-  uploadedBy: BigInt
+  """The reason in the request language"""
+  message: String!
+
+  """
+  REQUIRED, INVALID, TOO_LONG, NOT_FOUND, DUPLICATE, FORBIDDEN or CONFLICT
+  """
+  reason: String!
+  row: Int!
 }
 
 enum ImportStatus {
@@ -872,6 +871,36 @@ enum ImportStatus {
   READY
   REJECTED
   VALIDATING
+}
+
+"""
+Template of an import type: its columns and a CSV with the header and an example row
+"""
+type ImportTemplate {
+  columns: [ImportTemplateColumn!]!
+
+  """UTF-8, comma separated, header on the first line"""
+  csv: String!
+  importType: String!
+}
+
+type ImportTemplateColumn {
+  description: String!
+  name: String!
+  required: Boolean!
+}
+
+"""
+Where to send the CSV: PUT the file to url with these headers before it expires, then call createImportBatch with fileKey
+"""
+type ImportUploadTicket {
+  expiresAt: DateTime!
+  fileKey: String!
+
+  """Headers the PUT must send as they are"""
+  headers: JSON!
+  method: String!
+  url: String!
 }
 
 enum InventoryCountStatus {
@@ -1230,6 +1259,11 @@ type Me {
 }
 
 type Mutation {
+  """
+  READY to IMPORTED in one transaction, after checking the rows again. Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
+  """
+  approveImportBatch(id: BigInt!): ImportBatch!
+
   """PENDING_APPROVAL to APPROVED; records reviewer and time. Audited"""
   approvePurchaseOrder(publicId: ID!): Purchase!
 
@@ -1249,7 +1283,11 @@ type Mutation {
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
   createCurrency(data: CurrencyCreateInput!): Currency!
   createEngine(data: EngineCreateInput!): Engine!
-  createImportBatch(data: ImportBatchCreateInput!): ImportBatch!
+
+  """
+  Step 2: validates every row without importing. REJECTED with errors by row and field, or READY with the simulation in summary
+  """
+  createImportBatch(input: CreateImportBatchInput!): ImportBatch!
   createInvoice(data: InvoiceCreateInput!): Invoice!
   createInvoiceLine(data: InvoiceLineCreateInput!): InvoiceLine!
   createLot(data: LotCreateInput!): Lot!
@@ -1310,7 +1348,6 @@ type Mutation {
   deleteControlQuery(id: BigInt!): ControlQuery!
   deleteCurrency(id: BigInt!): Currency!
   deleteEngine(id: BigInt!): Engine!
-  deleteImportBatch(id: BigInt!): ImportBatch!
   deleteInvoice(id: BigInt!): Invoice!
   deleteInvoiceLine(id: BigInt!): InvoiceLine!
   deleteKnowledgeChunk(id: BigInt!): KnowledgeChunk!
@@ -1418,8 +1455,16 @@ type Mutation {
   """
   registerRate(input: RegisterRateInput!): RateRegistration!
 
+  """READY to REJECTED with a reason. Audited"""
+  rejectImportBatch(id: BigInt!, reason: String): ImportBatch!
+
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
+
+  """
+  Step 1: a presigned PUT for one CSV of contentLength bytes (up to IMPORT_MAX_BYTES), valid 15 minutes
+  """
+  requestImportUpload(contentLength: Int): ImportUploadTicket!
 
   """
   Requests a password reset link valid for 30 minutes (always returns true without revealing accounts)
@@ -1469,7 +1514,6 @@ type Mutation {
   updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
   updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
   updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
-  updateImportBatch(data: ImportBatchUpdateInput!, id: BigInt!): ImportBatch!
   updateInvoice(data: InvoiceUpdateInput!, id: BigInt!): Invoice!
   updateInvoiceLine(data: InvoiceLineUpdateInput!, id: BigInt!): InvoiceLine!
   updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
@@ -3374,14 +3418,19 @@ type Query {
   ): [Engine!]!
   enginesCount(where: EngineWhereInput): Int!
   importBatch(id: BigInt!): ImportBatch
+
+  """Newest first"""
   importBatches(
+    filter: ImportBatchFilter
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: ImportBatchWhereInput
   ): [ImportBatch!]!
-  importBatchesCount(where: ImportBatchWhereInput): Int!
+  importBatchesCount(filter: ImportBatchFilter): Int!
+
+  """Columns and an example CSV of the import type (RF-05)"""
+  importTemplate(importType: String): ImportTemplate!
   invoice(id: BigInt!): Invoice
   invoiceLine(id: BigInt!): InvoiceLine
   invoiceLines(

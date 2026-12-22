@@ -1,0 +1,36 @@
+meta {
+  name: Reject batch
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RejectImportBatch($id: BigInt!) {
+    rejectImportBatch(id: $id, reason: "Precios desactualizados") {
+      id
+      status
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{importBatchId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

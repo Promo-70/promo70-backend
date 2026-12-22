@@ -396,6 +396,10 @@ model ImportBatch {
   errorRows      Int          @default(0) @map("error_rows")
   /// Errores por fila y campo
   errorReport    Json?        @map("error_report")
+  /// Simulación: registros a crear y a actualizar por tipo (PL-19)
+  summary        Json?
+  /// SHA-256 del archivo: no se importa dos veces el mismo (PL-19)
+  fileHash       String?      @map("file_hash") @db.VarChar(64)
   uploadedBy     BigInt       @map("uploaded_by")
   approvedBy     BigInt?      @map("approved_by")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -403,6 +407,8 @@ model ImportBatch {
   updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
   uploadedByUser User         @relation("ImportBatch_uploaded_by", fields: [uploadedBy], references: [id])
   approvedByUser User?        @relation("ImportBatch_approved_by", fields: [approvedBy], references: [id])
+
+  @@index([fileHash])
 }
 
 model UserDevice {
