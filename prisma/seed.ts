@@ -515,6 +515,16 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar roles y permisos',
   },
   {
+    code: 'procedures.document.read',
+    module: 'hr',
+    description: 'Consultar procedimientos, casos técnicos y material de formación autorizados por rol',
+  },
+  {
+    code: 'procedures.document.manage',
+    module: 'hr',
+    description: 'Administrar y publicar procedimientos y acceso por rol',
+  },
+  {
     code: 'pricing.cost.read',
     module: 'pricing',
     description: 'Ver costos de productos',
@@ -792,6 +802,9 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
+      // Procedures & training (TH-01)
+      'procedures.document.read',
+      'procedures.document.manage',
     ],
   },
   {
@@ -831,6 +844,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.paymentMethod.read,
       P.finance.paymentTerm.read,
       P.finance.tax.read,
+      'procedures.document.read',
     ],
   },
   {
@@ -848,6 +862,7 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.cars.create',
       'imports.compatibilities.create',
       'imports.prices.create',
+      'procedures.document.read',
     ],
   },
   {
@@ -870,6 +885,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.tax.read,
       P.pricing.priceList.read,
       P.pricing.priceListRule.read,
+      'procedures.document.read',
     ],
   },
   {
@@ -891,6 +907,7 @@ const BASE_ROLES: ReadonlyArray<{
       'vehicles.*.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      'procedures.document.read',
     ],
   },
 ];

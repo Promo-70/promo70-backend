@@ -85,6 +85,11 @@
     "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
     "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
   },
+  "procedures": {
+    "notFound": "El documento solicitado no existe.",
+    "abstain": "No hay información interna documentada suficiente para tu perfil para responder esta consulta.",
+    "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos."
+  },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",
     "unsupportedFormat": "Formato no admitido: solo se aceptan documentos PDF.",

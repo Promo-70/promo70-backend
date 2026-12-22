@@ -85,6 +85,11 @@
     "fallback": "The assistant is not available right now. Search by code or by vehicle.",
     "alreadyChosen": "Another part was already confirmed for this query."
   },
+  "procedures": {
+    "notFound": "The requested document does not exist.",
+    "abstain": "There is not enough documented internal information for your profile to answer this question.",
+    "fallback": "The internal assistant is not available right now. Search the procedures list directly."
+  },
   "technicalSource": {
     "unreadable": "The document is empty, incomplete or cannot be read.",
     "unsupportedFormat": "Unsupported format: only PDF documents are accepted.",

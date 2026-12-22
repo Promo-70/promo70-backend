@@ -1,0 +1,51 @@
+meta {
+  name: List
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query ProcedureDocuments($filter: ProcedureDocumentFilter, $skip: Int, $take: Int) {
+    procedureDocuments(filter: $filter, skip: $skip, take: $take) {
+      id
+      publicId
+      code
+      title
+      docType
+      version
+      publishedByName
+      publishedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "docType": "OPERATIONAL_PROCEDURE"
+    },
+    "skip": 0,
+    "take": 50
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # procedureDocuments
+
+  Lists current (`isCurrent = true`) procedures, technical cases, and training guides authorized for the signed-in user's roles.
+}

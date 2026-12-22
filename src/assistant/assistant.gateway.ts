@@ -5,6 +5,8 @@ export const ASSISTANT_GATEWAY = Symbol('ASSISTANT_GATEWAY');
 export interface AssistantGatewayRequest {
   text: string;
   vehicle?: { carId?: string; text?: string };
+  /** Restricts retrieval to procedure documents the caller is authorized to view (TH-01). */
+  allowedProcedureDocumentIds?: string[];
   locale: string;
   /** Aborted when the backend stops waiting (10 s) */
   signal: AbortSignal;
@@ -25,6 +27,14 @@ export interface AssistantGatewayResponse {
   status: 'ANSWER' | 'CLARIFY' | 'ABSTAIN';
   interpretation: unknown;
   clarification?: string | null;
+  /** Free-text answer for internal procedure/case queries (TH-01). */
+  answer?: string | null;
+  /** Cited procedure/document chunks (TH-01). */
+  citations?: Array<{
+    knowledgeChunkPublicId: string;
+    page?: number | null;
+    section?: string | null;
+  }>;
   candidates: AssistantGatewayCandidate[];
 }
 

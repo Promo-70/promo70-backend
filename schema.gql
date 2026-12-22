@@ -1322,8 +1322,6 @@ type Mutation {
 
   """Requires a bearer token: records the author"""
   createPriceListRule(data: PriceListRuleCreateInput!): PriceListRule!
-  createProcedureDocument(data: ProcedureDocumentCreateInput!): ProcedureDocument!
-  createProcedureRoleAccess(data: ProcedureRoleAccessCreateInput!): ProcedureRoleAccess!
   createProduct(data: ProductCreateInput!): Product!
 
   """Records the author"""
@@ -1345,7 +1343,6 @@ type Mutation {
   createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createStockReservation(data: StockReservationCreateInput!): StockReservation!
-  createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
   createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
@@ -1387,8 +1384,6 @@ type Mutation {
   """
   deletePriceList(id: BigInt!): PriceList!
   deletePriceListRule(id: BigInt!): PriceListRule!
-  deleteProcedureDocument(id: BigInt!): ProcedureDocument!
-  deleteProcedureRoleAccess(id: BigInt!): ProcedureRoleAccess!
 
   """
   Fails once the product has stock, sales or other history; deactivate it instead
@@ -1417,7 +1412,6 @@ type Mutation {
   deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteStockReservation(id: BigInt!): StockReservation!
-  deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
   deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
@@ -1572,8 +1566,6 @@ type Mutation {
   updatePaymentTermLine(data: PaymentTermLineUpdateInput!, id: BigInt!): PaymentTermLine!
   updatePriceList(data: PriceListUpdateInput!, id: BigInt!): PriceList!
   updatePriceListRule(data: PriceListRuleUpdateInput!, id: BigInt!): PriceListRule!
-  updateProcedureDocument(data: ProcedureDocumentUpdateInput!, id: BigInt!): ProcedureDocument!
-  updateProcedureRoleAccess(data: ProcedureRoleAccessUpdateInput!, id: BigInt!): ProcedureRoleAccess!
 
   """
   Changing priceUsd needs pricing.price.update and costUsd pricing.cost.update (FORBIDDEN otherwise)
@@ -1604,7 +1596,6 @@ type Mutation {
   updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
   updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
   updateStockReservation(data: StockReservationUpdateInput!, id: BigInt!): StockReservation!
-  updateSupervisedPractice(data: SupervisedPracticeUpdateInput!, id: BigInt!): SupervisedPractice!
 
   """Lead time and purchase conditions of a supplier. Audited"""
   updateSupplierTerms(input: UpdateSupplierTermsInput!): Partner!
@@ -2590,6 +2581,33 @@ input PriceListUpdateInput {
   validTo: DateTime
 }
 
+"""
+Response from the internal procedure assistant scoped to user role access (TH-01)
+"""
+type ProcedureAssistantAnswer {
+  answer: String
+  citations: [ProcedureCitation!]!
+  message: String
+
+  """Public id of the persisted AssistantQuery record"""
+  queryPublicId: String!
+
+  """ANSWER, ABSTAIN, or FALLBACK"""
+  status: String!
+}
+
+"""Cited internal document chunk backing an assistant response (TH-01)"""
+type ProcedureCitation {
+  code: String!
+  documentId: BigInt!
+  documentPublicId: String!
+  knowledgeChunkPublicId: String!
+  page: Int
+  section: String
+  title: String!
+  version: String!
+}
+
 type ProcedureDocument {
   code: String!
   contentMarkdown: String!
@@ -2616,50 +2634,47 @@ type ProcedureDocument {
   version: String!
 }
 
-input ProcedureDocumentCreateInput {
+"""
+Authorized procedure or case document with full Markdown content (TH-01)
+"""
+type ProcedureDocumentDetail {
   code: String!
   contentMarkdown: String!
-
-  """OPERATIONAL_PROCEDURE, TECHNICAL_CASE, TRAINING_MATERIAL"""
   docType: String!
-  isCurrent: Boolean
+  id: BigInt!
+  publicId: String!
+  publishedAt: DateTime!
 
-  """UUIDv7"""
-  publicId: String
-  publishedAt: DateTime
-  publishedBy: BigInt!
-
-  """Historial de versiones (TH-02)"""
-  replacesDocumentId: BigInt
+  """Full name of the author who published this version"""
+  publishedByName: String!
   title: String!
   version: String!
 }
 
-input ProcedureDocumentUpdateInput {
+"""Filters for authorized internal procedure and case documents (TH-01)"""
+input ProcedureDocumentFilter {
+  """Filter by document code (case-insensitive substring match)"""
   code: String
-  contentMarkdown: String
+
+  """OPERATIONAL_PROCEDURE, TECHNICAL_CASE, or TRAINING_MATERIAL"""
   docType: String
-  isCurrent: Boolean
-  publishedAt: DateTime
-  publishedBy: BigInt
-  replacesDocumentId: BigInt
-  title: String
-  version: String
+
+  """Case-insensitive text search across title and Markdown content"""
+  search: String
 }
 
-"""Equality filter; the given fields are combined with AND"""
-input ProcedureDocumentWhereInput {
-  code: String
-  contentMarkdown: String
-  docType: String
-  id: BigInt
-  isCurrent: Boolean
-  publicId: String
-  publishedAt: DateTime
-  publishedBy: BigInt
-  replacesDocumentId: BigInt
-  title: String
-  version: String
+"""Authorized procedure or case document summary with provenance (TH-01)"""
+type ProcedureDocumentSummary {
+  code: String!
+  docType: String!
+  id: BigInt!
+  publicId: String!
+  publishedAt: DateTime!
+
+  """Full name of the author who published this version"""
+  publishedByName: String!
+  title: String!
+  version: String!
 }
 
 type ProcedureRoleAccess {
@@ -2672,28 +2687,6 @@ type ProcedureRoleAccess {
   publicId: String!
   role: Role!
   roleId: BigInt!
-}
-
-input ProcedureRoleAccessCreateInput {
-  procedureDocumentId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  roleId: BigInt!
-}
-
-input ProcedureRoleAccessUpdateInput {
-  procedureDocumentId: BigInt
-  roleId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input ProcedureRoleAccessWhereInput {
-  createdAt: DateTime
-  id: BigInt
-  procedureDocumentId: BigInt
-  publicId: String
-  roleId: BigInt
 }
 
 type Product {
@@ -3386,6 +3379,11 @@ type Query {
   """
   askAssistant(input: AskAssistantInput!): AssistantAnswer!
 
+  """
+  Queries the internal assistant scoped to the procedure documents authorized for the signed-in user (TH-01).
+  """
+  askProcedureAssistant(channel: SalesChannel, text: String!): ProcedureAssistantAnswer!
+
   """Stored questions for staff review, newest first"""
   assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
   auditLog(id: BigInt!): AuditLog
@@ -3673,24 +3671,22 @@ type Query {
     take: Int
   ): [PriceList!]!
   priceListsCount(filter: PriceListFilter): Int!
-  procedureDocument(id: BigInt!): ProcedureDocument
+
+  """
+  Returns the full Markdown content of an authorized current procedure document, or NOT_FOUND if missing or restricted (TH-01).
+  """
+  procedureDocument(id: BigInt!): ProcedureDocumentDetail!
+
+  """
+  Lists current procedures, technical cases, and training guides authorized for the signed-in user roles (TH-01).
+  """
   procedureDocuments(
+    filter: ProcedureDocumentFilter
     skip: Int
 
-    """Maximum 500; default 50"""
+    """Default 50, maximum 500"""
     take: Int
-    where: ProcedureDocumentWhereInput
-  ): [ProcedureDocument!]!
-  procedureDocumentsCount(where: ProcedureDocumentWhereInput): Int!
-  procedureRoleAccess(id: BigInt!): ProcedureRoleAccess
-  procedureRoleAccesses(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: ProcedureRoleAccessWhereInput
-  ): [ProcedureRoleAccess!]!
-  procedureRoleAccessesCount(where: ProcedureRoleAccessWhereInput): Int!
+  ): [ProcedureDocumentSummary!]!
   product(id: BigInt!): Product
   productAlternateCodes(productId: BigInt!): [ProductAlternateCode!]!
 
@@ -3870,15 +3866,6 @@ type Query {
     where: StockReservationWhereInput
   ): [StockReservation!]!
   stockReservationsCount(where: StockReservationWhereInput): Int!
-  supervisedPractice(id: BigInt!): SupervisedPractice
-  supervisedPractices(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: SupervisedPracticeWhereInput
-  ): [SupervisedPractice!]!
-  supervisedPracticesCount(where: SupervisedPracticeWhereInput): Int!
 
   """Active partners of type SUPPLIER or BOTH, by name"""
   suppliers(skip: Int, take: Int): [Partner!]!
@@ -5096,45 +5083,6 @@ type SupervisedPractice {
 
   """Personal en formación"""
   traineeUserId: BigInt!
-}
-
-input SupervisedPracticeCreateInput {
-  observations: String
-  practicedAt: DateTime
-  procedureDocumentId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """APPROVED, NEEDS_REINFORCEMENT"""
-  result: String!
-
-  """Supervisor evaluador"""
-  supervisorUserId: BigInt!
-
-  """Personal en formación"""
-  traineeUserId: BigInt!
-}
-
-input SupervisedPracticeUpdateInput {
-  observations: String
-  practicedAt: DateTime
-  procedureDocumentId: BigInt
-  result: String
-  supervisorUserId: BigInt
-  traineeUserId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input SupervisedPracticeWhereInput {
-  id: BigInt
-  observations: String
-  practicedAt: DateTime
-  procedureDocumentId: BigInt
-  publicId: String
-  result: String
-  supervisorUserId: BigInt
-  traineeUserId: BigInt
 }
 
 enum SyncOperationStatus {
