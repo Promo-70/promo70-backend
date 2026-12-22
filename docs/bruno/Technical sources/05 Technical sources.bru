@@ -1,0 +1,41 @@
+meta {
+  name: Technical sources
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query TechnicalSources {
+    technicalSources(filter: { isActive: true }, take: 20) {
+      id
+      title
+      sourceType
+      version
+      isActive
+      publishedAt
+      retiredAt
+    }
+    technicalSourcesCount(filter: { isActive: true })
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # technicalSources(filter, skip, take)
+
+  Newest first. Filter by `isActive`, `sourceType` or part of the title. `controlQueryRuns(technicalSourceId)` lists every run of a source. Needs `catalog.technicalSource.read`.
+}

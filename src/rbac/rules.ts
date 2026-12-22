@@ -58,6 +58,16 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
   'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
 
+  // Technical sources (SE-04): publishing is separate from uploading so it can be another person (RN-25)
+  'Query.technicalSources': [P.catalog.technicalSource.read],
+  'Query.technicalSourcesCount': [P.catalog.technicalSource.read],
+  'Query.technicalSource': [P.catalog.technicalSource.read],
+  'Query.controlQueryRuns': [P.catalog.technicalSource.read],
+  'Mutation.requestTechnicalSourceUpload': ['catalog.technicalSource.upload'],
+  'Mutation.uploadTechnicalSource': ['catalog.technicalSource.upload'],
+  'Mutation.runControlQueries': ['catalog.technicalSource.upload', 'catalog.technicalSource.publish'],
+  'Mutation.publishTechnicalSource': ['catalog.technicalSource.publish'],
+
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
   'Mutation.registerRate': ['pricing.rate.register'],

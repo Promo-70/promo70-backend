@@ -84,5 +84,20 @@
     "lowConfidence": "These suggestions have low confidence: check the code before buying.",
     "fallback": "The assistant is not available right now. Search by code or by vehicle.",
     "alreadyChosen": "Another part was already confirmed for this query."
+  },
+  "technicalSource": {
+    "unreadable": "The document is empty, incomplete or cannot be read.",
+    "unsupportedFormat": "Unsupported format: only PDF documents are accepted.",
+    "tooLarge": "The document is larger than the {maxMb} MB limit.",
+    "fileMissing": "The uploaded file was not found: request a new upload and send it again.",
+    "versionTaken": "A source with this title and version already exists.",
+    "alreadyReplaced": "That source already has a version that replaces it.",
+    "wrongQueryCount": "The source needs exactly {expected} control queries and has {found}.",
+    "controlNotPassed": "The last control run had {passed} hits out of {total}: at least 18 of 20 are needed to publish.",
+    "alreadyPublished": "The source is already published.",
+    "retired": "The source was retired and cannot be published.",
+    "replacedBy": "Replaced by {title} version {version}.",
+    "indexingUnavailable": "Document indexing is not available yet: control queries cannot run.",
+    "storageUnavailable": "File storage is not available right now."
   }
 }

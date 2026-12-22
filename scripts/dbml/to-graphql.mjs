@@ -19,6 +19,7 @@ const MODULE_OWNED = new Set([
   'Rate', // src/pricing (validated and audited)
   'Purchase', 'PurchaseLine', // src/purchasing (orders only through issuePurchaseOrder)
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
+  'TechnicalSource', 'ControlQueryRun', // src/technical-sources (upload, control runs and publication only through SE-04)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac

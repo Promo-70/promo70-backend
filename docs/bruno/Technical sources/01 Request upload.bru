@@ -1,0 +1,49 @@
+meta {
+  name: Request upload
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RequestTechnicalSourceUpload {
+    requestTechnicalSourceUpload(contentLength: 245760) {
+      fileKey
+      url
+      method
+      headers
+      expiresAt
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.requestTechnicalSourceUpload;
+  if (data) bru.setEnvVar("technicalSourceFileKey", data.fileKey);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # requestTechnicalSourceUpload(contentLength)
+
+  Step 1. `contentLength` is the exact size of the PDF in bytes. Then send the file:
+
+  ```
+  curl -X PUT "<url>" -H "Content-Type: application/pdf" -H "Content-Length: <bytes>" --data-binary @catalogo.pdf
+  ```
+
+  Needs `catalog.technicalSource.upload`.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Technical sources
+  seq: 12
+}
+
+docs {
+  # Technical sources (SE-04)
+
+  Controlled intake of the documents the assistant cites. A source stays inactive, out of the assistant's reach, until it is published.
+
+  1. **Request upload:** `requestTechnicalSourceUpload(contentLength)` returns a presigned `PUT` (15 minutes) for one PDF of at most `SOURCE_MAX_BYTES` (50 MiB by default).
+  2. **PUT the file** to `url` with the returned `headers` (Content-Type `application/pdf`, Content-Length). Files go to Cloudflare R2, or MinIO locally (`docker compose up -d minio minio-init`).
+  3. **Upload:** `uploadTechnicalSource(input)` checks the file by content (PDF header and end marker, size), moves it out of the pending folder and creates the source with `uploadedBy` and `createdAt`. A bad file is deleted and nothing is written (VAL-001 on `file`). Title and version together are unique (CONFLICT on `version`). With `replacesSourceId`, the control queries of the replaced source are copied.
+  4. **Run control queries:** `runControlQueries` sends the 20 control queries through the indexing gateway (AI team) and stores every result (`hitRank`, `passed` when the reference is in the first three). Any other number of queries is refused. Until the AI team plugs in the gateway it answers SERVICE_UNAVAILABLE.
+  5. **Publish:** `publishTechnicalSource` needs the newest run with at least 18 of 20 hits (RN-25). It records `publishedBy` and `publishedAt`, and in the same transaction retires the replaced source (`retiredAt`) and takes its fragments out of search. Audited.
+
+  The generic CRUD of TechnicalSource and ControlQueryRun is gone; ControlQuery keeps its own.
+
+  | Operation | Permission | Roles |
+  |---|---|---|
+  | `technicalSources`, `technicalSource`, `controlQueryRuns` | `catalog.technicalSource.read` | ADMIN, GERENTE, CATALOGO (and roles with `catalog.*.read`) |
+  | `requestTechnicalSourceUpload`, `uploadTechnicalSource` | `catalog.technicalSource.upload` | ADMIN, GERENTE, CATALOGO |
+  | `runControlQueries` | `upload` or `publish` | ADMIN, GERENTE, CATALOGO |
+  | `publishTechnicalSource` | `catalog.technicalSource.publish` | ADMIN, GERENTE, CATALOGO |
+}

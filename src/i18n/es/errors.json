@@ -84,5 +84,20 @@
     "lowConfidence": "Estas sugerencias tienen poca confianza: verifica el código antes de comprar.",
     "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
     "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
+  },
+  "technicalSource": {
+    "unreadable": "El documento está vacío, incompleto o no se puede leer.",
+    "unsupportedFormat": "Formato no admitido: solo se aceptan documentos PDF.",
+    "tooLarge": "El documento supera el tamaño máximo de {maxMb} MB.",
+    "fileMissing": "No se encontró el archivo cargado: solicita una nueva carga y vuelve a subirlo.",
+    "versionTaken": "Ya existe una fuente con ese título y versión.",
+    "alreadyReplaced": "Esa fuente ya tiene una versión que la reemplaza.",
+    "wrongQueryCount": "La fuente necesita exactamente {expected} consultas de control y tiene {found}.",
+    "controlNotPassed": "La última corrida de control tuvo {passed} aciertos de {total}: se necesitan al menos 18 de 20 para publicar.",
+    "alreadyPublished": "La fuente ya está publicada.",
+    "retired": "La fuente fue retirada y no puede publicarse.",
+    "replacedBy": "Reemplazada por {title} versión {version}.",
+    "indexingUnavailable": "La indexación de documentos aún no está disponible: no se pueden ejecutar las consultas de control.",
+    "storageUnavailable": "El almacenamiento de archivos no está disponible en este momento."
   }
 }

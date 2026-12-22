@@ -12,6 +12,8 @@ export const DEFAULT_EMAIL_RESEND_COOLDOWN = '60s';
 export const DEFAULT_PASSWORD_RESET_PATH = '/restablecer-contrasena';
 export const DEFAULT_PASSWORD_RESET_TTL = '30m';
 export const DEFAULT_PASSWORD_RESET_COOLDOWN = '60s';
+/** Largest technical source PDF accepted (SE-04): 50 MiB. */
+export const DEFAULT_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -218,8 +220,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
         : DEFAULT_BACKOFFICE_ACCESS_TOKEN_TTL;
   parseDurationMs(backofficeAccessTokenTtl, 'AUTH_BACKOFFICE_ACCESS_TOKEN_TTL');
 
+  const storage = validateStorage(config, isProduction(config));
+
   return {
     ...config,
+    ...storage,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,
@@ -238,5 +243,44 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     PASSWORD_RESET_TTL: passwordResetTtl,
     PASSWORD_RESET_COOLDOWN: passwordResetCooldown,
     ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
+  };
+}
+
+function isProduction(config: Record<string, unknown>): boolean {
+  return config.NODE_ENV === 'production';
+}
+
+const STORAGE_KEYS = ['STORAGE_ENDPOINT', 'STORAGE_ACCESS_KEY', 'STORAGE_SECRET_KEY'] as const;
+
+/**
+ * File storage (SE-04): an S3-compatible bucket, Cloudflare R2 or MinIO. Required in production;
+ * once STORAGE_BUCKET is set, the endpoint and both keys are required everywhere.
+ */
+export function validateStorage(
+  config: Record<string, unknown>,
+  production: boolean,
+): Record<string, unknown> {
+  const text = (name: string) => (typeof config[name] === 'string' ? (config[name] as string).trim() : '');
+  const bucket = text('STORAGE_BUCKET');
+  if (!bucket && production) throw new Error('STORAGE_BUCKET is required when NODE_ENV=production.');
+  if (bucket) {
+    for (const key of STORAGE_KEYS)
+      if (!text(key)) throw new Error(`${key} is required when STORAGE_BUCKET is set.`);
+    for (const key of ['STORAGE_ENDPOINT', 'STORAGE_PUBLIC_ENDPOINT']) {
+      const value = text(key);
+      if (value && !/^https?:\/\/[^\s/]+/.test(value)) throw new Error(`${key} must be an http:// or https:// URL.`);
+    }
+  }
+
+  const rawMax = config.SOURCE_MAX_BYTES;
+  const max =
+    rawMax === undefined || rawMax === null || (typeof rawMax === 'string' && !rawMax.trim())
+      ? DEFAULT_SOURCE_MAX_BYTES
+      : Number(rawMax);
+  if (!Number.isInteger(max) || max <= 0) throw new Error('SOURCE_MAX_BYTES must be a positive integer.');
+
+  return {
+    ...(bucket ? { STORAGE_BUCKET: bucket } : {}),
+    SOURCE_MAX_BYTES: max,
   };
 }

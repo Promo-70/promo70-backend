@@ -557,54 +557,6 @@ type ControlQueryRun {
   technicalSourceId: BigInt!
 }
 
-input ControlQueryRunCreateInput {
-  controlQueryId: BigInt!
-
-  """
-  Nombre y versión del modelo de embeddings; valor pendiente de confirmación del Líder IA (F3)
-  """
-  embeddingModel: String!
-  executedAt: DateTime
-
-  """Posición del primer resultado correcto; nulo si no aparece"""
-  hitRank: Int
-
-  """true si hit_rank <= 3"""
-  passed: Boolean!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Agrupa las 20 consultas de una corrida (F3)"""
-  runBatchId: String!
-
-  """Revisión de la fuente evaluada (F3)"""
-  technicalSourceId: BigInt!
-}
-
-input ControlQueryRunUpdateInput {
-  controlQueryId: BigInt
-  embeddingModel: String
-  executedAt: DateTime
-  hitRank: Int
-  passed: Boolean
-  runBatchId: String
-  technicalSourceId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input ControlQueryRunWhereInput {
-  controlQueryId: BigInt
-  embeddingModel: String
-  executedAt: DateTime
-  hitRank: Int
-  id: BigInt
-  passed: Boolean
-  publicId: String
-  runBatchId: String
-  technicalSourceId: BigInt
-}
-
 input ControlQueryUpdateInput {
   categoryId: BigInt
   createdBy: BigInt
@@ -625,6 +577,19 @@ input ControlQueryWhereInput {
   publicId: String
   question: String
   technicalSourceId: BigInt
+}
+
+"""One run of the 20 control queries of a source (RN-25)"""
+type ControlRunResult {
+  """true with at least 18 of 20"""
+  canPublish: Boolean!
+  embeddingModel: String!
+
+  """Queries whose reference came in the first three results"""
+  passed: Int!
+  runBatchId: String!
+  runs: [ControlQueryRun!]!
+  total: Int!
 }
 
 type Currency {
@@ -1282,7 +1247,6 @@ type Mutation {
   createCategoryUnitMeasure(data: CategoryUnitMeasureCreateInput!): CategoryUnitMeasure!
   createClientCar(data: ClientCarCreateInput!): ClientCar!
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
-  createControlQueryRun(data: ControlQueryRunCreateInput!): ControlQueryRun!
   createCurrency(data: CurrencyCreateInput!): Currency!
   createEngine(data: EngineCreateInput!): Engine!
   createImportBatch(data: ImportBatchCreateInput!): ImportBatch!
@@ -1332,7 +1296,6 @@ type Mutation {
   createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
   createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
   createTax(data: TaxCreateInput!): Tax!
-  createTechnicalSource(data: TechnicalSourceCreateInput!): TechnicalSource!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
   createUser(data: UserCreateInput!): User!
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
@@ -1345,7 +1308,6 @@ type Mutation {
   deleteCategoryUnitMeasure(id: BigInt!): CategoryUnitMeasure!
   deleteClientCar(id: BigInt!): ClientCar!
   deleteControlQuery(id: BigInt!): ControlQuery!
-  deleteControlQueryRun(id: BigInt!): ControlQueryRun!
   deleteCurrency(id: BigInt!): Currency!
   deleteEngine(id: BigInt!): Engine!
   deleteImportBatch(id: BigInt!): ImportBatch!
@@ -1403,7 +1365,6 @@ type Mutation {
   deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
   deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
   deleteTax(id: BigInt!): Tax!
-  deleteTechnicalSource(id: BigInt!): TechnicalSource!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
   deleteUser(id: BigInt!): User!
   deleteUserDevice(id: BigInt!): UserDevice!
@@ -1430,6 +1391,11 @@ type Mutation {
 
   """Signs out all sessions of the signed-in user across every device"""
   logoutAll: Boolean!
+
+  """
+  Needs the newest run with at least 18 of 20 hits. Retires the source it replaces and its fragments. Audited
+  """
+  publishTechnicalSource(technicalSourceId: BigInt!): TechnicalSource!
 
   """Receives goods of a purchase order and shows ordered against received"""
   receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
@@ -1461,6 +1427,11 @@ type Mutation {
   requestPasswordReset(email: String!): Boolean!
 
   """
+  Step 1 of the upload: a presigned PUT for one PDF of contentLength bytes (up to SOURCE_MAX_BYTES), valid 15 minutes
+  """
+  requestTechnicalSourceUpload(contentLength: Int): TechnicalSourceUploadTicket!
+
+  """
   Re-sends the email confirmation link if the account exists and is unverified (always returns true)
   """
   resendVerificationEmail(email: String!): Boolean!
@@ -1481,6 +1452,11 @@ type Mutation {
   revokeRole(roleCode: String!, userId: BigInt!): Boolean!
 
   """
+  Runs the 20 control queries of the source and stores every result (RN-25)
+  """
+  runControlQueries(technicalSourceId: BigInt!): ControlRunResult!
+
+  """
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
   """
   syncBcvRate: RateRegistration!
@@ -1491,7 +1467,6 @@ type Mutation {
   updateCategoryUnitMeasure(data: CategoryUnitMeasureUpdateInput!, id: BigInt!): CategoryUnitMeasure!
   updateClientCar(data: ClientCarUpdateInput!, id: BigInt!): ClientCar!
   updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
-  updateControlQueryRun(data: ControlQueryRunUpdateInput!, id: BigInt!): ControlQueryRun!
   updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
   updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
   updateImportBatch(data: ImportBatchUpdateInput!, id: BigInt!): ImportBatch!
@@ -1555,12 +1530,16 @@ type Mutation {
   """
   updateSystemParameter(input: UpdateSystemParameterInput!): SystemParameter!
   updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
-  updateTechnicalSource(data: TechnicalSourceUpdateInput!, id: BigInt!): TechnicalSource!
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
   updateUser(data: UserUpdateInput!, id: BigInt!): User!
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
+
+  """
+  Step 2 of the upload: checks the PDF and creates the source, inactive until published. Records who uploaded it. Audited
+  """
+  uploadTechnicalSource(input: UploadTechnicalSourceInput!): TechnicalSource!
 
   """Confirms a user email address using the one-time verification token"""
   verifyEmail(token: String!): Boolean!
@@ -3370,15 +3349,9 @@ type Query {
   ): [ControlQuery!]!
   controlQueriesCount(where: ControlQueryWhereInput): Int!
   controlQuery(id: BigInt!): ControlQuery
-  controlQueryRun(id: BigInt!): ControlQueryRun
-  controlQueryRuns(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: ControlQueryRunWhereInput
-  ): [ControlQueryRun!]!
-  controlQueryRunsCount(where: ControlQueryRunWhereInput): Int!
+  """Every control query run of the source, newest first"""
+  controlQueryRuns(technicalSourceId: BigInt!): [ControlQueryRun!]!
   currencies(
     skip: Int
 
@@ -3797,14 +3770,16 @@ type Query {
   ): [Tax!]!
   taxesCount(where: TaxWhereInput): Int!
   technicalSource(id: BigInt!): TechnicalSource
+
+  """Newest first"""
   technicalSources(
+    filter: TechnicalSourceFilter
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: TechnicalSourceWhereInput
   ): [TechnicalSource!]!
-  technicalSourcesCount(where: TechnicalSourceWhereInput): Int!
+  technicalSourcesCount(filter: TechnicalSourceFilter): Int!
   unitMeasure(id: BigInt!): UnitMeasure
   unitMeasures(
     skip: Int
@@ -5191,38 +5166,12 @@ type TechnicalSource {
   version: String!
 }
 
-input TechnicalSourceCreateInput {
-  """
-  Resultado de ControlQueryRun: 90 % de aciertos en los tres primeros (RN-25)
-  """
-  controlQueriesPassed: Boolean
-
-  """Ruta al documento PDF/corpus cargado"""
-  fileUrl: String
-
-  """Se activa solo publicada y con control aprobado (F2)"""
+input TechnicalSourceFilter {
   isActive: Boolean
+  sourceType: String
 
-  """UUIDv7"""
-  publicId: String
-  publishedAt: DateTime
-
-  """Responsable que activa la fuente (RN-25)"""
-  publishedBy: BigInt
-
-  """Trazabilidad de versión reemplazada (SE-04)"""
-  replacesSourceId: BigInt
-
-  """Retiro al ser reemplazada"""
-  retiredAt: DateTime
-
-  """SUPPLIER_CATALOG, OEM_MANUAL, INTERNAL_VERIFIED_CASE"""
-  sourceType: String!
-
-  """Ej: Catálogo Denso 2026, Manual Equivalencias Gabriel"""
-  title: String!
-  uploadedBy: BigInt!
-  version: String!
+  """Part of the title, any case"""
+  title: String
 }
 
 type TechnicalSourceRef {
@@ -5230,37 +5179,23 @@ type TechnicalSourceRef {
   version: String!
 }
 
-input TechnicalSourceUpdateInput {
-  controlQueriesPassed: Boolean
-  fileUrl: String
-  isActive: Boolean
-  publishedAt: DateTime
-  publishedBy: BigInt
-  replacesSourceId: BigInt
-  retiredAt: DateTime
-  sourceType: String
-  title: String
-  uploadedBy: BigInt
-  version: String
-}
+"""
+Where to send the PDF: PUT the file to url with these headers before it expires, then call uploadTechnicalSource with fileKey
+"""
+type TechnicalSourceUploadTicket {
+  expiresAt: DateTime!
 
-"""Equality filter; the given fields are combined with AND"""
-input TechnicalSourceWhereInput {
-  controlQueriesPassed: Boolean
-  createdAt: DateTime
-  fileUrl: String
-  id: BigInt
-  isActive: Boolean
-  publicId: String
-  publishedAt: DateTime
-  publishedBy: BigInt
-  replacesSourceId: BigInt
-  retiredAt: DateTime
-  sourceType: String
-  title: String
-  updatedAt: DateTime
-  uploadedBy: BigInt
-  version: String
+  """Pass it to uploadTechnicalSource"""
+  fileKey: String!
+
+  """Headers the PUT must send as they are (Content-Type, Content-Length)"""
+  headers: JSON!
+
+  """Always PUT"""
+  method: String!
+
+  """Presigned storage URL"""
+  url: String!
 }
 
 enum TransmissionType {
@@ -5359,6 +5294,25 @@ input UpdateSystemParameterInput {
   Value as text: an integer, an amount with up to 2 decimals or JSON, as the key requires
   """
   value: String!
+}
+
+input UploadTechnicalSourceInput {
+  """fileKey from requestTechnicalSourceUpload, once the PDF is uploaded"""
+  fileKey: String
+
+  """
+  Source this one replaces: its control queries are copied, and publishing retires it
+  """
+  replacesSourceId: BigInt
+
+  """SUPPLIER_CATALOG, OEM_MANUAL or INTERNAL_VERIFIED_CASE"""
+  sourceType: String
+
+  """Up to 250 characters"""
+  title: String
+
+  """Up to 50 characters; title and version together are unique"""
+  version: String
 }
 
 type User {

@@ -1,0 +1,44 @@
+meta {
+  name: Publish
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation PublishTechnicalSource($id: BigInt!) {
+    publishTechnicalSource(technicalSourceId: $id) {
+      id
+      isActive
+      controlQueriesPassed
+      publishedBy
+      publishedAt
+      replacesSourceId
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{technicalSourceId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  # publishTechnicalSource(technicalSourceId)
+
+  Needs the newest control run with at least 18 of 20 hits (CONFLICT otherwise; the source stays inactive). Retires the replaced source and its fragments in the same transaction. Audited (PUBLISH). Needs `catalog.technicalSource.publish`.
+}

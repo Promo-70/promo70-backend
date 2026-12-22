@@ -1,0 +1,59 @@
+meta {
+  name: Upload
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UploadTechnicalSource($input: UploadTechnicalSourceInput!) {
+    uploadTechnicalSource(input: $input) {
+      id
+      title
+      sourceType
+      version
+      fileUrl
+      replacesSourceId
+      isActive
+      uploadedBy
+      createdAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "fileKey": "{{technicalSourceFileKey}}",
+      "title": "Catálogo Denso",
+      "sourceType": "SUPPLIER_CATALOG",
+      "version": "2026",
+      "replacesSourceId": null
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.uploadTechnicalSource;
+  if (data) bru.setEnvVar("technicalSourceId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # uploadTechnicalSource(input)
+
+  Step 2, after the PUT. Checks the PDF, creates the inactive source and records who uploaded it. Errors: VAL-001 on `file` (empty, not a PDF, truncated, too large) or `fileKey` (never uploaded or already used); CONFLICT on `version` or `replacesSourceId`. Needs `catalog.technicalSource.upload`.
+}

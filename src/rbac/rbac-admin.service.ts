@@ -28,6 +28,8 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'inventory.receipt.read',
   'inventory.receipt.create',
   'assistant.query.read',
+  'catalog.technicalSource.upload',
+  'catalog.technicalSource.publish',
 ] as const;
 
 @Injectable()
