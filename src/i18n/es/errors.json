@@ -31,6 +31,10 @@
     "sessionIdle": "Tu sesión expiró por inactividad. Inicia sesión de nuevo.",
     "backofficeNotAllowed": "Esta cuenta no tiene roles de personal para ingresar al entorno administrativo."
   },
+  "audit": {
+    "invalidDateRange": "La fecha inicial debe ser anterior o igual a la fecha final.",
+    "dateRangeTooLarge": "El rango de fechas no puede superar los 31 días."
+  },
   "catalog": {
     "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",
     "codeTaken": "Otro producto ya usa ese SKU interno.",

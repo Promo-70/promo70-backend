@@ -313,6 +313,12 @@ Table AuditLog {
   reason text [note: 'Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)']
   trace_id varchar(64) [not null, note: 'Identificador de traza de la solicitud']
   created_at timestamptz [not null, default: `now()`]
+  indexes {
+    created_at [name: 'audit_log_created_at_idx']
+    (user_id, created_at) [name: 'audit_log_user_created_at_idx']
+    (entity_name, entity_public_id) [name: 'audit_log_entity_idx']
+    (action, created_at) [name: 'audit_log_action_created_at_idx']
+  }
   note: 'Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at'
 }
 

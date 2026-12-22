@@ -1,16 +1,17 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { t } from '@nestjs/i18n';
 import { Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
+import { getRequestTraceId, resolveTraceId } from './request-context.js';
 import type { Tx } from './transaction.js';
 
-/** APPROVE and REJECT record a decision on a document (SE-06); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19). */
+/** APPROVE and REJECT record a decision on a document (SE-06); CANCEL cancels a document (GC-10); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19). */
 export type AuditAction =
   | 'CREATE'
   | 'UPDATE'
   | 'DELETE'
+  | 'CANCEL'
   | 'APPROVE'
   | 'REJECT'
   | 'LOGIN'
@@ -108,15 +109,7 @@ export function requestTraceId(context?: {
 function traceIdOf(
   headers: Record<string, string | string[] | undefined> = {},
 ): string {
-  const first = (name: string) => {
-    const value = headers[name];
-    return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
-  };
-  const requestId = first('x-request-id');
-  if (requestId && /^[\w.:-]{1,64}$/.test(requestId)) return requestId;
-  const traceparent = first('traceparent')?.split('-')[1];
-  if (traceparent && /^[0-9a-f]{32}$/.test(traceparent)) return traceparent;
-  return randomUUID().slice(0, MAX_TRACE_ID);
+  return getRequestTraceId() ?? resolveTraceId(headers);
 }
 
 /** Tables whose rows the audit helpers lock; the names are constants, never user input. */

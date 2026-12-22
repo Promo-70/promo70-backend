@@ -515,6 +515,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar roles y permisos',
   },
   {
+    code: 'audit.log.read',
+    module: 'audit',
+    description: 'Consultar el registro de auditoría inalterable',
+  },
+  {
     code: 'pricing.cost.read',
     module: 'pricing',
     description: 'Ver costos de productos',
@@ -772,6 +777,7 @@ const BASE_ROLES: ReadonlyArray<{
       'Gestión operativa y lectura global sin administración de seguridad',
     permissions: [
       '*.*.read',
+      'audit.log.read',
       'catalog.*',
       'pricing.*',
       'pricing.cost.read',

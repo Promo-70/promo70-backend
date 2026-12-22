@@ -381,6 +381,11 @@ model AuditLog {
   traceId        String   @map("trace_id") @db.VarChar(64)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   user           User?    @relation("AuditLog_user_id", fields: [userId], references: [id])
+
+  @@index([createdAt], map: "audit_log_created_at_idx")
+  @@index([userId, createdAt], map: "audit_log_user_created_at_idx")
+  @@index([entityName, entityPublicId], map: "audit_log_entity_idx")
+  @@index([action, createdAt], map: "audit_log_action_created_at_idx")
 }
 
 model ImportBatch {

@@ -84,10 +84,17 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
       select: { id: true, publicId: true },
     });
     for (const user of users) {
-      await prisma.auditLog.deleteMany({ where: { entityPublicId: user.publicId } });
       await prisma.userToken.deleteMany({ where: { userId: user.id } });
-      await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await deleteUsersWithPartners(prisma, [user.id]);
+      const auditCount = await prisma.auditLog.count({
+        where: { OR: [{ userId: user.id }, { entityPublicId: user.publicId }] },
+      });
+      if (auditCount > 0) {
+        // AuditLog is immutable (RNF-02): deactivate audited test users instead of deleting.
+        await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+      } else {
+        await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
+        await deleteUsersWithPartners(prisma, [user.id]);
+      }
     }
     if (redis) {
       for (const publicId of createdUserPublicIds) {

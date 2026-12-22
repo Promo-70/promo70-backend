@@ -18,6 +18,12 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.grantPermission': ['rbac.manage'],
   'Mutation.revokePermission': ['rbac.manage'],
 
+  // Audit log (PL-03): read-only queries and sensitive JSON payload fields
+  'Query.auditLogs': ['audit.log.read'],
+  'Query.auditLogsCount': ['audit.log.read'],
+  'AuditLog.oldValues': ['audit.log.read'],
+  'AuditLog.newValues': ['audit.log.read'],
+
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
   'StockMove.unitCostUsd': ['pricing.cost.read'],
