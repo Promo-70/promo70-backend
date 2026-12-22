@@ -25,6 +25,7 @@ const MODULE_OWNED = new Set([
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
+  'Promotion', 'PromotionLine', // src/promotions (SC-03)
 ]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.

@@ -1,0 +1,45 @@
+meta {
+  name: Withdraw
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation WithdrawPromotion($id: BigInt!) {
+    withdrawPromotion(id: $id) {
+      id
+      publicId
+      name
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "1"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.withdrawPromotion.isActive: eq false
+}
+
+docs {
+  # withdrawPromotion
+
+  Marks a promotion inactive (`isActive = false`) so it immediately stops appearing in `activePromotions`.
+  Requires `promotions.promotion.update`.
+}

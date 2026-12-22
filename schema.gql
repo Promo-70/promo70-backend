@@ -2,6 +2,64 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+"""Currently active promotion shown on the public web catalog (SC-03)"""
+type ActivePromotion {
+  description: String
+  endDate: DateTime!
+  lines: [ActivePromotionLine!]!
+  name: String!
+  publicId: String!
+  startDate: DateTime!
+}
+
+"""
+Active promotional product line with USD/VES price and discount (SC-03)
+"""
+type ActivePromotionLine {
+  discountPercentage: Decimal!
+  originalPriceUsd: Decimal!
+  product: PublicPromotionProduct!
+  promotionalPriceUsd: Decimal!
+
+  """Promotional price in VES; null if no official rate exists"""
+  promotionalPriceVes: Decimal
+  publicId: String!
+  rateDate: DateTime
+  rateValue: Decimal
+}
+
+input AddPromotionLineInput {
+  productId: BigInt!
+
+  """Promotional USD price (2 decimals, lower than product priceUsd)"""
+  promotionalPriceUsd: Decimal!
+}
+
+"""Promotion record for backoffice management (SC-03)"""
+type AdminPromotion {
+  createdBy: BigInt!
+  description: String
+  endDate: DateTime!
+  id: BigInt!
+  isActive: Boolean!
+  lines: [AdminPromotionLine!]!
+  name: String!
+  publicId: String!
+  startDate: DateTime!
+}
+
+"""Promotion line for backoffice management (SC-03)"""
+type AdminPromotionLine {
+  discountPercentage: Decimal
+  id: BigInt!
+  oemCode: String!
+  originalPriceUsd: Decimal
+  productId: BigInt!
+  productName: String!
+  promotionalPriceUsd: Decimal!
+  publicId: String!
+}
+
 input AskAssistantInput {
   """Vehicle chosen in the selectors"""
   carId: BigInt
@@ -220,6 +278,15 @@ enum Availability {
 
 """64-bit integer. Sent as a string, e.g. "42"."""
 scalar BigInt
+
+"""
+Public business contact details from SystemParameter BUSINESS_CONTACT_INFO (SC-03)
+"""
+type BusinessContact {
+  address: String!
+  email: String!
+  phone: String!
+}
 
 """
 Aplicación vehicular: cada combinación modelo + años + motor + transmisión + tracción + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
@@ -600,6 +667,14 @@ input CreateImportBatchInput {
   PRODUCTS (CARS, COMPATIBILITIES, PARTNERS, PRICES and INITIAL_STOCK come in later phases)
   """
   importType: String
+}
+
+input CreatePromotionInput {
+  description: String
+  endDate: DateTime!
+  isActive: Boolean = true
+  name: String!
+  startDate: DateTime!
 }
 
 type Currency {
@@ -1244,6 +1319,12 @@ input ManufacturerWhereInput {
   updatedAt: DateTime
 }
 
+"""Authenticated customer marketing contact consent status (SC-03)"""
+type MarketingConsentStatus {
+  acceptsMarketingContact: Boolean!
+  updatedAt: DateTime
+}
+
 """The signed-in user"""
 type Me {
   email: String!
@@ -1264,6 +1345,8 @@ type Me {
 }
 
 type Mutation {
+  addPromotionLine(input: AddPromotionLineInput!, promotionId: BigInt!): AdminPromotionLine!
+
   """
   READY to IMPORTED in one transaction, after checking the rows again. Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
   """
@@ -1335,8 +1418,7 @@ type Mutation {
 
   """Records the author"""
   createProductEquivalence(data: ProductEquivalenceCreateInput!): ProductEquivalence!
-  createPromotion(data: PromotionCreateInput!): Promotion!
-  createPromotionLine(data: PromotionLineCreateInput!): PromotionLine!
+  createPromotion(input: CreatePromotionInput!): AdminPromotion!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
   createSale(data: SaleCreateInput!): Sale!
@@ -1402,8 +1484,6 @@ type Mutation {
   deleteProductCategory(id: BigInt!): ProductCategory!
   deleteProductCompatibility(id: BigInt!): ProductCompatibility!
   deleteProductEquivalence(id: BigInt!): ProductEquivalence!
-  deletePromotion(id: BigInt!): Promotion!
-  deletePromotionLine(id: BigInt!): PromotionLine!
 
   """
   Deletes a rate registered by mistake. Audited. CONFLICT once a document uses it
@@ -1478,6 +1558,7 @@ type Mutation {
 
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
+  removePromotionLine(lineId: BigInt!): Boolean!
 
   """
   Step 1: a presigned PUT for one CSV of contentLength bytes (up to IMPORT_MAX_BYTES), valid 15 minutes
@@ -1532,6 +1613,11 @@ type Mutation {
   Runs the 20 control queries of the source and stores every result (RN-25)
   """
   runControlQueries(technicalSourceId: BigInt!): ControlRunResult!
+
+  """
+  Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
+  """
+  setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
 
   """
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
@@ -1589,8 +1675,8 @@ type Mutation {
   """The user becomes the verifier"""
   updateProductCompatibility(data: ProductCompatibilityUpdateInput!, id: BigInt!): ProductCompatibility!
   updateProductEquivalence(data: ProductEquivalenceUpdateInput!, id: BigInt!): ProductEquivalence!
-  updatePromotion(data: PromotionUpdateInput!, id: BigInt!): Promotion!
-  updatePromotionLine(data: PromotionLineUpdateInput!, id: BigInt!): PromotionLine!
+  updatePromotion(id: BigInt!, input: UpdatePromotionInput!): AdminPromotion!
+  updatePromotionLine(input: UpdatePromotionLineInput!, lineId: BigInt!): AdminPromotionLine!
 
   """
   Corrects a rate typed or read wrong. Audited. CONFLICT once a sale, purchase, invoice or payment uses it
@@ -1628,6 +1714,7 @@ type Mutation {
 
   """Confirms a user email address using the one-time verification token"""
   verifyEmail(token: String!): Boolean!
+  withdrawPromotion(id: BigInt!): AdminPromotion!
 }
 
 """What a user may change on their own partner record"""
@@ -3136,20 +3223,6 @@ type Promotion {
   updatedAt: DateTime!
 }
 
-input PromotionCreateInput {
-  createdBy: BigInt!
-  description: String
-  endDate: DateTime!
-
-  """Destacada en catálogo web (RF-10.6, SC-03)"""
-  isActive: Boolean
-  name: String!
-
-  """UUIDv7"""
-  publicId: String
-  startDate: DateTime!
-}
-
 type PromotionLine {
   createdAt: DateTime!
   discountPercentage: Decimal
@@ -3163,57 +3236,6 @@ type PromotionLine {
   """UUIDv7"""
   publicId: String!
   saleLines(skip: Int, take: Int): [SaleLine!]!
-}
-
-input PromotionLineCreateInput {
-  discountPercentage: Decimal
-  productId: BigInt!
-  promotionId: BigInt!
-  promotionalPriceUsd: Decimal!
-
-  """UUIDv7"""
-  publicId: String
-}
-
-input PromotionLineUpdateInput {
-  discountPercentage: Decimal
-  productId: BigInt
-  promotionId: BigInt
-  promotionalPriceUsd: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input PromotionLineWhereInput {
-  createdAt: DateTime
-  discountPercentage: Decimal
-  id: BigInt
-  productId: BigInt
-  promotionId: BigInt
-  promotionalPriceUsd: Decimal
-  publicId: String
-}
-
-input PromotionUpdateInput {
-  createdBy: BigInt
-  description: String
-  endDate: DateTime
-  isActive: Boolean
-  name: String
-  startDate: DateTime
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input PromotionWhereInput {
-  createdAt: DateTime
-  createdBy: BigInt
-  description: String
-  endDate: DateTime
-  id: BigInt
-  isActive: Boolean
-  name: String
-  publicId: String
-  startDate: DateTime
-  updatedAt: DateTime
 }
 
 type PublicCategory {
@@ -3284,6 +3306,15 @@ type PublicProductSummary {
   name: String!
   oemCode: String!
   price: PublicPrice!
+}
+
+"""Public product summary exposed inside active web promotions (SC-03)"""
+type PublicPromotionProduct {
+  categoryName: String!
+  manufacturerName: String!
+  name: String!
+  oemCode: String!
+  publicId: String!
 }
 
 type Purchase {
@@ -3382,6 +3413,11 @@ enum PurchaseStatus {
 
 type Query {
   """
+  Public list of currently active promotions with USD/VES prices and discounts (SC-03).
+  """
+  activePromotions(skip: Int, take: Int): [ActivePromotion!]!
+
+  """
   Suggests up to 5 parts from authorized sources, or asks, abstains or falls back
   """
   askAssistant(input: AskAssistantInput!): AssistantAnswer!
@@ -3397,6 +3433,11 @@ type Query {
     where: AuditLogWhereInput
   ): [AuditLog!]!
   auditLogsCount(where: AuditLogWhereInput): Int!
+
+  """
+  Public business contact information from SystemParameter BUSINESS_CONTACT_INFO (SC-03).
+  """
+  businessContact: BusinessContact
   car(id: BigInt!): Car
   carBrand(id: BigInt!): CarBrand
   carBrands(
@@ -3537,6 +3578,11 @@ type Query {
 
   """The signed-in user. Requires a bearer access token"""
   me: Me!
+
+  """
+  Current marketing contact consent status of the signed-in user (SC-03).
+  """
+  myMarketingConsent: MarketingConsentStatus!
 
   """The partner record of the signed-in user"""
   myPartner: Partner
@@ -3733,24 +3779,14 @@ type Query {
     take: Int
   ): [Product!]!
   productsCount(filter: ProductFilter): Int!
-  promotion(id: BigInt!): Promotion
-  promotionLine(id: BigInt!): PromotionLine
-  promotionLines(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: PromotionLineWhereInput
-  ): [PromotionLine!]!
-  promotionLinesCount(where: PromotionLineWhereInput): Int!
-  promotions(
-    skip: Int
+  """Returns a single promotion and its lines for backoffice (SC-03)."""
+  promotion(id: BigInt!): AdminPromotion!
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: PromotionWhereInput
-  ): [Promotion!]!
-  promotionsCount(where: PromotionWhereInput): Int!
+  """
+  Lists all promotions (active, scheduled, expired, withdrawn) for backoffice (SC-03).
+  """
+  promotions(skip: Int, take: Int): [AdminPromotion!]!
 
   """With purchaseLines (orderedQty and receivedQty) and its status"""
   purchaseOrder(publicId: ID!): Purchase!
@@ -5428,6 +5464,21 @@ input UnitMeasureWhereInput {
   name: String
   publicId: String
   type: UnitMeasureType
+}
+
+input UpdatePromotionInput {
+  description: String
+  endDate: DateTime
+  isActive: Boolean
+  name: String
+  startDate: DateTime
+}
+
+input UpdatePromotionLineInput {
+  """
+  Updated promotional USD price (2 decimals, lower than product priceUsd)
+  """
+  promotionalPriceUsd: Decimal!
 }
 
 """Only the fields sent change"""

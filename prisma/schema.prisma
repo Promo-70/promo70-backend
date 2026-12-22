@@ -1474,6 +1474,8 @@ model PromotionLine {
   promotion           Promotion  @relation("PromotionLine_promotion_id", fields: [promotionId], references: [id])
   product             Product    @relation("PromotionLine_product_id", fields: [productId], references: [id])
   saleLines           SaleLine[] @relation("SaleLine_promotion_line_id")
+
+  @@unique([promotionId, productId], map: "promocion_producto_unico")
 }
 
 model Sale {

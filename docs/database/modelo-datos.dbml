@@ -1173,6 +1173,9 @@ Table PromotionLine {
   promotional_price_usd decimal(18,2) [not null]
   discount_percentage decimal(5,2)
   created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (promotion_id, product_id) [unique, name: 'promocion_producto_unico']
+  }
 }
 
 Table Sale {

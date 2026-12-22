@@ -1,0 +1,52 @@
+meta {
+  name: Create promotion
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreatePromotion($input: CreatePromotionInput!) {
+    createPromotion(input: $input) {
+      id
+      publicId
+      name
+      description
+      startDate
+      endDate
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "name": "Especial de Frenos",
+      "description": "Descuentos en pastillas y discos durante el mes",
+      "startDate": "2026-12-01T00:00:00.000Z",
+      "endDate": "2026-12-31T23:59:59.000Z",
+      "isActive": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # createPromotion
+
+  Creates a new promotion. Requires `promotions.promotion.create` (`GERENTE`, `CATALOGO`, or `ADMIN`).
+}
