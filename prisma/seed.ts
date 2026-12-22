@@ -602,6 +602,21 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Revisar las consultas hechas al asistente',
   },
   {
+    code: 'partners.credit.update',
+    module: 'partners',
+    description: 'Cambiar límite de crédito, condición de pago y lista de precios de un cliente',
+  },
+  {
+    code: 'sales.quote.read',
+    module: 'sales',
+    description: 'Ver todas las cotizaciones',
+  },
+  {
+    code: 'sales.quote.create',
+    module: 'sales',
+    description: 'Cotizar y convertir cotizaciones en nombre de un cliente',
+  },
+  {
     code: 'imports.batch.read',
     module: 'imports',
     description: 'Ver cargas de importación y sus errores',
@@ -795,6 +810,9 @@ const BASE_ROLES: ReadonlyArray<{
       P.partners.partner.read,
       P.partners.partner.create,
       P.partners.partner.update,
+      // Quotations (GC-04): for any customer
+      'sales.quote.read',
+      'sales.quote.create',
       P.sales.sale.read,
       P.sales.sale.create,
       P.sales.sale.update,

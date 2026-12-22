@@ -204,7 +204,7 @@ model User {
   id                                  BigInt                 @id @default(autoincrement())
   /// UUIDv7
   publicId                            String                 @unique @default(uuid(7)) @map("public_id") @db.Uuid
-  /// Vinculado si es un cliente/taller con acceso web/móvil
+  /// Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)
   partnerId                           BigInt?                @map("partner_id")
   username                            String                 @unique @db.VarChar(100)
   email                               String                 @unique @db.VarChar(150)
@@ -583,8 +583,8 @@ model Partner {
   id                        BigInt            @id @default(autoincrement())
   /// UUIDv7
   publicId                  String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
-  /// RIF o Cédula
-  taxId                     String            @unique @map("tax_id") @db.VarChar(30)
+  /// RIF o Cédula; nulo en la ficha creada al registrar un usuario hasta que se completa (GC-04)
+  taxId                     String?           @unique @map("tax_id") @db.VarChar(30)
   name                      String            @db.VarChar(200)
   /// customers (1) and suppliers (2)
   partnerType               PartnerType       @map("partner_type")

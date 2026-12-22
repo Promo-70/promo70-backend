@@ -21,6 +21,7 @@ const MODULE_OWNED = new Set([
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
   'TechnicalSource', 'ControlQueryRun', // src/technical-sources (upload, control runs and publication only through SE-04)
   'ImportBatch', // src/imports (validated, approved and imported only through PL-19)
+  'Partner', // src/partners (validated and audited, GC-04)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac

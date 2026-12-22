@@ -10,7 +10,7 @@ import { AUDIT_RECORDER } from './../src/common/audit.js';
 import { PrismaModule } from './../src/prisma/prisma.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // Runs against the database in DATABASE_URL (Dev) and deletes everything it creates.
 describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
@@ -105,7 +105,7 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
       await prisma.auditLog.deleteMany({ where: { userId: user.id } });
       await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await deleteUsersWithPartners(prisma, [user.id]);
     }
     await app.close();
   }, 120_000);
@@ -343,7 +343,7 @@ describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout:
       await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteUsersWithPartners(prisma, userIds);
     }
     await app?.close();
   }, 120_000);

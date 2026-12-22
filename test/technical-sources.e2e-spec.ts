@@ -15,7 +15,7 @@ import {
   SOURCE_INGESTION_GATEWAY,
   type SourceIngestionGateway,
 } from './../src/technical-sources/source-ingestion.gateway.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // SE-04: upload, control queries and publication of technical sources against the Dev database,
 // with files in memory and a fake indexing gateway (the real one belongs to the AI team).
@@ -201,7 +201,7 @@ describe('Technical sources (e2e, SE-04)', { timeout: 120_000 }, () => {
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: users } },
       });
-      await prisma.user.deleteMany({ where: { id: { in: users } } });
+      await deleteUsersWithPartners(prisma, users);
     }
     await app?.close();
   }, 120_000);

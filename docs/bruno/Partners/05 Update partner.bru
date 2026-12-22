@@ -1,0 +1,35 @@
+meta {
+  name: Update partner
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdatePartner($id: BigInt!) {
+    updatePartner(id: $id, input: { partnerType: "BOTH", customerCategory: "WORKSHOP_MECHANIC" }) {
+      id partnerType customerCategory
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{partnerId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

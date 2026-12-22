@@ -16,6 +16,8 @@ import { validateEnv } from './config/env.validation.js';
 import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImportsModule } from './imports/imports.module.js';
+import { PartnersModule } from './partners/partners.module.js';
+import { SalesModule } from './sales/sales.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
@@ -73,6 +75,8 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     AssistantModule,
     TechnicalSourcesModule,
     ImportsModule,
+    PartnersModule,
+    SalesModule,
     HealthModule,
   ],
   controllers: [AppController],

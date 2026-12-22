@@ -9,7 +9,7 @@ import { ASSISTANT_GATEWAY } from './../src/assistant/assistant.gateway.js';
 import { FakeAssistantGateway } from './../src/assistant/testing/fake-assistant.gateway.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // SE-02: the parts assistant with a fake gateway, against the Dev database.
 describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
@@ -174,7 +174,7 @@ describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },
       });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteUsersWithPartners(prisma, userIds);
     }
     await app?.close();
   }, 120_000);

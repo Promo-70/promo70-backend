@@ -105,6 +105,7 @@ function toMe(user: AuthUser): Me {
     fullName: user.fullName,
     emailVerified: user.emailVerified,
     roles: user.roles,
+    partnerId: user.partnerId ?? null,
   };
 }
 

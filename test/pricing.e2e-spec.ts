@@ -10,7 +10,7 @@ import {
 } from './../src/pricing/bcv-rate.source.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // GC-01: official rate (insert-only, audited, public current rate) and the price/cost permission.
 // The BCV page is replaced by a fake: these tests do not depend on www.bcv.org.ve being up.
@@ -154,19 +154,28 @@ describe(
         await prisma.auditLog.deleteMany({
           where: { userId: { in: userIds } },
         });
-        await prisma.user.updateMany({
-          where: { id: { in: userIds } },
-          data: { partnerId: null },
+        // Every user has a partner record (GC-04): unlink the test list, delete it, then the users and their records.
+        await prisma.partner.updateMany({
+          where: { taxId: s },
+          data: { priceListId: null },
         });
-        await prisma.partner.deleteMany({ where: { taxId: s } });
         await prisma.priceList.deleteMany({ where: { code: s.toUpperCase() } });
+        const emails = (
+          await prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { email: true },
+          })
+        ).map((u) => u.email);
         await prisma.userRole.deleteMany({
           where: { userId: { in: userIds } },
         });
         await prisma.userSecurity.deleteMany({
           where: { userId: { in: userIds } },
         });
-        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+        await deleteUsersWithPartners(prisma, userIds);
+        await prisma.partner.deleteMany({
+          where: { OR: [{ taxId: s }, { email: { in: emails } }] },
+        });
       }
       await app?.close();
     }, 120_000);

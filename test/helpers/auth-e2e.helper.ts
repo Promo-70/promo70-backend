@@ -18,7 +18,11 @@ export async function registerVerifiedUser(
   app: INestApplication<App>,
   prisma: PrismaService,
   input: TestUserInput,
-): Promise<{ accessToken: string; refreshToken: string; user: { id: string; username: string } }> {
+): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  user: { id: string; username: string };
+}> {
   const regRes = await request(app.getHttpServer())
     .post('/graphql')
     .send({
@@ -26,7 +30,9 @@ export async function registerVerifiedUser(
       variables: { i: input },
     });
   if (regRes.body.errors) {
-    throw new Error(`registerVerifiedUser register failed: ${JSON.stringify(regRes.body.errors)}`);
+    throw new Error(
+      `registerVerifiedUser register failed: ${JSON.stringify(regRes.body.errors)}`,
+    );
   }
 
   const dbUser = await prisma.user.findUniqueOrThrow({
@@ -46,7 +52,9 @@ export async function registerVerifiedUser(
       variables: { i: { login: input.username, password: input.password } },
     });
   if (loginRes.body.errors) {
-    throw new Error(`registerVerifiedUser login failed: ${JSON.stringify(loginRes.body.errors)}`);
+    throw new Error(
+      `registerVerifiedUser login failed: ${JSON.stringify(loginRes.body.errors)}`,
+    );
   }
 
   return loginRes.body.data.login as {
@@ -54,4 +62,35 @@ export async function registerVerifiedUser(
     refreshToken: string;
     user: { id: string; username: string };
   };
+}
+
+/**
+ * Deletes test users and the partner record each one got on insert (GC-04 trigger). Delete what
+ * refers to the users first (roles, security, audit). A partner still used elsewhere is kept.
+ */
+export async function deleteUsersWithPartners(
+  prisma: PrismaService,
+  userIds: bigint[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  const partnerIds = (
+    await prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { partnerId: true },
+    })
+  ).flatMap((u) => (u.partnerId == null ? [] : [u.partnerId]));
+  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.partner.deleteMany({
+    where: {
+      id: { in: partnerIds },
+      users: { none: {} },
+      sales: { none: {} },
+      purchases: { none: {} },
+      invoices: { none: {} },
+      payments: { none: {} },
+      clientCars: { none: {} },
+      warrantyClaims: { none: {} },
+      repositionRules: { none: {} },
+    },
+  });
 }

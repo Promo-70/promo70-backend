@@ -1,0 +1,34 @@
+meta {
+  name: Create partner
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreatePartner {
+    createPartner(input: { taxId: "J-30123456-7", name: "Repuestos del Centro", partnerType: "SUPPLIER", supplierLeadTimeDays: 5 }) {
+      id taxId partnerType supplierLeadTimeDays
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createPartner;
+  if (data) bru.setEnvVar("partnerId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

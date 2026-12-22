@@ -1,0 +1,33 @@
+meta {
+  name: Convert quote
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ConvertQuote($publicId: String!) {
+    convertQuoteToOrder(publicId: $publicId) { publicId orderNumber status confirmedAt totalUsd totalVes exchangeRateVes }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{quotePublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

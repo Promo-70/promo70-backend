@@ -116,5 +116,21 @@
       "FORBIDDEN": "You are not allowed to change this value.",
       "CONFLICT": "The change does not fit the current data."
     }
+  },
+  "partners": {
+    "inUse": "The partner has related records and cannot be deleted: deactivate it.",
+    "hasSales": "The partner has sales or a balance as a customer: it cannot stop being a customer.",
+    "hasPurchases": "The partner has purchases or reposition rules as a supplier: it cannot stop being a supplier.",
+    "creditForbidden": "You are not allowed to change the credit, payment term or price list.",
+    "taxIdTaken": "A partner with that tax id already exists."
+  },
+  "sales": {
+    "quoteExpired": "The quotation expired on {validUntil}. Request a new quotation.",
+    "notQuotation": "The sale is no longer a quotation.",
+    "priceRequired": "The product has no authorized price: ask a salesperson.",
+    "noRate": "There is no official rate in force: the quotation cannot be priced in bolívares.",
+    "customerInactive": "The customer is inactive.",
+    "notCustomer": "The partner is not a customer.",
+    "noPartner": "Your user has no customer record."
   }
 }

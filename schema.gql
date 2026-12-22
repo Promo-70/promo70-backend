@@ -1253,6 +1253,11 @@ type Me {
   """Public id (UUIDv7)"""
   id: String!
 
+  """
+  Partner record of the user (GC-04): the customer their quotes and orders belong to
+  """
+  partnerId: BigInt
+
   """Role codes. Empty for customers who registered themselves"""
   roles: [String!]!
   username: String!
@@ -1274,6 +1279,11 @@ type Mutation {
 
   """The customer's explicit choice of a suggested part"""
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
+
+  """
+  A quotation in force becomes an order (CONFIRMED) with the quoted prices and rate. Expired: CONFLICT on validUntil with requote true
+  """
+  convertQuoteToOrder(publicId: String!): Sale!
   createAuditLog(data: AuditLogCreateInput!): AuditLog!
   createCar(data: CarCreateInput!): Car!
   createCarBrand(data: CarBrandCreateInput!): CarBrand!
@@ -1296,7 +1306,11 @@ type Mutation {
   createPOS(data: POSCreateInput!): POS!
   createPOSSession(data: POSSessionCreateInput!): POSSession!
   createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
-  createPartner(data: PartnerCreateInput!): Partner!
+
+  """
+  Audited. Credit limit, payment term and price list need partners.credit.update
+  """
+  createPartner(input: PartnerCreateInput!): Partner!
   createPayment(data: PaymentCreateInput!): Payment!
   createPaymentMethod(data: PaymentMethodCreateInput!): PaymentMethod!
   createPaymentPartial(data: PaymentPartialCreateInput!): PaymentPartial!
@@ -1357,6 +1371,10 @@ type Mutation {
   deletePOS(id: BigInt!): POS!
   deletePOSSession(id: BigInt!): POSSession!
   deletePOSSessionLine(id: BigInt!): POSSessionLine!
+
+  """
+  Only when nothing refers to it (CONFLICT otherwise: deactivate it). Audited
+  """
   deletePartner(id: BigInt!): Partner!
   deletePayment(id: BigInt!): Payment!
   deletePaymentMethod(id: BigInt!): PaymentMethod!
@@ -1472,9 +1490,23 @@ type Mutation {
   requestPasswordReset(email: String!): Boolean!
 
   """
+  Prices with the customer's list and the official rate in force, frozen on the lines; valid QUOTE_VALIDITY_DAYS days. Reserves no stock. Idempotent by publicId
+  """
+  requestQuote(input: RequestQuoteInput!): Sale!
+
+  """
   Step 1 of the upload: a presigned PUT for one PDF of contentLength bytes (up to SOURCE_MAX_BYTES), valid 15 minutes
   """
   requestTechnicalSourceUpload(contentLength: Int): TechnicalSourceUploadTicket!
+
+  """
+  A new quotation with the same customer and lines at today's prices and rate
+  """
+  requote(
+    """UUIDv7 of the new quotation"""
+    newPublicId: String
+    publicId: String!
+  ): Sale!
 
   """
   Re-sends the email confirmation link if the account exists and is unverified (always returns true)
@@ -1519,11 +1551,20 @@ type Mutation {
   updateKnowledgeChunk(data: KnowledgeChunkUpdateInput!, id: BigInt!): KnowledgeChunk!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
   updateManufacturer(data: ManufacturerUpdateInput!, id: BigInt!): Manufacturer!
+
+  """
+  The signed-in user edits their own contact data, tax id and marketing consent. Audited
+  """
+  updateMyPartner(input: MyPartnerUpdateInput!): Partner!
   updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
   updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
   updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
   updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
-  updatePartner(data: PartnerUpdateInput!, id: BigInt!): Partner!
+
+  """
+  Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it
+  """
+  updatePartner(id: BigInt!, input: PartnerUpdateInput!): Partner!
   updatePayment(data: PaymentUpdateInput!, id: BigInt!): Payment!
   updatePaymentMethod(data: PaymentMethodUpdateInput!, id: BigInt!): PaymentMethod!
   updatePaymentPartial(data: PaymentPartialUpdateInput!, id: BigInt!): PaymentPartial!
@@ -1587,6 +1628,16 @@ type Mutation {
 
   """Confirms a user email address using the one-time verification token"""
   verifyEmail(token: String!): Boolean!
+}
+
+"""What a user may change on their own partner record"""
+input MyPartnerUpdateInput {
+  acceptsMarketingContact: Boolean
+  address: String
+  email: String
+  name: String
+  phone: String
+  taxId: String
 }
 
 type NotificationLog {
@@ -1887,47 +1938,61 @@ type Partner {
   supplierConditions: String
   supplierLeadTimeDays: Int
 
-  """RIF o Cédula"""
-  taxId: String!
+  """
+  RIF o Cédula; nulo en la ficha creada al registrar un usuario hasta que se completa (GC-04)
+  """
+  taxId: String
   updatedAt: DateTime!
   users(skip: Int, take: Int): [User!]!
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
+"""
+Shared, customer and supplier fields of a partner. Fields of a side the partner does not have are refused
+"""
 input PartnerCreateInput {
   acceptsMarketingContact: Boolean
   address: String
-  creditLimitUsd: Decimal
 
-  """Saldo deudor acumulado"""
-  currentBalanceUsd: Decimal
+  """Customers only, USD with 2 decimals; needs partners.credit.update"""
+  creditLimitUsd: String
 
-  """
-  Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)
-  """
-  customerCategory: CustomerCategory
+  """Customers only: PARTICULAR, WORKSHOP_MECHANIC or FLEET"""
+  customerCategory: String
   email: String
   isActive: Boolean
-  marketingConsentUpdatedAt: DateTime
-  name: String!
+  name: String
 
-  """customers (1) and suppliers (2)"""
-  partnerType: PartnerType!
+  """CUSTOMER, SUPPLIER or BOTH"""
+  partnerType: String
+
+  """Needs partners.credit.update"""
   paymentTermId: BigInt
   phone: String
 
-  """
-  v2.4: lista asignada a este cliente; si es nula se usa la lista de su customer_category
-  """
+  """Customers only; needs partners.credit.update"""
   priceListId: BigInt
 
-  """UUIDv7"""
-  publicId: String
+  """Suppliers only, up to 2000 characters"""
   supplierConditions: String
+
+  """Suppliers only, 0 to 365"""
   supplierLeadTimeDays: Int
 
-  """RIF o Cédula"""
-  taxId: String!
+  """
+  RIF or cédula: V, E, J, P or G and 5 to 10 digits. Separators are removed
+  """
+  taxId: String
+}
+
+input PartnerFilter {
+  isActive: Boolean
+
+  """CUSTOMER (customers and BOTH), SUPPLIER (suppliers and BOTH) or BOTH"""
+  partnerType: String
+
+  """Part of the name, tax id or email"""
+  search: String
 }
 
 enum PartnerType {
@@ -1936,47 +2001,40 @@ enum PartnerType {
   SUPPLIER
 }
 
+"""Only the fields sent change; null clears an optional field"""
 input PartnerUpdateInput {
   acceptsMarketingContact: Boolean
   address: String
-  creditLimitUsd: Decimal
-  currentBalanceUsd: Decimal
-  customerCategory: CustomerCategory
-  email: String
-  isActive: Boolean
-  marketingConsentUpdatedAt: DateTime
-  name: String
-  partnerType: PartnerType
-  paymentTermId: BigInt
-  phone: String
-  priceListId: BigInt
-  supplierConditions: String
-  supplierLeadTimeDays: Int
-  taxId: String
-}
 
-"""Equality filter; the given fields are combined with AND"""
-input PartnerWhereInput {
-  acceptsMarketingContact: Boolean
-  address: String
-  createdAt: DateTime
-  creditLimitUsd: Decimal
-  currentBalanceUsd: Decimal
-  customerCategory: CustomerCategory
+  """Customers only, USD with 2 decimals; needs partners.credit.update"""
+  creditLimitUsd: String
+
+  """Customers only: PARTICULAR, WORKSHOP_MECHANIC or FLEET"""
+  customerCategory: String
   email: String
-  id: BigInt
   isActive: Boolean
-  marketingConsentUpdatedAt: DateTime
   name: String
-  partnerType: PartnerType
+
+  """CUSTOMER, SUPPLIER or BOTH"""
+  partnerType: String
+
+  """Needs partners.credit.update"""
   paymentTermId: BigInt
   phone: String
+
+  """Customers only; needs partners.credit.update"""
   priceListId: BigInt
-  publicId: String
+
+  """Suppliers only, up to 2000 characters"""
   supplierConditions: String
+
+  """Suppliers only, 0 to 365"""
   supplierLeadTimeDays: Int
+
+  """
+  RIF or cédula: V, E, J, P or G and 5 to 10 digits. Separators are removed
+  """
   taxId: String
-  updatedAt: DateTime
 }
 
 type Payment {
@@ -3480,8 +3538,21 @@ type Query {
   """The signed-in user. Requires a bearer access token"""
   me: Me!
 
+  """The partner record of the signed-in user"""
+  myPartner: Partner
+
   """Effective permissions of the signed-in user with wildcards expanded"""
   myPermissions: [String!]!
+
+  """
+  Quotations of the signed-in customer, newest first, expired ones included
+  """
+  myQuotes(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
   notificationLog(id: BigInt!): NotificationLog
   notificationLogs(
     skip: Int
@@ -3492,14 +3563,16 @@ type Query {
   ): [NotificationLog!]!
   notificationLogsCount(where: NotificationLogWhereInput): Int!
   partner(id: BigInt!): Partner
+
+  """By name"""
   partners(
+    filter: PartnerFilter
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: PartnerWhereInput
   ): [Partner!]!
-  partnersCount(where: PartnerWhereInput): Int!
+  partnersCount(filter: PartnerFilter): Int!
   payment(id: BigInt!): Payment
   paymentMethod(id: BigInt!): PaymentMethod
   paymentMethods(
@@ -3687,6 +3760,19 @@ type Query {
 
   """What is still to be received on a purchase order"""
   purchaseReceiptPreview(purchasePublicId: ID!): [ReceiptPreviewLine!]!
+
+  """A quotation (or the order it became). Someone else's answers NOT_FOUND"""
+  quote(publicId: String!): Sale!
+
+  """Every quotation, newest first (staff)"""
+  quotes(
+    customerId: BigInt
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
+  quotesCount(customerId: BigInt): Int!
 
   """History, newest first, future rates included"""
   rates(
@@ -3883,6 +3969,15 @@ type Query {
     where: WarrantyClaimWhereInput
   ): [WarrantyClaim!]!
   warrantyClaimsCount(where: WarrantyClaimWhereInput): Int!
+}
+
+input QuoteLineInput {
+  productId: BigInt
+
+  """
+  Above 0, up to 3 decimals, e.g. "2" or "1.5"
+  """
+  qty: String
 }
 
 """
@@ -4163,6 +4258,25 @@ type RepositionSuggestion {
   warehouseId: BigInt!
 }
 
+"""Prices always come from the server: the client never sends them"""
+input RequestQuoteInput {
+  """
+  WEB (default for customers), MOBILE or COUNTER (staff only, their default)
+  """
+  channel: String
+
+  """
+  Customer partner. Only staff with sales.quote.create choose it; customers quote for themselves
+  """
+  customerId: BigInt
+
+  """1 to 100 lines, each product once"""
+  lines: [QuoteLineInput!]
+
+  """UUIDv7 made by the client; the same value returns the same quotation"""
+  publicId: String
+}
+
 enum ReservationStatus {
   ACTIVE
   CONSUMED
@@ -4257,6 +4371,9 @@ type Sale {
 
   """UUIDv7 generado por el cliente; también es la clave de idempotencia"""
   publicId: String!
+
+  """For a quotation: whether its validity is over. Null for orders"""
+  quoteExpired: Boolean
   rate: Rate!
   rateId: BigInt!
   saleLines(skip: Int, take: Int): [SaleLine!]!
@@ -5378,7 +5495,9 @@ type User {
   notificationLogs(skip: Int, take: Int): [NotificationLog!]!
   partner: Partner
 
-  """Vinculado si es un cliente/taller con acceso web/móvil"""
+  """
+  Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)
+  """
   partnerId: BigInt
   paymentsAsReportedBy(skip: Int, take: Int): [Payment!]!
   paymentsAsVerifiedBy(skip: Int, take: Int): [Payment!]!
@@ -5426,7 +5545,9 @@ input UserCreateInput {
   fullName: String!
   isActive: Boolean
 
-  """Vinculado si es un cliente/taller con acceso web/móvil"""
+  """
+  Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)
+  """
   partnerId: BigInt
 
   """UUIDv7"""

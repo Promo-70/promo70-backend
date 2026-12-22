@@ -11,7 +11,7 @@ import {
   SOURCE_DISK,
   SOURCE_SIGNER_DISK,
 } from './../src/storage/storage.options.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // PL-19 phase 1: PRODUCTS template imports against the Dev database, with files in memory.
 describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
@@ -152,7 +152,7 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: users } },
       });
-      await prisma.user.deleteMany({ where: { id: { in: users } } });
+      await deleteUsersWithPartners(prisma, users);
     }
     await app?.close();
   }, 120_000);

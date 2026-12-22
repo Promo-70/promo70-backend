@@ -39,6 +39,9 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'imports.prices.create',
   'imports.partners.create',
   'imports.stock.create',
+  'partners.credit.update',
+  'sales.quote.read',
+  'sales.quote.create',
 ] as const;
 
 @Injectable()

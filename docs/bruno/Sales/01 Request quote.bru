@@ -1,0 +1,40 @@
+meta {
+  name: Request quote
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RequestQuote($input: RequestQuoteInput!) {
+    requestQuote(input: $input) { publicId orderNumber status channel customerId validUntil quoteExpired exchangeRateVes subtotalUsd totalUsd totalVes rate { rateValue effectiveDate } saleLines { productId qty unitPriceUsd unitPriceVes subtotalUsd subtotalVes } }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{quotePublicId}}",
+      "lines": [{ "productId": "{{productId}}", "qty": "2" }]
+    }
+  }
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("quotePublicId")) bru.setEnvVar("quotePublicId", require("crypto").randomUUID());
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

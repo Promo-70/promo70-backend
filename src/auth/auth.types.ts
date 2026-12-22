@@ -1,4 +1,5 @@
 import { Field, InputType, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+import { BigIntScalar } from '../graphql/scalars.js';
 
 export enum AuthClient {
   WEB = 'WEB',
@@ -61,6 +62,12 @@ export class Me {
 
   @Field(() => [String], { description: 'Role codes. Empty for customers who registered themselves' })
   roles!: string[];
+
+  @Field(() => BigIntScalar, {
+    nullable: true,
+    description: 'Partner record of the user (GC-04): the customer their quotes and orders belong to',
+  })
+  partnerId!: bigint | null;
 }
 
 @ObjectType({ description: 'Account created pending email confirmation' })

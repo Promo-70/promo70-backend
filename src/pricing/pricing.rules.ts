@@ -14,6 +14,8 @@ export interface ListRecord {
 
 /** An exception of a list, for a product or a category. Exactly one of fixedPriceUsd / adjustmentPct is set. */
 export interface RuleRecord {
+  /** PriceListRule.id, recorded on quotation lines (SaleLine.price_list_rule_id). */
+  id?: bigint;
   productId: bigint | null;
   productCategoryId: bigint | null;
   minQty: string;
@@ -92,31 +94,38 @@ const fromRule = (rule: RuleRecord, base: Prisma.Decimal) =>
  *
  * `categoryIds` is the product's category followed by its ancestors, nearest first.
  */
-export function listPrice(input: {
+export function listPrice(input: ListPriceInput): Prisma.Decimal {
+  return listPriceDetail(input).price;
+}
+
+export interface ListPriceInput {
   basePrice: string;
   list: ListRecord | null;
   rules: RuleRecord[];
   categoryIds: bigint[];
   qty: Prisma.Decimal;
   productId: bigint;
-}): Prisma.Decimal {
+}
+
+/** listPrice plus the rule it applied (null for the base price or the list's general percentage). */
+export function listPriceDetail(input: ListPriceInput): { price: Prisma.Decimal; rule: RuleRecord | null } {
   const base = new Prisma.Decimal(input.basePrice);
-  if (!input.list) return money(base);
+  if (!input.list) return { price: money(base), rule: null };
 
   const productRule = pickRule(
     input.rules.filter((r) => r.productId === input.productId),
     input.qty,
   );
-  if (productRule) return fromRule(productRule, base);
+  if (productRule) return { price: fromRule(productRule, base), rule: productRule };
 
   for (const categoryId of input.categoryIds) {
     const rule = pickRule(
       input.rules.filter((r) => r.productCategoryId === categoryId),
       input.qty,
     );
-    if (rule) return fromRule(rule, base);
+    if (rule) return { price: fromRule(rule, base), rule };
   }
-  return adjust(base, input.list.defaultAdjustmentPct);
+  return { price: adjust(base, input.list.defaultAdjustmentPct), rule: null };
 }
 
 /**
