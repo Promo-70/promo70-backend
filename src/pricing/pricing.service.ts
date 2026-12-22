@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { notFoundError } from '../common/errors.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { RateService } from './rate.service.js';
 import {
   PRICING_REPOSITORY,
+  type CustomerLists,
   type PricedProduct,
   type PricingRepository,
 } from './pricing.repository.js';
@@ -10,6 +12,7 @@ import {
   inForce,
   type ListRecord,
   listPrice,
+  listPriceDetail,
   quantity,
   type Quote,
   type QuoteRate,
@@ -73,15 +76,39 @@ export class PricingService {
     });
   }
 
+  /**
+   * USD price of a product for a customer (partner) and quantity, with the list and rule applied, for
+   * quotations (GC-04). Null when the product does not exist or is inactive.
+   */
+  async priceForCustomer(
+    partnerId: bigint,
+    productId: bigint,
+    qty: Prisma.Decimal,
+    now = new Date(),
+  ): Promise<{ usd: Prisma.Decimal; priceListId: bigint | null; priceListRuleId: bigint | null } | null> {
+    const product = await this.repo.findProductById(productId);
+    if (!product) return null;
+    const lists = await this.repo.findPartnerLists(partnerId);
+    const list = pickList(lists, now);
+    const categoryIds = list ? await this.repo.findCategoryPath(product.categoryId) : [];
+    const rules = list ? await this.repo.findRules(list.id, product.id, categoryIds) : [];
+    const { price, rule } = listPriceDetail({
+      basePrice: product.priceUsd,
+      list,
+      rules,
+      categoryIds,
+      qty,
+      productId: product.id,
+    });
+    return { usd: price, priceListId: list?.id ?? null, priceListRuleId: rule?.id ?? null };
+  }
+
   /** The partner's own list, or else the list of its customer category; each only when active and in force. */
   private async customerList(
     userId: bigint,
     now: Date,
   ): Promise<ListRecord | null> {
-    const lists = await this.repo.findCustomerLists(userId);
-    if (!lists) return null;
-    if (inForce(lists.assigned, now)) return lists.assigned;
-    return inForce(lists.byCategory, now) ? lists.byCategory : null;
+    return pickList(await this.repo.findCustomerLists(userId), now);
   }
 
   private async rateAt(at?: Date): Promise<QuoteRate | null> {
@@ -93,4 +120,11 @@ export class PricingService {
       }
     );
   }
+}
+
+/** The partner's own list, or else the list of its customer category; each only when active and in force. */
+function pickList(lists: CustomerLists | null, now: Date): ListRecord | null {
+  if (!lists) return null;
+  if (inForce(lists.assigned, now)) return lists.assigned;
+  return inForce(lists.byCategory, now) ? lists.byCategory : null;
 }

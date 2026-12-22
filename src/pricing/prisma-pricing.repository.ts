@@ -43,16 +43,27 @@ export class PrismaPricingRepository implements PricingRepository {
     );
   }
 
+  async findProductById(id: bigint): Promise<PricedProduct | null> {
+    const row = await this.prisma.product.findFirst({
+      where: { id, isActive: true },
+      select: { id: true, priceUsd: true, categoryId: true },
+    });
+    return row && { id: row.id, priceUsd: row.priceUsd.toString(), categoryId: row.categoryId };
+  }
+
   async findCustomerLists(userId: bigint): Promise<CustomerLists | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: {
-        partner: {
-          select: { customerCategory: true, priceList: { select: LIST } },
-        },
-      },
+      select: { partnerId: true },
     });
-    const partner = user?.partner;
+    return user?.partnerId ? this.findPartnerLists(user.partnerId) : null;
+  }
+
+  async findPartnerLists(partnerId: bigint): Promise<CustomerLists | null> {
+    const partner = await this.prisma.partner.findUnique({
+      where: { id: partnerId },
+      select: { customerCategory: true, priceList: { select: LIST } },
+    });
     if (!partner) return null;
     const byCategory = partner.customerCategory
       ? await this.prisma.priceList.findUnique({
@@ -88,6 +99,7 @@ export class PrismaPricingRepository implements PricingRepository {
         OR: [{ productId }, { productCategoryId: { in: categoryIds } }],
       },
       select: {
+        id: true,
         productId: true,
         productCategoryId: true,
         minQty: true,
@@ -96,6 +108,7 @@ export class PrismaPricingRepository implements PricingRepository {
       },
     });
     return rows.map((r) => ({
+      id: r.id,
       productId: r.productId,
       productCategoryId: r.productCategoryId,
       minQty: r.minQty.toString(),

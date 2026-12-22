@@ -11,7 +11,7 @@ import { isPublicCoordinate } from './../src/rbac/public-routes.js';
 import { RbacEngine } from './../src/rbac/rbac.engine.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
 import { asUser } from './../src/rbac/testing/rbac-test.helpers.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 describe('RBAC engine (e2e)', { timeout: 120_000 }, () => {
   let app: INestApplication<App>;
@@ -54,7 +54,7 @@ describe('RBAC engine (e2e)', { timeout: 120_000 }, () => {
     const user = await prisma.user.findUnique({ where: { username }, select: { id: true } });
     if (user) {
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await deleteUsersWithPartners(prisma, [user.id]);
     }
     await app.close();
   });
@@ -180,7 +180,7 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
 
     adminToken = await registerWithRole(usernames[0], 'ADMIN');
     vendedorToken = await registerWithRole(usernames[1], 'VENDEDOR');
-  });
+  }, 120_000);
 
   afterAll(async () => {
     const users = await prisma.user.findMany({ where: { username: { in: usernames } }, select: { id: true } });
@@ -188,10 +188,10 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
     if (ids.length) {
       await prisma.userRole.deleteMany({ where: { userId: { in: ids } } });
       await prisma.userSecurity.deleteMany({ where: { userId: { in: ids } } });
-      await prisma.user.deleteMany({ where: { id: { in: ids } } });
+      await deleteUsersWithPartners(prisma, ids);
     }
     await app.close();
-  });
+  }, 120_000);
 
   it('grants ADMIN full access and restricts VENDEDOR to seeded permissions', async () => {
     expect((await gql(`{ carBrands(take: 1) { id } }`, adminToken)).errors).toBeUndefined();
@@ -238,7 +238,7 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
     } finally {
       await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await deleteUsersWithPartners(prisma, [user.id]);
     }
   });
 
@@ -349,7 +349,7 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
       await prisma.userRole.deleteMany({ where: { OR: [{ userId: targetUser.id }, { roleId: tempRole.id }] } });
       await prisma.role.deleteMany({ where: { id: tempRole.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: targetUser.id } });
-      await prisma.user.deleteMany({ where: { id: targetUser.id } });
+      await deleteUsersWithPartners(prisma, [targetUser.id]);
     }
   });
 });
@@ -407,7 +407,7 @@ describe('RBAC Redis outage fallback (e2e)', { timeout: 120_000 }, () => {
     if (user) {
       await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await deleteUsersWithPartners(prisma, [user.id]);
     }
     await app.close();
   });

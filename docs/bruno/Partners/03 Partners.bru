@@ -1,0 +1,30 @@
+meta {
+  name: Partners
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query Partners {
+    partners(filter: { partnerType: "CUSTOMER", search: "taller" }, take: 20) {
+      id taxId name partnerType customerCategory creditLimitUsd isActive
+    }
+    partnersCount(filter: { partnerType: "CUSTOMER", search: "taller" })
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

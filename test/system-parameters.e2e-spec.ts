@@ -6,7 +6,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 import { SystemParameterService } from './../src/system-parameters/system-parameters.service.js';
 
 // PL-17: business parameters and the warranty coverage of a category.
@@ -130,7 +130,7 @@ describe('Business parameters (e2e, PL-17)', { timeout: 120_000 }, () => {
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },
       });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteUsersWithPartners(prisma, userIds);
     }
     await app?.close();
   }, 120_000);

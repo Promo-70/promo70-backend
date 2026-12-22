@@ -6,7 +6,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RbacService } from './../src/rbac/rbac.service.js';
-import { registerVerifiedUser } from './helpers/auth-e2e.helper.js';
+import { registerVerifiedUser, deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 
 // SE-05: reposition suggestions and purchase orders against the Dev database.
 describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
@@ -200,7 +200,7 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },
       });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteUsersWithPartners(prisma, userIds);
     }
     await app?.close();
   }, 120_000);

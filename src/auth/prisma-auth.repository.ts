@@ -18,6 +18,7 @@ const ACCOUNT_SELECT = {
   email: true,
   fullName: true,
   isActive: true,
+  partnerId: true,
   userSecurity: {
     select: {
       passwordHash: true,
@@ -37,6 +38,7 @@ type AccountRow = {
   email: string;
   fullName: string;
   isActive: boolean;
+  partnerId: bigint | null;
   userSecurity: {
     passwordHash: string;
     failedAttempts: number;
@@ -345,5 +347,6 @@ function toAccount(row: AccountRow): AuthAccount {
     emailVerifiedAt: row.userSecurity?.emailVerifiedAt ?? null,
     passwordUpdatedAt: row.userSecurity?.passwordUpdatedAt ?? null,
     roles: row.userRolesAsUser.map((r) => r.role.code),
+    partnerId: row.partnerId,
   };
 }

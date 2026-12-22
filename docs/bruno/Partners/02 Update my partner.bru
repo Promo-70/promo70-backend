@@ -1,0 +1,29 @@
+meta {
+  name: Update my partner
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation UpdateMyPartner {
+    updateMyPartner(input: { taxId: "V-12.345.678", phone: "0414-0000000", address: "Valencia" }) {
+      id taxId phone address
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

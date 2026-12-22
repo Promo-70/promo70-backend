@@ -1,0 +1,28 @@
+meta {
+  name: My partner
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyPartner {
+    me { partnerId }
+    myPartner { id taxId name email phone address partnerType customerCategory creditLimitUsd currentBalanceUsd }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

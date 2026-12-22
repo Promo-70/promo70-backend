@@ -1,0 +1,33 @@
+meta {
+  name: Delete partner
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation DeletePartner($id: BigInt!) {
+    deletePartner(id: $id) { id }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{partnerId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

@@ -42,7 +42,7 @@ export class User {
   @Field(() => String, { name: "publicId", description: "UUIDv7" })
   publicId!: string;
 
-  @Field(() => BigIntScalar, { name: "partnerId", nullable: true, description: "Vinculado si es un cliente/taller con acceso web/móvil" })
+  @Field(() => BigIntScalar, { name: "partnerId", nullable: true, description: "Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)" })
   partnerId?: bigint | null;
 
   @Field(() => String, { name: "username" })
@@ -546,8 +546,8 @@ export class Partner {
   @Field(() => String, { name: "publicId", description: "UUIDv7" })
   publicId!: string;
 
-  @Field(() => String, { name: "taxId", description: "RIF o Cédula" })
-  taxId!: string;
+  @Field(() => String, { name: "taxId", nullable: true, description: "RIF o Cédula; nulo en la ficha creada al registrar un usuario hasta que se completa (GC-04)" })
+  taxId?: string | null;
 
   @Field(() => String, { name: "name" })
   name!: string;

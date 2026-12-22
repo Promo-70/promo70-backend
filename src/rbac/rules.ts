@@ -78,6 +78,26 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.approveImportBatch': ['imports.batch.approve'],
   'Mutation.rejectImportBatch': ['imports.batch.approve'],
 
+  // Partners (GC-04): staff CRUD; every user reads and edits their own record
+  'Query.partners': [P.partners.partner.read],
+  'Query.partnersCount': [P.partners.partner.read],
+  'Query.partner': [P.partners.partner.read],
+  'Mutation.createPartner': [P.partners.partner.create],
+  'Mutation.updatePartner': [P.partners.partner.update],
+  'Mutation.deletePartner': [P.partners.partner.delete],
+  'Query.myPartner': ANY_AUTHENTICATED,
+  'Mutation.updateMyPartner': ANY_AUTHENTICATED,
+
+  // Quotations (GC-04): customers work with their own (the service filters by partner);
+  // staff need sales.quote.read to see all and sales.quote.create to quote or convert for a customer
+  'Query.myQuotes': ANY_AUTHENTICATED,
+  'Query.quote': ANY_AUTHENTICATED,
+  'Mutation.requestQuote': ANY_AUTHENTICATED,
+  'Mutation.convertQuoteToOrder': ANY_AUTHENTICATED,
+  'Mutation.requote': ANY_AUTHENTICATED,
+  'Query.quotes': ['sales.quote.read'],
+  'Query.quotesCount': ['sales.quote.read'],
+
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
   'Mutation.registerRate': ['pricing.rate.register'],

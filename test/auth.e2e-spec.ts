@@ -9,6 +9,7 @@ import { AppModule } from './../src/app.module.js';
 import { hashVerificationToken } from './../src/auth/auth.service.js';
 import { SessionActivityService } from './../src/auth/session-activity.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { deleteUsersWithPartners } from './helpers/auth-e2e.helper.js';
 import { REDIS_CLIENT } from './../src/redis/redis.module.js';
 
 // Runs against the database in DATABASE_URL (and Redis when REDIS_URL is set) and cleans up its test users.
@@ -86,7 +87,7 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
       await prisma.auditLog.deleteMany({ where: { entityPublicId: user.publicId } });
       await prisma.userToken.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await deleteUsersWithPartners(prisma, [user.id]);
     }
     if (redis) {
       for (const publicId of createdUserPublicIds) {

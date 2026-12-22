@@ -127,7 +127,9 @@ export type LockableTable =
   | 'ProductEquivalence'
   | 'ProductCompatibility'
   | 'Rate'
-  | 'TechnicalSource';
+  | 'TechnicalSource'
+  | 'Partner'
+  | 'Sale';
 
 /**
  * Locks a row until the transaction ends, so the "before" value written to the audit log is the one

@@ -11,6 +11,8 @@ export interface AuthUser {
   passwordUpdatedAt?: Date | null;
   /** Role codes, e.g. VENDEDOR. Empty for customers who registered themselves. */
   roles: string[];
+  /** The user's partner record (GC-04): the customer their quotes and orders belong to. */
+  partnerId?: bigint | null;
 }
 
 /** A user with the credential data sign-in needs. */

@@ -1,0 +1,25 @@
+meta {
+  name: Partners
+  seq: 14
+}
+
+docs {
+  # Partners (GC-04)
+
+  A partner is a customer, a supplier or both (`partnerType`: CUSTOMER, SUPPLIER, BOTH).
+
+  - **Customer fields:** `customerCategory` (picks the price list), `priceListId`, `creditLimitUsd`, and the balance sales build (`currentBalanceUsd`, read only).
+  - **Supplier fields:** `supplierLeadTimeDays`, `supplierConditions`.
+  - **Shared:** tax id, name, contact data, `paymentTermId`, marketing consent, `isActive`.
+
+  Fields of a side the partner does not have are refused; changing the type clears them, and is refused while sales or a balance (customer) or purchases and reposition rules (supplier) need that side.
+
+  **Every user has a partner record.** A database trigger creates it when the user is inserted (register, admin, seeds): a CUSTOMER with the user's name and email and no tax id. The user completes it with `updateMyPartner`; `me { partnerId }` points to it.
+
+  | Operation | Permission |
+  |---|---|
+  | `partners`, `partnersCount`, `partner` | `partners.partner.read` |
+  | `createPartner`, `updatePartner` | `partners.partner.create` / `update`; credit limit, payment term and price list also need `partners.credit.update` (GERENTE, ADMIN) |
+  | `deletePartner` | `partners.partner.delete`; only when nothing refers to it |
+  | `myPartner`, `updateMyPartner` | any signed-in user, own record only |
+}

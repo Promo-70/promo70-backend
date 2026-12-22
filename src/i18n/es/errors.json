@@ -116,5 +116,21 @@
       "FORBIDDEN": "No tienes permiso para cambiar este valor.",
       "CONFLICT": "El cambio no es compatible con los datos actuales."
     }
+  },
+  "partners": {
+    "inUse": "El partner tiene registros asociados y no se puede eliminar: desactívalo.",
+    "hasSales": "El partner tiene ventas o saldo como cliente: no puede dejar de ser cliente.",
+    "hasPurchases": "El partner tiene compras o reglas de reposición como proveedor: no puede dejar de ser proveedor.",
+    "creditForbidden": "No tienes permiso para cambiar el crédito, la condición de pago ni la lista de precios.",
+    "taxIdTaken": "Ya existe un partner con ese RIF o cédula."
+  },
+  "sales": {
+    "quoteExpired": "La cotización venció el {validUntil}. Solicita una nueva cotización.",
+    "notQuotation": "La venta ya no es una cotización.",
+    "priceRequired": "El producto no tiene precio autorizado: consulte con un vendedor.",
+    "noRate": "No hay tasa oficial vigente: no se puede cotizar en bolívares.",
+    "customerInactive": "El cliente está inactivo.",
+    "notCustomer": "El partner no es un cliente.",
+    "noPartner": "Tu usuario no tiene ficha de cliente."
   }
 }

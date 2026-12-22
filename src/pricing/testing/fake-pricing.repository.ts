@@ -17,8 +17,17 @@ export class FakePricingRepository implements PricingRepository {
     return Promise.resolve(this.products.get(publicId) ?? null);
   }
 
+  findProductById(id: bigint) {
+    return Promise.resolve([...this.products.values()].find((p) => p.id === id) ?? null);
+  }
+
   findCustomerLists(userId: bigint) {
     return Promise.resolve(this.customers.get(userId) ?? null);
+  }
+
+  /** Partner lists share the `customers` map, keyed by partner id. */
+  findPartnerLists(partnerId: bigint) {
+    return Promise.resolve(this.customers.get(partnerId) ?? null);
   }
 
   findCategoryPath(categoryId: bigint) {

@@ -211,7 +211,7 @@ Enum ImportStatus {
 Table User {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  partner_id bigint [ref: > Partner.id, null, note: 'Vinculado si es un cliente/taller con acceso web/móvil']
+  partner_id bigint [ref: > Partner.id, null, note: 'Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)']
   username varchar(100) [unique, not null]
   email varchar(150) [unique, not null]
   full_name varchar(200) [not null]
@@ -474,7 +474,7 @@ Table Tax {
 Table Partner {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  tax_id varchar(30) [unique, not null, note: 'RIF o Cédula']
+  tax_id varchar(30) [unique, note: 'RIF o Cédula; nulo en la ficha creada al registrar un usuario hasta que se completa (GC-04)']
   name varchar(200) [not null]
   partner_type PartnerType [not null, note: 'customers (1) and suppliers (2)']
   customer_category CustomerCategory [default: 'PARTICULAR', note: 'Relevante para perfiles móviles (4.1) y para elegir la lista de precios por defecto (v2.4)']

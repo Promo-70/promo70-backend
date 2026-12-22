@@ -1,0 +1,37 @@
+meta {
+  name: Convert expired quote
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ConvertExpired($publicId: String!) {
+    convertQuoteToOrder(publicId: $publicId) { publicId status }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{expiredQuotePublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq CONFLICT
+  res.body.errors[0].extensions.details.requote: eq true
+}
+
+docs {
+  An expired quotation answers CONFLICT on `validUntil` with `requote: true`. Call `requote(publicId, newPublicId)` to quote the same lines at today's prices.
+}
