@@ -23,6 +23,12 @@ export interface AuditActor {
   traceId: string;
 }
 
+/** Actor of automatic system tasks (reservation expiry): the audit row gets a null user. */
+export interface SystemActor {
+  userId: null;
+  traceId: string;
+}
+
 export interface AuditEntry {
   action: AuditAction;
   /** Table affected, e.g. Product, ProductCompatibility. */
@@ -43,13 +49,21 @@ export const AUDIT_RECORDER = Symbol('AUDIT_RECORDER');
  * PL-03 replaces the implementation (AuditService); callers keep this contract.
  */
 export interface AuditRecorder {
-  record(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void>;
+  record(
+    actor: AuditActor | SystemActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void>;
 }
 
 /** Inserts into AuditLog (insert only, RNF-02). */
 @Injectable()
 export class PrismaAuditRecorder implements AuditRecorder {
-  async record(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void> {
+  async record(
+    actor: AuditActor | SystemActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void> {
     await tx.auditLog.create({
       data: {
         userId: actor.userId,

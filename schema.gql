@@ -1281,7 +1281,7 @@ type Mutation {
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
   """
-  A quotation in force becomes an order (CONFIRMED) with the quoted prices and rate. Expired: CONFLICT on validUntil with requote true
+  A quotation in force becomes an order (pickup) with the quoted prices and rate, and its units are reserved. Expired: CONFLICT on validUntil with requote true
   """
   convertQuoteToOrder(publicId: String!): Sale!
   createAuditLog(data: AuditLogCreateInput!): AuditLog!
@@ -1344,7 +1344,6 @@ type Mutation {
   createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
   createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
-  createStockReservation(data: StockReservationCreateInput!): StockReservation!
   createSupervisedPractice(data: SupervisedPracticeCreateInput!): SupervisedPractice!
   createSyncQueueLog(data: SyncQueueLogCreateInput!): SyncQueueLog!
   createTax(data: TaxCreateInput!): Tax!
@@ -1416,7 +1415,6 @@ type Mutation {
   deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
   deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
   deleteStockLocation(id: BigInt!): StockLocation!
-  deleteStockReservation(id: BigInt!): StockReservation!
   deleteSupervisedPractice(id: BigInt!): SupervisedPractice!
   deleteSyncQueueLog(id: BigInt!): SyncQueueLog!
   deleteTax(id: BigInt!): Tax!
@@ -1446,6 +1444,11 @@ type Mutation {
 
   """Signs out all sessions of the signed-in user across every device"""
   logoutAll: Boolean!
+
+  """
+  Places an order and reserves its units for RESERVATION_TTL_MINUTES. Not enough stock: CONFLICT on lines.<i>.qty. Idempotent by publicId
+  """
+  placeOrder(input: PlaceOrderInput!): Sale!
 
   """
   Needs the newest run with at least 18 of 20 hits. Retires the source it replaces and its fragments. Audited
@@ -1478,6 +1481,11 @@ type Mutation {
 
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
+
+  """
+  Reports a payment of an order with its receipt. It stays REPORTED: the order is not paid until finance verifies it. Idempotent by publicId
+  """
+  reportPayment(input: ReportPaymentInput!): Payment!
 
   """
   Step 1: a presigned PUT for one CSV of contentLength bytes (up to IMPORT_MAX_BYTES), valid 15 minutes
@@ -1603,7 +1611,6 @@ type Mutation {
   updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
   updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
   updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
-  updateStockReservation(data: StockReservationUpdateInput!, id: BigInt!): StockReservation!
   updateSupervisedPractice(data: SupervisedPracticeUpdateInput!, id: BigInt!): SupervisedPractice!
 
   """Lead time and purchase conditions of a supplier. Audited"""
@@ -2402,6 +2409,38 @@ enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   OUTGOING_SALE
+}
+
+"""
+An online order from lines or from a quotation in force. Prices and rate always come from the server
+"""
+input PlaceOrderInput {
+  """
+  Who may receive or collect it; required for DELIVERY, up to 150 characters
+  """
+  authorizedReceiver: String
+
+  """WEB (default) or MOBILE"""
+  channel: String
+
+  """Required for DELIVERY, up to 500 characters"""
+  deliveryAddress: String
+
+  """PICKUP (default) or DELIVERY"""
+  deliveryType: String
+
+  """1 to 100 lines, each product once (without quotePublicId)"""
+  lines: [QuoteLineInput!]
+
+  """
+  UUIDv7 made by the client; the same value returns the same order. Not used with quotePublicId: the order keeps the quotation publicId
+  """
+  publicId: String
+
+  """
+  Quotation in force to turn into the order, with its prices and rate. Leave lines empty
+  """
+  quotePublicId: String
 }
 
 """
@@ -3538,6 +3577,14 @@ type Query {
   """The signed-in user. Requires a bearer access token"""
   me: Me!
 
+  """Orders of the signed-in customer, newest first"""
+  myOrders(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
+
   """The partner record of the signed-in user"""
   myPartner: Partner
 
@@ -3562,6 +3609,24 @@ type Query {
     where: NotificationLogWhereInput
   ): [NotificationLog!]!
   notificationLogsCount(where: NotificationLogWhereInput): Int!
+
+  """An order. Someone else's answers NOT_FOUND"""
+  order(publicId: String!): Sale!
+
+  """
+  Payments reported for an order. REPORTED is pending verification: the order is not paid yet
+  """
+  orderPayments(publicId: String!): [Payment!]!
+
+  """Every order, newest first (staff)"""
+  orders(
+    customerId: BigInt
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
+  ordersCount(customerId: BigInt): Int!
   partner(id: BigInt!): Partner
 
   """By name"""
@@ -3861,15 +3926,6 @@ type Query {
 
   """Stock documents, newest first"""
   stockPickings(skip: Int, status: PickingStatus, take: Int, type: PickingType): [StockPicking!]!
-  stockReservation(id: BigInt!): StockReservation
-  stockReservations(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockReservationWhereInput
-  ): [StockReservation!]!
-  stockReservationsCount(where: StockReservationWhereInput): Int!
   supervisedPractice(id: BigInt!): SupervisedPractice
   supervisedPractices(
     skip: Int
@@ -4167,6 +4223,25 @@ type RegisterResult {
 
   """Whether the confirmation email was accepted by the mail transport"""
   verificationSent: Boolean!
+}
+
+"""
+A payment of an order with its receipt. It stays REPORTED until finance verifies it
+"""
+input ReportPaymentInput {
+  """Amount in the method's currency, above 0, up to 2 decimals"""
+  amountOriginal: String
+  orderPublicId: String
+  paymentMethodId: BigInt
+
+  """UUIDv7 made by the client; the same value returns the same payment"""
+  publicId: String
+
+  """URL of the receipt image (http or https)"""
+  receiptImageUrl: String
+
+  """Required for electronic methods (requiresReference)"""
+  referenceNumber: String
 }
 
 type RepositionRule {
@@ -5025,55 +5100,6 @@ type StockReservation {
   saleLineId: BigInt!
   status: ReservationStatus!
   updatedAt: DateTime!
-}
-
-input StockReservationCreateInput {
-  """Salida que consumió la reserva (D5)"""
-  consumedMoveId: BigInt
-
-  """Plazo configurable (RN-21, RF-03.6)"""
-  expiresAt: DateTime!
-  locationId: BigInt!
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  qty: Decimal!
-
-  """PAYMENT_REJECTED, ORDER_CANCELLED, EXPIRED"""
-  releaseReason: String
-  saleId: BigInt!
-  saleLineId: BigInt!
-  status: ReservationStatus
-}
-
-input StockReservationUpdateInput {
-  consumedMoveId: BigInt
-  expiresAt: DateTime
-  locationId: BigInt
-  productId: BigInt
-  qty: Decimal
-  releaseReason: String
-  saleId: BigInt
-  saleLineId: BigInt
-  status: ReservationStatus
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockReservationWhereInput {
-  consumedMoveId: BigInt
-  createdAt: DateTime
-  expiresAt: DateTime
-  id: BigInt
-  locationId: BigInt
-  productId: BigInt
-  publicId: String
-  qty: Decimal
-  releaseReason: String
-  saleId: BigInt
-  saleLineId: BigInt
-  status: ReservationStatus
-  updatedAt: DateTime
 }
 
 type SupervisedPractice {

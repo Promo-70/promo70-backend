@@ -46,12 +46,11 @@ Todo usuario tiene su ficha de partner. Un trigger de base de datos (`User_ensur
 - **Vigencia:** `valid_until` = ahora + `QUOTE_VALIDITY_DAYS`. Es convertible estrictamente antes de esa hora; `quoteExpired` lo indica.
 - **Idempotencia:** el `publicId` (UUIDv7 del cliente) es obligatorio; repetirlo devuelve la misma cotización y repetirlo con otras líneas responde `CONFLICT`.
 - **Conversión:** una cotización vigente pasa a `CONFIRMED` con `confirmed_at`, mismos precios y misma tasa, auditada. La actualización exige `status = QUOTATION AND valid_until > now()`, así que dos conversiones no coinciden. Vencida: `CONFLICT` en `validUntil` con `requote: true`, y `requote` crea una nueva a precios de hoy.
-- **Sin reserva:** cotizar ni convertir mueve existencias. La reserva y el comprobante de pago son de GC-05.
+- **Reserva:** cotizar no mueve existencias. Desde GC-05, convertir reserva las unidades del pedido (ver [pedidos.md](pedidos.md)).
 - **Número:** `V-000001`, de la secuencia `sale_order_number_seq`; el pedido conserva el número de su cotización.
 
 ## Pendiente con negocio
 
 - Impuestos y descuentos: hoy total = subtotal.
 - Valor final de `QUOTE_VALIDITY_DAYS`.
-- GC-05 debe reservar existencias al convertir (hoy la conversión solo confirma).
 - El CRUD genérico de `Sale` y `SaleLine` sigue existiendo hasta GC-03/GC-05; permite crear ventas sin estas reglas a quien tenga `sales.sale.create`.

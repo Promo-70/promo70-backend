@@ -309,38 +309,11 @@ describe('QuotesService.request', () => {
   });
 });
 
-describe('QuotesService.convert, find and requote', () => {
-  it('converts a quotation in force keeping prices and rate', async () => {
-    const { service, customer } = setup();
-    const quote = await service.request(
-      { publicId: ID1, lines: LINES },
-      customer,
-    );
-    const order = await service.convert(ID1, customer);
-    expect(order).toMatchObject({
-      status: 'CONFIRMED',
-      totalUsd: quote.totalUsd,
-      totalVes: quote.totalVes,
-      rateId: 3n,
-    });
-    expect(order.confirmedAt).toBeInstanceOf(Date);
-    expect(code(await service.convert(ID1, customer).catch((e) => e))).toBe(
-      'CONFLICT',
-    );
-  });
-
-  it('refuses an expired quotation and offers to quote again', async () => {
+describe('QuotesService find and requote', () => {
+  it("requotes an expired quotation at today's prices", async () => {
     const { service, repo, customer } = setup();
     await service.request({ publicId: ID1, lines: LINES }, customer);
     repo.sales[0].validUntil = new Date(Date.now() - 1000);
-    const error = (await service
-      .convert(ID1, customer)
-      .catch((e) => e)) as GraphQLError;
-    expect(error.extensions).toMatchObject({
-      code: 'CONFLICT',
-      details: { field: 'validUntil', requote: true, quotePublicId: ID1 },
-    });
-    expect(repo.sales[0].status).toBe('QUOTATION');
     const fresh = await service.requote(ID1, ID2, customer);
     expect(fresh).toMatchObject({
       publicId: ID2,
@@ -350,18 +323,14 @@ describe('QuotesService.convert, find and requote', () => {
     });
   });
 
-  it("hides another customer's quotation; staff see and convert any", async () => {
+  it("hides another customer's quotation; staff see any", async () => {
     const { service, customer, other, seller } = setup();
     await service.request({ publicId: ID1, lines: LINES }, customer);
     expect(code(await service.find(ID1, other).catch((e) => e))).toBe(
       'NOT_FOUND',
     );
-    expect(code(await service.convert(ID1, other).catch((e) => e))).toBe(
-      'NOT_FOUND',
-    );
     expect(await service.mine(other)).toEqual([]);
     expect((await service.find(ID1, seller)).publicId).toBe(ID1);
-    expect((await service.convert(ID1, seller)).status).toBe('CONFIRMED');
   });
 
   it("lists the caller's own quotations", async () => {

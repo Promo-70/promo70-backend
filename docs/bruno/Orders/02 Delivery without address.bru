@@ -1,0 +1,32 @@
+meta {
+  name: Delivery without address
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation DeliveryWithoutAddress {
+    placeOrder(input: {
+      publicId: "0190b3a0-0000-7000-8000-00000000dead"
+      deliveryType: "DELIVERY"
+      authorizedReceiver: "Ana Pérez"
+      lines: [{ productId: "{{productId}}", qty: "1" }]
+    }) { publicId }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq VAL-001
+  res.body.errors[0].extensions.details.field: eq deliveryAddress
+}

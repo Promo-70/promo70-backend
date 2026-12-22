@@ -604,7 +604,8 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
   {
     code: 'partners.credit.update',
     module: 'partners',
-    description: 'Cambiar límite de crédito, condición de pago y lista de precios de un cliente',
+    description:
+      'Cambiar límite de crédito, condición de pago y lista de precios de un cliente',
   },
   {
     code: 'sales.quote.read',
@@ -615,6 +616,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     code: 'sales.quote.create',
     module: 'sales',
     description: 'Cotizar y convertir cotizaciones en nombre de un cliente',
+  },
+  {
+    code: 'orders.order.read',
+    module: 'orders',
+    description: 'Ver todos los pedidos en línea y sus pagos reportados',
   },
   {
     code: 'imports.batch.read',
@@ -813,6 +819,8 @@ const BASE_ROLES: ReadonlyArray<{
       // Quotations (GC-04): for any customer
       'sales.quote.read',
       'sales.quote.create',
+      // Online orders (GC-05)
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.sale.create,
       P.sales.sale.update,
@@ -860,6 +868,7 @@ const BASE_ROLES: ReadonlyArray<{
       // Catalog lookup at the till (SE-03): reading only
       P.catalog.product.read,
       P.catalog.productCategory.read,
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
       P.partners.partner.read,
@@ -889,6 +898,7 @@ const BASE_ROLES: ReadonlyArray<{
       'purchasing.supplier.read',
       'catalog.*.read',
       'vehicles.*.read',
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
     ],
@@ -983,6 +993,21 @@ async function main() {
     update: {},
     create: { code: 'VES', name: 'Bolívar', symbol: 'Bs.', isBase: false },
   });
+  // Payment methods (RN-06: electronic ones need the reference). GC-05 reports payments with them.
+  for (const [code, name, currencyId, requiresReference] of [
+    ['CASH_USD', 'Efectivo dólares', usd.id, false],
+    ['CASH_VES', 'Efectivo bolívares', ves.id, false],
+    ['ZELLE', 'Zelle', usd.id, true],
+    ['PAGO_MOVIL', 'Pago móvil', ves.id, true],
+    ['TRANSFER_VES', 'Transferencia en bolívares', ves.id, true],
+    ['POS_CARD', 'Punto de venta', ves.id, true],
+  ] as const) {
+    await prisma.paymentMethod.upsert({
+      where: { code },
+      update: {},
+      create: { code, name, currencyId, requiresReference },
+    });
+  }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   await ensure(
