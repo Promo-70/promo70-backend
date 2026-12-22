@@ -137,6 +137,8 @@
     "insufficientStock": "Not enough stock for line {line}.",
     "notOpen": "The order is not open: no payments can be reported for it.",
     "reservationReleased": "The order's reservation was released (it expired or the payment was rejected): place a new order.",
-    "nothingReserved": "The order has no active reservations to deliver."
+    "nothingReserved": "The order has no active reservations to deliver.",
+    "invalidTransition": "The order cannot go from {from} to {to}.",
+    "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched."
   }
 }

@@ -623,6 +623,16 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Ver todos los pedidos en línea y sus pagos reportados',
   },
   {
+    code: 'orders.dispatch.read',
+    module: 'orders',
+    description: 'Ver la cola de despacho de pedidos',
+  },
+  {
+    code: 'orders.dispatch.update',
+    module: 'orders',
+    description: 'Marcar pedidos como enviados o entregados',
+  },
+  {
     code: 'imports.batch.read',
     module: 'imports',
     description: 'Ver cargas de importación y sus errores',
@@ -798,6 +808,8 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
+      // Order fulfillment (GC-07)
+      'orders.dispatch.update',
     ],
   },
   {
@@ -887,6 +899,9 @@ const BASE_ROLES: ReadonlyArray<{
     description: 'Control de inventario, recepciones y despachos',
     permissions: [
       'inventory.*',
+      // Order fulfillment (GC-07)
+      'orders.dispatch.read',
+      'orders.dispatch.update',
       // Imports (PL-19): initial stock only
       'imports.batch.read',
       'imports.batch.create',

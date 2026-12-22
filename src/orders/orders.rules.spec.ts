@@ -4,10 +4,14 @@ const fails = (fn: () => unknown, field: string, reason: string) =>
   expectValidationError(Promise.resolve().then(fn), field, reason);
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  canTransition,
   delivery,
+  dueDate,
   orderChannel,
   paymentFields,
+  receivedAt,
   reservationExpiry,
+  termDays,
   usdEquivalent,
 } from './orders.rules.js';
 
@@ -136,5 +140,81 @@ describe('usdEquivalent', () => {
         new Prisma.Decimal('100'),
       ).toString(),
     ).toBe('10.02');
+  });
+});
+
+describe('canTransition', () => {
+  it('allows RECEIVED to SENT and SENT to DELIVERED', () => {
+    expect(canTransition('RECEIVED', 'SENT', 'DELIVERY')).toBe(true);
+    expect(canTransition('SENT', 'DELIVERED', 'DELIVERY')).toBe(true);
+    expect(canTransition('SENT', 'DELIVERED', 'PICKUP')).toBe(true);
+  });
+
+  it('lets a pickup order skip SENT, but not a delivery', () => {
+    expect(canTransition('RECEIVED', 'DELIVERED', 'PICKUP')).toBe(true);
+    expect(canTransition('RECEIVED', 'DELIVERED', 'DELIVERY')).toBe(false);
+  });
+
+  it('never goes back nor leaves DELIVERED or CANCELLED', () => {
+    expect(canTransition('SENT', 'RECEIVED', 'DELIVERY')).toBe(false);
+    expect(canTransition('DELIVERED', 'SENT', 'DELIVERY')).toBe(false);
+    expect(canTransition('CANCELLED', 'SENT', 'PICKUP')).toBe(false);
+    expect(canTransition('RECEIVED', 'CANCELLED', 'PICKUP')).toBe(false);
+  });
+});
+
+describe('receivedAt', () => {
+  const now = new Date('2026-12-22T15:00:00Z');
+  const sent = new Date('2026-12-20T10:00:00Z');
+
+  it('defaults to now and accepts a date between the shipment and now', () => {
+    expect(receivedAt(null, sent, now)).toBe(now);
+    const at = new Date('2026-12-21T09:00:00Z');
+    expect(receivedAt(at, sent, now)).toBe(at);
+    expect(receivedAt(at, null, now)).toBe(at);
+  });
+
+  it('rejects the future, before the shipment and invalid dates', async () => {
+    await fails(
+      () => receivedAt(new Date('2026-12-23T00:00:00Z'), sent, now),
+      'receivedAt',
+      'INVALID',
+    );
+    await fails(
+      () => receivedAt(new Date('2026-12-19T00:00:00Z'), sent, now),
+      'receivedAt',
+      'INVALID',
+    );
+    await fails(
+      () => receivedAt(new Date('nope'), sent, now),
+      'receivedAt',
+      'INVALID',
+    );
+  });
+});
+
+describe('dueDate', () => {
+  it('adds the term days to the receipt day in Caracas, without time', () => {
+    const at = new Date('2026-12-10T15:30:00Z');
+    expect(dueDate(at, 0)).toEqual(new Date('2026-12-10T00:00:00Z'));
+    expect(dueDate(at, 7)).toEqual(new Date('2026-12-17T00:00:00Z'));
+    expect(dueDate(at, 15)).toEqual(new Date('2026-12-25T00:00:00Z'));
+  });
+
+  it('uses the Caracas day near midnight and crosses months and years', () => {
+    // 03:00 UTC on 1 January is still 31 December in Caracas.
+    const at = new Date('2027-01-01T03:00:00Z');
+    expect(dueDate(at, 0)).toEqual(new Date('2026-12-31T00:00:00Z'));
+    expect(dueDate(at, 7)).toEqual(new Date('2027-01-07T00:00:00Z'));
+  });
+});
+
+describe('termDays', () => {
+  it('takes the last installment and is null without lines', () => {
+    expect(termDays([{ daysDue: 15 }, { daysDue: 30 }, { daysDue: 0 }])).toBe(
+      30,
+    );
+    expect(termDays([{ daysDue: 0 }])).toBe(0);
+    expect(termDays([])).toBeNull();
   });
 });

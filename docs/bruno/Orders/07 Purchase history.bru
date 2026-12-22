@@ -1,0 +1,30 @@
+meta {
+  name: Purchase history
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query {
+    myPurchaseHistory(take: 20) { productId internalSku name timesPurchased totalQty lastQty lastPurchasedAt }
+  }
+}
+
+body:graphql:vars {
+  {}
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}

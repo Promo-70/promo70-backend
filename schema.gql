@@ -695,6 +695,35 @@ enum DevicePlatform {
   WEB
 }
 
+type DraftLine {
+  """
+  Units free to sell now: on sellable shelves (no custody or damaged stock) minus those reserved
+  """
+  availableQty: Decimal!
+
+  """Whether availableQty covers qty"""
+  inStock: Boolean!
+  internalSku: String!
+  name: String!
+  productId: BigInt!
+  qty: Decimal!
+  subtotalUsd: Decimal!
+  subtotalVes: Decimal!
+  unitPriceUsd: Decimal!
+  unitPriceVes: Decimal!
+}
+
+type DraftRate {
+  """When it started to apply (BCV "Fecha Valor")"""
+  effectiveDate: DateTime!
+
+  """When it was registered"""
+  registeredAt: DateTime!
+
+  """Bolivars per dollar"""
+  value: Decimal!
+}
+
 enum DriveType {
   AWD
   FOUR_BY_FOUR
@@ -1446,6 +1475,21 @@ type Mutation {
   logoutAll: Boolean!
 
   """
+  SENT to DELIVERED (or RECEIVED to DELIVERED for a pickup) with the date the customer received it. A credit order gets its due date
+  """
+  markOrderDelivered(
+    publicId: String!
+
+    """Default now; not in the future nor before it was sent"""
+    receivedAt: DateTime
+  ): Sale!
+
+  """
+  RECEIVED to SENT. The payment must be verified (except credit) and the order leaves stock. Repeating it returns the order
+  """
+  markOrderSent(publicId: String!): Sale!
+
+  """
   Places an order and reserves its units for RESERVATION_TTL_MINUTES. Not enough stock: CONFLICT on lines.<i>.qty. Idempotent by publicId
   """
   placeOrder(input: PlaceOrderInput!): Sale!
@@ -1724,6 +1768,28 @@ input NotificationLogWhereInput {
 enum NotificationType {
   APPROVAL_PENDING
   STOCK_ALERT
+}
+
+"""
+Summary of an order before placing it, at today's prices and the rate in force
+"""
+type OrderDraft {
+  lines: [DraftLine!]!
+
+  """Products left out: inactive, missing or without a price"""
+  omittedProductIds: [BigInt!]!
+  rate: DraftRate!
+  subtotalUsd: Decimal!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+}
+
+"""
+Lines to price before placing the order. Nothing is reserved: placeOrder checks again
+"""
+input OrderDraftInput {
+  """1 to 100 lines, each product once"""
+  lines: [QuoteLineInput!]
 }
 
 type POS {
@@ -3419,6 +3485,23 @@ enum PurchaseStatus {
   REJECTED
 }
 
+"""
+A product the customer bought before. Repeat it through orderDraft: prices are today's
+"""
+type PurchasedProduct {
+  internalSku: String!
+  lastPurchasedAt: DateTime!
+
+  """Quantity of the last order"""
+  lastQty: Decimal!
+  name: String!
+  productId: BigInt!
+
+  """Orders that included it"""
+  timesPurchased: Int!
+  totalQty: Decimal!
+}
+
 type Query {
   """
   Suggests up to 5 parts from authorized sources, or asks, abstains or falls back
@@ -3592,6 +3675,16 @@ type Query {
   myPermissions: [String!]!
 
   """
+  Products the signed-in customer bought before, most recent first. Prices are not kept: price them again with orderDraft
+  """
+  myPurchaseHistory(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [PurchasedProduct!]!
+
+  """
   Quotations of the signed-in customer, newest first, expired ones included
   """
   myQuotes(
@@ -3600,6 +3693,21 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): [Sale!]!
+
+  """
+  Parts that fit one of the customer's saved vehicles. Someone else's vehicle answers NOT_FOUND
+  """
+  myVehicleParts(
+    categoryId: BigInt
+    clientCarPublicId: String!
+
+    """Value from VariantRequired.options"""
+    determinantValue: String
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): VehicleSearchResult!
   notificationLog(id: BigInt!): NotificationLog
   notificationLogs(
     skip: Int
@@ -3612,6 +3720,11 @@ type Query {
 
   """An order. Someone else's answers NOT_FOUND"""
   order(publicId: String!): Sale!
+
+  """
+  Availability and prices (USD and VES) of the lines at the rate in force, before placing the order. Reserves nothing
+  """
+  orderDraft(input: OrderDraftInput!): OrderDraft!
 
   """
   Payments reported for an order. REPORTED is pending verification: the order is not paid yet
@@ -3627,6 +3740,19 @@ type Query {
     take: Int
   ): [Sale!]!
   ordersCount(customerId: BigInt): Int!
+
+  """
+  Orders in a fulfillment status (RECEIVED by default), oldest first: the dispatch queue
+  """
+  ordersToDispatch(
+    skip: Int
+
+    """RECEIVED, SENT, DELIVERED or CANCELLED"""
+    status: String
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
   partner(id: BigInt!): Partner
 
   """By name"""

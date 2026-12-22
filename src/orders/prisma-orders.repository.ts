@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { lockRow } from '../common/audit.js';
 import type { Tx } from '../common/transaction.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { FulfillmentStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
+  FulfillmentChange,
   NewOrder,
+  PurchasedProduct,
   NewPayment,
   NewReservation,
   OrderFilter,
@@ -12,7 +14,7 @@ import type {
   OrderWithLines,
   ReleaseReason,
 } from './orders.repository.js';
-import type { Delivery } from './orders.rules.js';
+import { termDays, type Delivery } from './orders.rules.js';
 
 const WITH_LINES = {
   saleLines: {
@@ -215,6 +217,117 @@ export class PrismaOrdersRepository implements OrdersRepository {
       where: { paymentPartials: { some: { saleId } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+  }
+
+  async verifiedUsd(tx: Tx, saleId: bigint) {
+    const { _sum } = await tx.paymentPartial.aggregate({
+      where: { saleId, payment: { status: 'VERIFIED' } },
+      _sum: { amountAppliedUsd: true },
+    });
+    return _sum.amountAppliedUsd?.toString() ?? '0';
+  }
+
+  async setFulfillment(
+    tx: Tx,
+    id: bigint,
+    from: FulfillmentStatus,
+    data: FulfillmentChange,
+  ) {
+    const { count } = await tx.sale.updateMany({
+      where: { id, status: 'CONFIRMED', fulfillmentStatus: from },
+      data: { ...data, updatedAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  async termDays(tx: Tx, saleId: bigint) {
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      select: {
+        paymentTerm: {
+          select: { paymentTermLines: { select: { daysDue: true } } },
+        },
+        customer: {
+          select: {
+            paymentTerm: {
+              select: { paymentTermLines: { select: { daysDue: true } } },
+            },
+          },
+        },
+      },
+    });
+    const term = sale?.paymentTerm ?? sale?.customer.paymentTerm;
+    return term ? termDays(term.paymentTermLines) : null;
+  }
+
+  toDispatch(status: FulfillmentStatus, skip: number, take: number) {
+    return this.prisma.sale.findMany({
+      where: { status: 'CONFIRMED', fulfillmentStatus: status },
+      orderBy: [{ confirmedAt: 'asc' }, { id: 'asc' }],
+      skip,
+      take,
+    });
+  }
+
+  purchaseHistory(customerId: bigint, skip: number, take: number) {
+    return this.prisma.$queryRaw<PurchasedProduct[]>`
+      SELECT p.id AS "productId", p.internal_sku AS "internalSku", p.name,
+             count(DISTINCT s.id)::int AS "timesPurchased",
+             sum(l.qty)::text AS "totalQty",
+             (array_agg(l.qty::text ORDER BY s.confirmed_at DESC, l.id DESC))[1] AS "lastQty",
+             max(s.confirmed_at) AS "lastPurchasedAt"
+        FROM "SaleLine" l
+        JOIN "Sale" s ON s.id = l.sale_id
+        JOIN "Product" p ON p.id = l.product_id
+       WHERE s.customer_id = ${customerId} AND s.status = 'CONFIRMED' AND p.is_active
+       GROUP BY p.id
+       ORDER BY max(s.confirmed_at) DESC, p.id
+       LIMIT ${take} OFFSET ${skip}`;
+  }
+
+  async clientCar(publicId: string) {
+    const row = await this.prisma.clientCar.findUnique({
+      where: { publicId },
+      select: {
+        partnerId: true,
+        isActive: true,
+        car: {
+          select: {
+            id: true,
+            yearFrom: true,
+            carModel: { select: { id: true, carBrandId: true } },
+          },
+        },
+      },
+    });
+    return (
+      row && {
+        partnerId: row.partnerId,
+        isActive: row.isActive,
+        carId: row.car.id,
+        brandId: row.car.carModel.carBrandId,
+        modelId: row.car.carModel.id,
+        yearFrom: row.car.yearFrom,
+      }
+    );
+  }
+
+  async draftProducts(ids: bigint[]) {
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: ids }, isActive: true },
+      select: {
+        id: true,
+        internalSku: true,
+        name: true,
+        qtyAvailable: true,
+        qtyReserved: true,
+      },
+    });
+    return rows.map((r) => ({
+      ...r,
+      qtyAvailable: r.qtyAvailable.toString(),
+      qtyReserved: r.qtyReserved.toString(),
+    }));
   }
 
   async productCosts(tx: Tx, ids: bigint[]) {

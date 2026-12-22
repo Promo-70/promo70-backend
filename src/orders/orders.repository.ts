@@ -1,5 +1,6 @@
 import type { Tx } from '../common/transaction.js';
 import type {
+  FulfillmentStatus,
   Payment,
   ReservationStatus,
   Sale,
@@ -117,8 +118,75 @@ export interface OrdersRepository {
   createPayment(tx: Tx, data: NewPayment): Promise<PaymentWithSale>;
   /** Reported payments of an order. */
   payments(saleId: bigint): Promise<Payment[]>;
+  /** USD applied to the order by VERIFIED payments. */
+  verifiedUsd(tx: Tx, saleId: bigint): Promise<string>;
+  /**
+   * Moves fulfillment_status from `from` with the fields given; false when another request changed
+   * it first (the update requires the previous status).
+   */
+  setFulfillment(
+    tx: Tx,
+    id: bigint,
+    from: FulfillmentStatus,
+    data: FulfillmentChange,
+  ): Promise<boolean>;
+  /** Days of the order's payment term, or else the customer's; null without one. */
+  termDays(tx: Tx, saleId: bigint): Promise<number | null>;
+  /** Orders (CONFIRMED) in a fulfillment status, oldest first: the dispatch queue. */
+  toDispatch(
+    status: FulfillmentStatus,
+    skip: number,
+    take: number,
+  ): Promise<Sale[]>;
+  /** Products the customer bought on confirmed orders, active ones only, most recent first. */
+  purchaseHistory(
+    customerId: bigint,
+    skip: number,
+    take: number,
+  ): Promise<PurchasedProduct[]>;
+  /** A saved vehicle with what the vehicle search needs. */
+  clientCar(publicId: string): Promise<ClientCarRow | null>;
+  /** Active products among `ids` with their stock, in one query. */
+  draftProducts(ids: bigint[]): Promise<DraftProduct[]>;
   /** Product cost (USD), for the outgoing moves. */
   productCosts(tx: Tx, ids: bigint[]): Promise<Map<bigint, string>>;
+}
+
+export interface FulfillmentChange {
+  fulfillmentStatus: FulfillmentStatus;
+  sentAt?: Date;
+  sentBy?: bigint;
+  deliveredAt?: Date;
+  deliveredBy?: bigint;
+  dueDate?: Date | null;
+}
+
+export interface PurchasedProduct {
+  productId: bigint;
+  internalSku: string;
+  name: string;
+  /** Orders that included it */
+  timesPurchased: number;
+  totalQty: string;
+  lastQty: string;
+  lastPurchasedAt: Date;
+}
+
+export interface ClientCarRow {
+  partnerId: bigint;
+  isActive: boolean;
+  carId: bigint;
+  brandId: bigint;
+  modelId: bigint;
+  yearFrom: number;
+}
+
+export interface DraftProduct {
+  id: bigint;
+  internalSku: string;
+  name: string;
+  qtyAvailable: string;
+  qtyReserved: string;
 }
 
 export type ReleaseReason = 'PAYMENT_REJECTED' | 'ORDER_CANCELLED' | 'EXPIRED';

@@ -122,6 +122,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.reportPayment': ANY_AUTHENTICATED,
   'Query.orders': ['orders.order.read'],
   'Query.ordersCount': ['orders.order.read'],
+  // Order building support (GC-06): the customer's own history and vehicles
+  'Query.myPurchaseHistory': ANY_AUTHENTICATED,
+  'Query.myVehicleParts': ANY_AUTHENTICATED,
+  'Query.orderDraft': ANY_AUTHENTICATED,
+  // Fulfillment (GC-07)
+  'Query.ordersToDispatch': ['orders.dispatch.read'],
+  'Mutation.markOrderSent': ['orders.dispatch.update'],
+  'Mutation.markOrderDelivered': ['orders.dispatch.update'],
 
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
