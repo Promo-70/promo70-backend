@@ -1,10 +1,11 @@
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ScheduleModule } from '@nestjs/schedule';
 import { I18nModule } from '@nestjs/i18n';
+import { StorageModule } from '@nestjs/storage';
 import { join } from 'node:path';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -27,6 +28,8 @@ import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StockModule } from './stock/stock.module.js';
+import { storageOptions } from './storage/storage.options.js';
+import { TechnicalSourcesModule } from './technical-sources/technical-sources.module.js';
 
 @Module({
   imports: [
@@ -34,6 +37,7 @@ import { StockModule } from './stock/stock.module.js';
     I18nModule.forRoot(i18nOptions()),
     ScheduleModule.forRoot(),
     PrismaModule,
+    StorageModule.forRootAsync({ inject: [ConfigService], useFactory: storageOptions }),
     RedisModule,
     AppMailModule,
     AuthModule,
@@ -66,6 +70,7 @@ import { StockModule } from './stock/stock.module.js';
     PurchasingModule,
     InventoryModule,
     AssistantModule,
+    TechnicalSourcesModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -42,11 +42,14 @@ $ pnpm db:seed                # optional demo data
 $ docker compose up -d db     # PostgreSQL 18 + pgvector on localhost:5432 (matches .env.example)
 $ docker compose up           # database + API in watch mode on http://localhost:3000
 $ docker compose exec api pnpm db:seed
+$ docker compose up -d minio minio-init   # file storage only: S3 API on :9000, console on http://localhost:9001
 ```
+
+Files (technical sources, SE-04) go to an S3-compatible bucket: MinIO locally, Cloudflare R2 in shared environments. The `.env.example` values match the `minio` service (user `karsys`, password `karsys-secret`, bucket `karsys-files`).
 
 ### Development shell with Nix
 
-`flake.nix` provides Node 26, pnpm 12.25.1 (installed in `.nix/`), the PostgreSQL 18 client and openssl. Flakes must be enabled once, in `~/.config/nix/nix.conf` (or `/etc/nix/nix.conf`):
+`flake.nix` provides Node 26, pnpm 12.25.1 (installed in `.nix/`), the PostgreSQL 18 client, openssl, and MinIO with its client `mc`. Without Docker, `minio-dev` starts MinIO on :9000 with the bucket of `.env.example` (data in `.nix/minio`). Flakes must be enabled once, in `~/.config/nix/nix.conf` (or `/etc/nix/nix.conf`):
 
 ```
 experimental-features = nix-command flakes

@@ -4,6 +4,7 @@
 #   docker compose up -d db           # only the database (run the API on the host with pnpm start:dev)
 #   docker compose up                 # database + API on http://localhost:3000
 #   docker compose exec api pnpm db:seed
+#   docker compose up -d minio minio-init   # file storage only (S3 API on :9000, console on :9001)
 #
 # The API container applies pending migrations before starting.
 
@@ -42,6 +43,44 @@ services:
       timeout: 3s
       retries: 20
 
+  # S3-compatible file storage for local development (Cloudflare R2 in shared environments).
+  # MinIO no longer publishes new community images: latest is the last one released.
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:-karsys}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:-karsys-secret}
+    ports:
+      - '${MINIO_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Creates the bucket once MinIO answers, then exits.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mc alias set local http://minio:9000 "$${STORAGE_ACCESS_KEY:-karsys}" "$${STORAGE_SECRET_KEY:-karsys-secret}" &&
+        mc mb --ignore-existing "local/$${STORAGE_BUCKET:-karsys-files}"
+    environment:
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-karsys}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-karsys-secret}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-karsys-files}
+    restart: 'no'
+
   api:
     image: node:26-bookworm-slim
     working_dir: /app
@@ -56,6 +95,12 @@ services:
       DATABASE_URL: postgresql://karsys:karsys@db:5432/karsys?schema=public
       REDIS_URL: redis://default:${REDIS_PASSWORD:-karsys}@redis:6379
       RBAC_CACHE_TTL: ${RBAC_CACHE_TTL:-600}
+      # The API reaches MinIO by service name; upload URLs name the host port the browser can reach.
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-karsys-files}
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_ENDPOINT: http://localhost:${MINIO_PORT:-9000}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-karsys}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-karsys-secret}
     ports:
       - '${API_PORT:-3000}:3000'
     volumes:
@@ -69,10 +114,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
 
 volumes:
   db-data:
   redis-data:
+  minio-data:
   node-modules:
   generated:
   pnpm-store:

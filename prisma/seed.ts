@@ -602,6 +602,16 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Revisar las consultas hechas al asistente',
   },
   {
+    code: 'catalog.technicalSource.upload',
+    module: 'catalog',
+    description: 'Cargar fuentes técnicas y ejecutar sus consultas de control',
+  },
+  {
+    code: 'catalog.technicalSource.publish',
+    module: 'catalog',
+    description: 'Publicar fuentes técnicas para el asistente (RN-25)',
+  },
+  {
     code: 'catalog.*',
     module: 'catalog',
     description: 'Acceso total al módulo de catálogo',

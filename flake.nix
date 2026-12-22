@@ -1,5 +1,5 @@
 {
-  description = "Karsys API: development shell (Node 26, pnpm 12, PostgreSQL client)";
+  description = "Karsys API: development shell (Node 26, pnpm 12, PostgreSQL client, MinIO)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -30,6 +30,24 @@
               pkgs.openssl # openssl rand -base64 48, and the Prisma engines
               pkgs.git
               pkgs.jq
+              pkgs.minio # local S3-compatible storage without Docker: minio-dev (below)
+              pkgs.minio-client # mc: buckets and files in MinIO or Cloudflare R2
+              (pkgs.writeShellScriptBin "minio-dev" ''
+                # MinIO on :9000 (console :9001) with the bucket of .env.example; data in .nix/minio.
+                # Same defaults as the minio service of docker-compose.yml. Stop it with Ctrl+C.
+                export MINIO_ROOT_USER="''${STORAGE_ACCESS_KEY:-karsys}"
+                export MINIO_ROOT_PASSWORD="''${STORAGE_SECRET_KEY:-karsys-secret}"
+                bucket="''${STORAGE_BUCKET:-karsys-files}"
+                mkdir -p "$PWD/.nix/minio"
+                ${pkgs.minio}/bin/minio server "$PWD/.nix/minio" --console-address :9001 &
+                server=$!
+                trap 'kill $server' INT TERM
+                until ${pkgs.minio-client}/bin/mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+                  sleep 1
+                done
+                ${pkgs.minio-client}/bin/mc mb --ignore-existing "local/$bucket"
+                wait $server
+              '')
             ];
 
             # Prisma downloads its engines at install time; on NixOS they need openssl at run time.

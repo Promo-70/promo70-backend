@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { TechnicalSourceCreateInput, TechnicalSourceUpdateInput, TechnicalSourceWhereInput } from '../inputs.js';
 import { TechnicalSource, User, ProductAlternateCode, ProductEquivalence, ProductCompatibility, KnowledgeChunk, ControlQuery, ControlQueryRun } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => TechnicalSource)
 export class TechnicalSourceResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [TechnicalSource], { name: "technicalSources" })
-  technicalSources(
-    @Args('where', { type: () => TechnicalSourceWhereInput, nullable: true }) where?: TechnicalSourceWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("technicalSource", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "technicalSourcesCount" })
-  technicalSourcesCount(@Args('where', { type: () => TechnicalSourceWhereInput, nullable: true }) where?: TechnicalSourceWhereInput) {
-    return this.crud.count("technicalSource", where);
-  }
-
-  @Query(() => TechnicalSource, { name: "technicalSource", nullable: true })
-  technicalSource(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("technicalSource", id);
-  }
-
-  @Mutation(() => TechnicalSource, { name: "createTechnicalSource" })
-  createTechnicalSource(@Args('data', { type: () => TechnicalSourceCreateInput }) data: TechnicalSourceCreateInput) {
-    return this.crud.create("technicalSource", data);
-  }
-
-  @Mutation(() => TechnicalSource, { name: "updateTechnicalSource" })
-  updateTechnicalSource(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => TechnicalSourceUpdateInput }) data: TechnicalSourceUpdateInput,
-  ) {
-    return this.crud.update("technicalSource", id, data, true);
-  }
-
-  @Mutation(() => TechnicalSource, { name: "deleteTechnicalSource" })
-  deleteTechnicalSource(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("technicalSource", id);
-  }
 
   @ResolveField("replacesSource", () => TechnicalSource, { nullable: true })
   replacesSource(@Parent() parent: TechnicalSource) {

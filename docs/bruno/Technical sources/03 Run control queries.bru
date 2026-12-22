@@ -1,0 +1,48 @@
+meta {
+  name: Run control queries
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RunControlQueries($id: BigInt!) {
+    runControlQueries(technicalSourceId: $id) {
+      runBatchId
+      embeddingModel
+      total
+      passed
+      canPublish
+      runs {
+        controlQueryId
+        hitRank
+        passed
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{technicalSourceId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  # runControlQueries(technicalSourceId)
+
+  Runs the 20 control queries of the source and stores every result. CONFLICT when the source does not have exactly 20; SERVICE_UNAVAILABLE until the AI team's indexing gateway is plugged in. Needs `catalog.technicalSource.upload` or `catalog.technicalSource.publish`.
+}
