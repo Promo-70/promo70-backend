@@ -243,6 +243,12 @@ export class ImportBatch {
   @Field(() => GraphQLJSON, { name: "errorReport", nullable: true, description: "Errores por fila y campo" })
   errorReport?: unknown | null;
 
+  @Field(() => GraphQLJSON, { name: "summary", nullable: true, description: "Simulación: registros a crear y a actualizar por tipo (PL-19)" })
+  summary?: unknown | null;
+
+  @Field(() => String, { name: "fileHash", nullable: true, description: "SHA-256 del archivo: no se importa dos veces el mismo (PL-19)" })
+  fileHash?: string | null;
+
   @Field(() => BigIntScalar, { name: "uploadedBy" })
   uploadedBy!: bigint;
 

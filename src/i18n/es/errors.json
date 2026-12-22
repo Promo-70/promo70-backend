@@ -99,5 +99,22 @@
     "replacedBy": "Reemplazada por {title} versión {version}.",
     "indexingUnavailable": "La indexación de documentos aún no está disponible: no se pueden ejecutar las consultas de control.",
     "storageUnavailable": "El almacenamiento de archivos no está disponible en este momento."
+  },
+  "imports": {
+    "typeForbidden": "No tienes permiso para importar este tipo de plantilla.",
+    "tooLarge": "El archivo supera el tamaño máximo permitido.",
+    "fileMissing": "No se encontró el archivo cargado: solicita una nueva carga y vuelve a subirlo.",
+    "alreadyImported": "Este archivo ya fue importado.",
+    "notReady": "La carga no está lista para aprobarse o rechazarse.",
+    "storageUnavailable": "El almacenamiento de archivos no está disponible en este momento.",
+    "rowReason": {
+      "REQUIRED": "El valor es obligatorio.",
+      "INVALID": "El valor no es válido.",
+      "TOO_LONG": "El valor es demasiado largo, o el archivo tiene demasiadas filas.",
+      "NOT_FOUND": "No existe un registro con ese valor.",
+      "DUPLICATE": "El valor se repite en el archivo.",
+      "FORBIDDEN": "No tienes permiso para cambiar este valor.",
+      "CONFLICT": "El cambio no es compatible con los datos actuales."
+    }
   }
 }

@@ -1,0 +1,35 @@
+meta {
+  name: Template
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query ImportTemplate {
+    importTemplate(importType: "PRODUCTS") {
+      importType
+      columns {
+        name
+        required
+        description
+      }
+      csv
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

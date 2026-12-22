@@ -1,0 +1,39 @@
+meta {
+  name: Approve batch
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ApproveImportBatch($id: BigInt!) {
+    approveImportBatch(id: $id) {
+      id
+      status
+      approvedBy
+      importedAt
+      summary
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{importBatchId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

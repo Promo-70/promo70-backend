@@ -1,0 +1,50 @@
+meta {
+  name: Create batch
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateImportBatch($input: CreateImportBatchInput!) {
+    createImportBatch(input: $input) {
+      id
+      status
+      totalRows
+      errorRows
+      summary
+      errors(take: 50) {
+        row
+        field
+        reason
+        message
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": { "importType": "PRODUCTS", "fileKey": "{{importFileKey}}" }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.createImportBatch;
+  if (data) bru.setEnvVar("importBatchId", data.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

@@ -6,7 +6,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
 import type { Tx } from './transaction.js';
 
-/** APPROVE and REJECT record a decision on a document (SE-06); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04). */
+/** APPROVE and REJECT record a decision on a document (SE-06); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19). */
 export type AuditAction =
   | 'CREATE'
   | 'UPDATE'
@@ -14,7 +14,8 @@ export type AuditAction =
   | 'APPROVE'
   | 'REJECT'
   | 'LOGIN'
-  | 'PUBLISH';
+  | 'PUBLISH'
+  | 'IMPORT';
 
 /** Who made a change, and the request it came in, for the audit log. */
 export interface AuditActor {

@@ -1,0 +1,48 @@
+meta {
+  name: Request upload
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RequestImportUpload {
+    requestImportUpload(contentLength: 2048) {
+      fileKey
+      url
+      method
+      headers
+      expiresAt
+    }
+  }
+}
+
+script:post-response {
+  const data = res.body.data && res.body.data.requestImportUpload;
+  if (data) bru.setEnvVar("importFileKey", data.fileKey);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+
+docs {
+  # requestImportUpload(contentLength)
+
+  `contentLength` is the exact size of the CSV in bytes. Then send the file:
+
+  ```
+  curl -X PUT "<url>" -H "Content-Type: text/csv" -H "Content-Length: <bytes>" --data-binary @productos.csv
+  ```
+}

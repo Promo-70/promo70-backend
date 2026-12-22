@@ -602,6 +602,51 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Revisar las consultas hechas al asistente',
   },
   {
+    code: 'imports.batch.read',
+    module: 'imports',
+    description: 'Ver cargas de importación y sus errores',
+  },
+  {
+    code: 'imports.batch.create',
+    module: 'imports',
+    description: 'Cargar archivos de importación y descargar plantillas',
+  },
+  {
+    code: 'imports.batch.approve',
+    module: 'imports',
+    description: 'Aprobar o rechazar cargas de importación',
+  },
+  {
+    code: 'imports.products.create',
+    module: 'imports',
+    description: 'Importar productos',
+  },
+  {
+    code: 'imports.cars.create',
+    module: 'imports',
+    description: 'Importar vehículos',
+  },
+  {
+    code: 'imports.compatibilities.create',
+    module: 'imports',
+    description: 'Importar compatibilidades',
+  },
+  {
+    code: 'imports.prices.create',
+    module: 'imports',
+    description: 'Importar precios',
+  },
+  {
+    code: 'imports.partners.create',
+    module: 'imports',
+    description: 'Importar clientes y proveedores',
+  },
+  {
+    code: 'imports.stock.create',
+    module: 'imports',
+    description: 'Importar existencias iniciales',
+  },
+  {
     code: 'catalog.technicalSource.upload',
     module: 'catalog',
     description: 'Cargar fuentes técnicas y ejecutar sus consultas de control',
@@ -727,6 +772,11 @@ const BASE_ROLES: ReadonlyArray<{
       'finance.*',
       'hr.*',
       'assistant.*',
+      // Imports (PL-19): approves every type and loads partners
+      'imports.batch.read',
+      'imports.batch.create',
+      'imports.batch.approve',
+      'imports.partners.create',
     ],
   },
   {
@@ -769,7 +819,18 @@ const BASE_ROLES: ReadonlyArray<{
     code: 'CATALOGO',
     name: 'Catálogo',
     description: 'Administración técnica de productos, vehículos y asistente',
-    permissions: ['catalog.*', 'vehicles.*', 'assistant.*'],
+    permissions: [
+      'catalog.*',
+      'vehicles.*',
+      'assistant.*',
+      // Imports (PL-19): catalog templates, approved by someone with imports.batch.approve
+      'imports.batch.read',
+      'imports.batch.create',
+      'imports.products.create',
+      'imports.cars.create',
+      'imports.compatibilities.create',
+      'imports.prices.create',
+    ],
   },
   {
     code: 'CAJERO',
@@ -799,6 +860,10 @@ const BASE_ROLES: ReadonlyArray<{
     description: 'Control de inventario, recepciones y despachos',
     permissions: [
       'inventory.*',
+      // Imports (PL-19): initial stock only
+      'imports.batch.read',
+      'imports.batch.create',
+      'imports.stock.create',
       P.purchasing.purchase.read,
       P.purchasing.purchaseLine.read,
       'purchasing.suggestion.read',

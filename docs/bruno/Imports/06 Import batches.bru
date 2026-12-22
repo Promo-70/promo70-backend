@@ -1,0 +1,39 @@
+meta {
+  name: Import batches
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query ImportBatches {
+    importBatches(filter: { importType: "PRODUCTS" }, take: 20) {
+      id
+      importType
+      status
+      totalRows
+      errorRows
+      summary
+      uploadedBy
+      approvedBy
+      createdAt
+      importedAt
+    }
+    importBatchesCount(filter: { importType: "PRODUCTS" })
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

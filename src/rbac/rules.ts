@@ -68,6 +68,16 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.runControlQueries': ['catalog.technicalSource.upload', 'catalog.technicalSource.publish'],
   'Mutation.publishTechnicalSource': ['catalog.technicalSource.publish'],
 
+  // Template imports (PL-19); createImportBatch also checks the permission of the type (imports.products.create, ...)
+  'Query.importBatches': ['imports.batch.read'],
+  'Query.importBatchesCount': ['imports.batch.read'],
+  'Query.importBatch': ['imports.batch.read'],
+  'Query.importTemplate': ['imports.batch.create'],
+  'Mutation.requestImportUpload': ['imports.batch.create'],
+  'Mutation.createImportBatch': ['imports.batch.create'],
+  'Mutation.approveImportBatch': ['imports.batch.approve'],
+  'Mutation.rejectImportBatch': ['imports.batch.approve'],
+
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
   'Mutation.registerRate': ['pricing.rate.register'],
