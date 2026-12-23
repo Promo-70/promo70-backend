@@ -85,6 +85,16 @@
     "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
     "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
   },
+  "procedures": {
+    "notFound": "El documento solicitado no existe.",
+    "abstain": "No hay información interna documentada suficiente para tu perfil para responder esta consulta.",
+    "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos.",
+    "versionTaken": "Ya existe un documento con ese código y esa versión.",
+    "selfPractice": "Un supervisor no puede registrarse a sí mismo como trabajador en práctica.",
+    "roleUnknown": "Uno o más códigos de rol no existen o están inactivos.",
+    "publishConflict": "Otra publicación de este código de documento terminó primero. Recarga su historial e inténtalo de nuevo.",
+    "documentRetired": "El documento de procedimiento fue retirado: registra la práctica sobre su versión vigente."
+  },
   "promotions": {
     "noPartner": "Completa tu ficha de cliente antes de actualizar tus preferencias de contacto.",
     "endDateBeforeStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",

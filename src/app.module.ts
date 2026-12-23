@@ -22,6 +22,7 @@ import { SalesModule } from './sales/sales.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
+import { ProceduresModule } from './procedures/procedures.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { AssistantModule } from './assistant/assistant.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
@@ -80,6 +81,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     PartnersModule,
     SalesModule,
     OrdersModule,
+    ProceduresModule,
     PromotionsModule,
     HealthModule,
   ],

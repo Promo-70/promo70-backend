@@ -1799,6 +1799,8 @@ model ProcedureDocument {
   procedureDocumentsAsReplacesDocument ProcedureDocument[]   @relation("ProcedureDocument_replaces_document_id")
   procedureRoleAccesses                ProcedureRoleAccess[] @relation("ProcedureRoleAccess_procedure_document_id")
   supervisedPractices                  SupervisedPractice[]  @relation("SupervisedPractice_procedure_document_id")
+
+  @@unique([code, version], map: "procedimiento_version_unica")
 }
 
 model ProcedureRoleAccess {

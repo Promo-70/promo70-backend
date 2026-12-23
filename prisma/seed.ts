@@ -515,6 +515,31 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar roles y permisos',
   },
   {
+    code: 'procedures.document.read',
+    module: 'hr',
+    description: 'Consultar procedimientos, casos técnicos y material de formación autorizados por rol',
+  },
+  {
+    code: 'procedures.document.manage',
+    module: 'hr',
+    description: 'Administrar y publicar procedimientos y acceso por rol',
+  },
+  {
+    code: 'procedures.document.publish',
+    module: 'hr',
+    description: 'Publicar y reemplazar versiones de procedimientos y guías',
+  },
+  {
+    code: 'procedures.practice.record',
+    module: 'hr',
+    description: 'Registrar prácticas supervisadas de personal en formación',
+  },
+  {
+    code: 'procedures.practice.read',
+    module: 'hr',
+    description: 'Consultar prácticas supervisadas de todo el personal',
+  },
+  {
     code: 'promotions.promotion.read',
     module: 'promotions',
     description: 'Consultar promociones en administración',
@@ -856,6 +881,12 @@ const BASE_ROLES: ReadonlyArray<{
       'promotions.*',
       // Order fulfillment (GC-07)
       'orders.dispatch.update',
+      // Procedures & training (TH-01 / TH-02)
+      'procedures.document.read',
+      'procedures.document.manage',
+      'procedures.document.publish',
+      'procedures.practice.record',
+      'procedures.practice.read',
     ],
   },
   {
@@ -899,6 +930,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.paymentMethod.read,
       P.finance.paymentTerm.read,
       P.finance.tax.read,
+      'procedures.document.read',
     ],
   },
   {
@@ -916,6 +948,7 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.cars.create',
       'imports.compatibilities.create',
       'imports.prices.create',
+      'procedures.document.read',
       'promotions.promotion.read',
       'promotions.promotion.create',
       'promotions.promotion.update',
@@ -946,6 +979,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.tax.read,
       P.pricing.priceList.read,
       P.pricing.priceListRule.read,
+      'procedures.document.read',
     ],
   },
   {
@@ -971,6 +1005,7 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      'procedures.document.read',
     ],
   },
 ];
