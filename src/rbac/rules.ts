@@ -170,6 +170,8 @@ export const MANUAL_RULES: RuleMap = {
   // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
   // staff need orders.order.read to see all
   'Query.myOrders': ANY_AUTHENTICATED,
+  'Query.myOrdersCount': ANY_AUTHENTICATED,
+  'Query.myOrder': ANY_AUTHENTICATED,
   'Query.order': ANY_AUTHENTICATED,
   'Query.orderPayments': ANY_AUTHENTICATED,
   'Mutation.placeOrder': ANY_AUTHENTICATED,

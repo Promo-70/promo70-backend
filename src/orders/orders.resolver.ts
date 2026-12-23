@@ -18,10 +18,12 @@ import type { QuoteCaller } from '../sales/quotes.service.js';
 import { VehicleSearchResult } from '../stock/stock.types.js';
 import { FulfillmentService } from './fulfillment.service.js';
 import { OrderDraftService } from './order-draft.service.js';
+import { OrderStatusService } from './order-status.service.js';
 import { OrdersService } from './orders.service.js';
 import {
   OrderDraft,
   OrderDraftInput,
+  OrderStatusView,
   PlaceOrderInput,
   PurchasedProduct,
   ReportPaymentInput,
@@ -48,19 +50,48 @@ export class OrdersResolver {
     private readonly service: OrdersService,
     private readonly drafts: OrderDraftService,
     private readonly fulfillment: FulfillmentService,
+    private readonly status: OrderStatusService,
     private readonly rbac: RbacService,
   ) {}
 
-  @Query(() => [Sale], {
-    description: 'Orders of the signed-in customer, newest first',
+  @Query(() => [OrderStatusView], {
+    description:
+      "The signed-in customer's orders, newest first, with status dates, lines and payments. No costs",
   })
   async myOrders(
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
+    @Args('status', {
+      type: () => String,
+      nullable: true,
+      description: 'RECEIVED, SENT, DELIVERED or CANCELLED; empty for all',
+    })
+    status?: string | null,
     @Args('skip', SKIP) skip?: number,
     @Args('take', TAKE) take?: number,
   ) {
-    return this.service.mine(await this.caller(user, ctx), skip, take);
+    return this.status.mine(await this.caller(user, ctx), status, skip, take);
+  }
+
+  @Query(() => Int, { description: 'How many orders myOrders has' })
+  async myOrdersCount(
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+    @Args('status', { type: () => String, nullable: true }) status?: string | null,
+  ) {
+    return this.status.count(await this.caller(user, ctx), status);
+  }
+
+  @Query(() => OrderStatusView, {
+    description:
+      "One of the signed-in customer's orders with its status timeline. Someone else's answers NOT_FOUND",
+  })
+  async myOrder(
+    @Args('publicId', { type: () => String }) publicId: string,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.status.one(await this.caller(user, ctx), publicId);
   }
 
   @Query(() => [Sale], { description: 'Every order, newest first (staff)' })

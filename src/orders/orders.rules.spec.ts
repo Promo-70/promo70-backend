@@ -5,6 +5,8 @@ const fails = (fn: () => unknown, field: string, reason: string) =>
 import { Prisma } from '../generated/prisma/client.js';
 import {
   canTransition,
+  fulfillmentFilter,
+  paymentStatusOf,
   delivery,
   dueDate,
   orderChannel,
@@ -216,5 +218,27 @@ describe('termDays', () => {
     );
     expect(termDays([{ daysDue: 0 }])).toBe(0);
     expect(termDays([])).toBeNull();
+  });
+});
+
+describe('fulfillmentFilter', () => {
+  it('accepts the four statuses in any case and empty as all', async () => {
+    expect(fulfillmentFilter(' sent ')).toBe('SENT');
+    expect(fulfillmentFilter('')).toBeNull();
+    expect(fulfillmentFilter(null)).toBeNull();
+    return fails(() => fulfillmentFilter('LOST'), 'status', 'INVALID');
+  });
+});
+
+describe('paymentStatusOf', () => {
+  it('keeps the most advanced status', () => {
+    expect(paymentStatusOf([])).toBe('NONE');
+    expect(paymentStatusOf([{ status: 'REJECTED' }])).toBe('REJECTED');
+    expect(
+      paymentStatusOf([{ status: 'REJECTED' }, { status: 'REPORTED' }]),
+    ).toBe('REPORTED');
+    expect(
+      paymentStatusOf([{ status: 'VERIFIED' }, { status: 'REPORTED' }]),
+    ).toBe('VERIFIED');
   });
 });

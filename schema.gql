@@ -1755,6 +1755,83 @@ input OrderDraftInput {
   lines: [QuoteLineInput!]
 }
 
+"""A change of the order status, with when it happened"""
+type OrderStatusEvent {
+  at: DateTime!
+
+  """RECEIVED, SENT, DELIVERED or CANCELLED"""
+  status: String!
+}
+
+"""A line of an order as the customer sees it"""
+type OrderStatusLine {
+  internalSku: String!
+  name: String!
+  productId: BigInt!
+  qty: Decimal!
+  subtotalUsd: Decimal!
+  subtotalVes: Decimal!
+  unitPriceUsd: Decimal!
+  unitPriceVes: Decimal!
+}
+
+"""A payment reported for the order"""
+type OrderStatusPayment {
+  """Amount in the currency paid"""
+  amountOriginal: Decimal!
+  amountUsdEquivalent: Decimal!
+  paymentDate: DateTime!
+  publicId: String!
+  referenceNumber: String
+
+  """Why it was rejected"""
+  rejectionReason: String
+
+  """REPORTED (pending verification), VERIFIED or REJECTED"""
+  status: String!
+}
+
+"""
+The customer's view of an order: status with its dates, lines and payments. No costs or staff data
+"""
+type OrderStatusView {
+  authorizedReceiver: String
+  balanceDueUsd: Decimal!
+
+  """Why it was cancelled"""
+  cancelReason: String
+  cancelledAt: DateTime
+  deliveredAt: DateTime
+  deliveryAddress: String
+
+  """PICKUP or DELIVERY"""
+  deliveryType: String!
+  dueDate: DateTime
+
+  """Bolivars per dollar of the order"""
+  exchangeRateVes: Decimal!
+  isCreditSale: Boolean!
+  lines: [OrderStatusLine!]!
+  orderNumber: String!
+
+  """
+  NONE, REPORTED (awaiting verification), VERIFIED or REJECTED: the most advanced of its payments
+  """
+  paymentStatus: String!
+  payments: [OrderStatusPayment!]!
+  publicId: String!
+  receivedAt: DateTime!
+  sentAt: DateTime
+
+  """RECEIVED, SENT, DELIVERED or CANCELLED"""
+  status: String!
+
+  """Status changes, oldest first"""
+  timeline: [OrderStatusEvent!]!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+}
+
 type POS {
   """CAJA-01, CAJA-02"""
   code: String!
@@ -3486,13 +3563,26 @@ type Query {
   """
   myMarketingConsent: MarketingConsentStatus!
 
-  """Orders of the signed-in customer, newest first"""
+  """
+  One of the signed-in customer's orders with its status timeline. Someone else's answers NOT_FOUND
+  """
+  myOrder(publicId: String!): OrderStatusView!
+
+  """
+  The signed-in customer's orders, newest first, with status dates, lines and payments. No costs
+  """
   myOrders(
     skip: Int
 
+    """RECEIVED, SENT, DELIVERED or CANCELLED; empty for all"""
+    status: String
+
     """Maximum 500; default 50"""
     take: Int
-  ): [Sale!]!
+  ): [OrderStatusView!]!
+
+  """How many orders myOrders has"""
+  myOrdersCount(status: String): Int!
 
   """The partner record of the signed-in user"""
   myPartner: Partner

@@ -217,3 +217,135 @@ export class PurchasedProduct {
   @Field(() => GraphQLISODateTime)
   lastPurchasedAt!: Date;
 }
+
+@ObjectType({ description: 'A change of the order status, with when it happened' })
+export class OrderStatusEvent {
+  @Field({ description: 'RECEIVED, SENT, DELIVERED or CANCELLED' })
+  status!: string;
+
+  @Field(() => GraphQLISODateTime)
+  at!: Date;
+}
+
+@ObjectType({ description: 'A line of an order as the customer sees it' })
+export class OrderStatusLine {
+  @Field(() => BigIntScalar)
+  productId!: bigint;
+
+  @Field()
+  internalSku!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => DecimalScalar)
+  qty!: string;
+
+  @Field(() => DecimalScalar)
+  unitPriceUsd!: string;
+
+  @Field(() => DecimalScalar)
+  unitPriceVes!: string;
+
+  @Field(() => DecimalScalar)
+  subtotalUsd!: string;
+
+  @Field(() => DecimalScalar)
+  subtotalVes!: string;
+}
+
+@ObjectType({ description: 'A payment reported for the order' })
+export class OrderStatusPayment {
+  @Field()
+  publicId!: string;
+
+  @Field({ description: 'REPORTED (pending verification), VERIFIED or REJECTED' })
+  status!: string;
+
+  @Field(() => DecimalScalar, { description: 'Amount in the currency paid' })
+  amountOriginal!: string;
+
+  @Field(() => DecimalScalar)
+  amountUsdEquivalent!: string;
+
+  @Field(() => String, { nullable: true })
+  referenceNumber!: string | null;
+
+  @Field(() => GraphQLISODateTime)
+  paymentDate!: Date;
+
+  @Field(() => String, { nullable: true, description: 'Why it was rejected' })
+  rejectionReason!: string | null;
+}
+
+@ObjectType({
+  description:
+    "The customer's view of an order: status with its dates, lines and payments. No costs or staff data",
+})
+export class OrderStatusView {
+  @Field()
+  publicId!: string;
+
+  @Field()
+  orderNumber!: string;
+
+  @Field({ description: 'RECEIVED, SENT, DELIVERED or CANCELLED' })
+  status!: string;
+
+  @Field({ description: 'PICKUP or DELIVERY' })
+  deliveryType!: string;
+
+  @Field(() => String, { nullable: true })
+  deliveryAddress!: string | null;
+
+  @Field(() => String, { nullable: true })
+  authorizedReceiver!: string | null;
+
+  @Field()
+  isCreditSale!: boolean;
+
+  @Field(() => DecimalScalar)
+  totalUsd!: string;
+
+  @Field(() => DecimalScalar)
+  totalVes!: string;
+
+  @Field(() => DecimalScalar, { description: 'Bolivars per dollar of the order' })
+  exchangeRateVes!: string;
+
+  @Field(() => DecimalScalar)
+  balanceDueUsd!: string;
+
+  @Field(() => GraphQLISODateTime, { nullable: true })
+  dueDate!: Date | null;
+
+  @Field(() => GraphQLISODateTime)
+  receivedAt!: Date;
+
+  @Field(() => GraphQLISODateTime, { nullable: true })
+  sentAt!: Date | null;
+
+  @Field(() => GraphQLISODateTime, { nullable: true })
+  deliveredAt!: Date | null;
+
+  @Field(() => GraphQLISODateTime, { nullable: true })
+  cancelledAt!: Date | null;
+
+  @Field(() => String, { nullable: true, description: 'Why it was cancelled' })
+  cancelReason!: string | null;
+
+  @Field(() => [OrderStatusEvent], { description: 'Status changes, oldest first' })
+  timeline!: OrderStatusEvent[];
+
+  @Field({
+    description:
+      'NONE, REPORTED (awaiting verification), VERIFIED or REJECTED: the most advanced of its payments',
+  })
+  paymentStatus!: string;
+
+  @Field(() => [OrderStatusLine])
+  lines!: OrderStatusLine[];
+
+  @Field(() => [OrderStatusPayment])
+  payments!: OrderStatusPayment[];
+}

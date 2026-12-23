@@ -16,7 +16,8 @@ auth:bearer {
 
 body:graphql {
   query MyOrders($publicId: String!) {
-    myOrders(take: 20) { publicId orderNumber status totalUsd stockReservations { status expiresAt } }
+    myOrders(take: 20) { publicId orderNumber status totalUsd paymentStatus receivedAt sentAt deliveredAt }
+    myOrdersCount
     orderPayments(publicId: $publicId) { status amountUsdEquivalent }
   }
 }

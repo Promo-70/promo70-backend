@@ -16,9 +16,9 @@ import {
 } from './helpers/auth-e2e.helper.js';
 
 // GC-05: online orders with stock reservation, reported payments, release and single stock-out;
-// GC-06: order building support; GC-07: fulfillment. On Dev.
+// GC-06: order building support; GC-07: fulfillment; GC-08: the customer's order status. On Dev.
 describe(
-  'Online orders (e2e, GC-05, GC-06, GC-07)',
+  'Online orders (e2e, GC-05, GC-06, GC-07, GC-08)',
   { timeout: 180_000 },
   () => {
     let app: INestApplication<App>;
@@ -608,6 +608,79 @@ describe(
       expect(queue.ordersToDispatch).toEqual(
         expect.arrayContaining([{ publicId: order.publicId }]),
       );
+    });
+
+    const MY_ORDER = `query($p: String!) { myOrder(publicId: $p) {
+    publicId status receivedAt sentAt deliveredAt cancelReason paymentStatus
+    timeline { status at } lines { productId name qty unitPriceUsd }
+    payments { status rejectionReason } } }`;
+
+    it('GC-08: the customer sees their order status with dates; another customer cannot', async () => {
+      const order = (
+        await ok(
+          PLACE,
+          place([{ productId: ids.many, qty: '1' }], {
+            deliveryType: 'DELIVERY',
+            deliveryAddress: 'Calle 9, Maracay',
+            authorizedReceiver: 'Ana Pérez',
+          }),
+          tokens.ana,
+        )
+      ).placeOrder;
+
+      const before = (await ok(MY_ORDER, { p: order.publicId }, tokens.ana))
+        .myOrder;
+      expect(before).toMatchObject({
+        status: 'RECEIVED',
+        sentAt: null,
+        paymentStatus: 'NONE',
+      });
+      expect(before.timeline.map((e: { status: string }) => e.status)).toEqual([
+        'RECEIVED',
+      ]);
+      expect(before.lines).toEqual([
+        expect.objectContaining({ productId: ids.many.toString(), qty: '1' }),
+      ]);
+
+      const foreign = await gql(MY_ORDER, { p: order.publicId }, tokens.beto);
+      expect(foreign.errors![0].extensions.code).toBe('NOT_FOUND');
+      const betoList = await ok(`{ myOrders { publicId } }`, {}, tokens.beto);
+      expect(betoList.myOrders).not.toEqual(
+        expect.arrayContaining([{ publicId: order.publicId }]),
+      );
+
+      await reportAll(order);
+      expect(
+        (await ok(MY_ORDER, { p: order.publicId }, tokens.ana)).myOrder
+          .paymentStatus,
+      ).toBe('REPORTED');
+      await verify(order.id);
+      await ok(SENT, { p: order.publicId }, tokens.staff);
+
+      const after = (await ok(MY_ORDER, { p: order.publicId }, tokens.ana))
+        .myOrder;
+      expect(after.status).toBe('SENT');
+      expect(after.paymentStatus).toBe('VERIFIED');
+      expect(after.sentAt).not.toBeNull();
+      expect(after.timeline.map((e: { status: string }) => e.status)).toEqual([
+        'RECEIVED',
+        'SENT',
+      ]);
+
+      const sent = await ok(
+        `{ myOrders(status: "SENT") { publicId status } myOrdersCount(status: "SENT") }`,
+        {},
+        tokens.ana,
+      );
+      expect(sent.myOrders).toEqual(
+        expect.arrayContaining([{ publicId: order.publicId, status: 'SENT' }]),
+      );
+      expect(sent.myOrdersCount).toBeGreaterThanOrEqual(1);
+      const bad = await gql(`{ myOrders(status: "LOST") { publicId } }`, {}, tokens.ana);
+      expect(bad.errors![0].extensions).toMatchObject({
+        code: 'VAL-001',
+        details: { field: 'status', reason: 'INVALID' },
+      });
     });
 
     it('a credit pickup order is handed over at the store and gets its due date', async () => {
