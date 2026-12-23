@@ -1,0 +1,40 @@
+meta {
+  name: My notifications
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyNotifications($unreadOnly: Boolean, $skip: Int, $take: Int) {
+    myNotifications(unreadOnly: $unreadOnly, skip: $skip, take: $take) {
+      publicId
+      notificationType
+      title
+      body
+      referenceEntity
+      referenceId
+      dataPayload
+      isRead
+      sentAt
+      readAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "unreadOnly": false,
+    "skip": 0,
+    "take": 20
+  }
+}

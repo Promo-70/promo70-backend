@@ -33,6 +33,7 @@ const MODULE_OWNED = new Set([
   'AuditLog', // src/audit (append-only, read via AuditResolver)
   'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
   'Promotion', 'PromotionLine', // src/promotions (SC-03)
+  'UserDevice', 'NotificationLog', // src/notifications (PL-18)
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
@@ -43,6 +44,7 @@ const READ_ONLY_CRUD = new Set([
 const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
+  'UserDevice', 'NotificationLog', // staff-owned notifications & devices (PL-18)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
@@ -54,6 +56,8 @@ const OWN_READ_PERMISSION = {
   PromotionLine: 'promotions.promotion.read',
   StockInventoryCount: 'inventory.count.read',
   StockInventoryCountLine: 'inventory.count.read',
+  UserDevice: 'rbac.manage',
+  NotificationLog: 'rbac.manage',
 };
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.

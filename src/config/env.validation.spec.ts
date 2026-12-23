@@ -4,6 +4,7 @@ import {
   DEFAULT_EMAIL_VERIFICATION_TTL,
   DEFAULT_MAIL_FROM,
   DEFAULT_MAIL_PORT,
+  DEFAULT_NOTIFICATIONS_SEND_RETRIES,
   DEFAULT_RBAC_CACHE_TTL,
   DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL,
   DEFAULT_REFRESH_TOKEN_TTL,
@@ -27,6 +28,7 @@ const PROD_BASE = {
   STORAGE_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
   STORAGE_ACCESS_KEY: 'access',
   STORAGE_SECRET_KEY: 'secret',
+  FIREBASE_SERVICE_ACCOUNT_JSON: 'eyJ0eXBlIjoic2VydmljZV9hY2NvdW50In0=',
 };
 
 describe('env validation', () => {
@@ -169,5 +171,25 @@ describe('env validation', () => {
     expect(() => validateEnv({ SOURCE_MAX_BYTES: '1.5' })).toThrow(
       /SOURCE_MAX_BYTES/,
     );
+  });
+
+  it('requires Firebase credentials in production and validates NOTIFICATIONS_SEND_RETRIES (PL-18)', () => {
+    expect(validateEnv({}).NOTIFICATIONS_SEND_RETRIES).toBe(
+      DEFAULT_NOTIFICATIONS_SEND_RETRIES,
+    );
+    expect(validateEnv({ NOTIFICATIONS_SEND_RETRIES: '0' }).NOTIFICATIONS_SEND_RETRIES).toBe(0);
+    expect(() => validateEnv({ NOTIFICATIONS_SEND_RETRIES: '-1' })).toThrow(
+      /NOTIFICATIONS_SEND_RETRIES/,
+    );
+    expect(() =>
+      validateEnv({ ...PROD_BASE, FIREBASE_SERVICE_ACCOUNT_JSON: undefined }),
+    ).toThrow(/FIREBASE_SERVICE_ACCOUNT_JSON/);
+    expect(
+      validateEnv({
+        ...PROD_BASE,
+        FIREBASE_SERVICE_ACCOUNT_JSON: undefined,
+        FIREBASE_SERVICE_ACCOUNT_PATH: '/run/secrets/firebase.json',
+      }).FIREBASE_SERVICE_ACCOUNT_PATH,
+    ).toBe('/run/secrets/firebase.json');
   });
 });

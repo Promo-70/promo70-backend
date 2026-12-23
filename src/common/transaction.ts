@@ -44,6 +44,10 @@ export class TransactionService {
   private readonly logger = new Logger(TransactionService.name);
   private readonly maxRetries: number;
   private readonly timeoutMs: number;
+  private readonly afterCommitHooks = new WeakMap<
+    Tx,
+    Array<() => void | Promise<void>>
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -66,6 +70,21 @@ export class TransactionService {
     );
   }
 
+  /**
+   * Registers a callback to run only after `tx` commits (PL-18 RT-04).
+   * If the transaction rolls back or retries, callbacks from the aborted attempt are discarded.
+   * Callback failures are logged and never turn a committed transaction into an error.
+   */
+  afterCommit(tx: Tx, fn: () => void | Promise<void>): void {
+    const list = this.afterCommitHooks.get(tx);
+    if (list) {
+      list.push(fn);
+      return;
+    }
+    // Outside a tracked TransactionService.run() (e.g. a standalone mock tx): run asynchronously.
+    this.runAfterCommit([fn]);
+  }
+
   async run<T>(
     fn: (tx: Tx) => Promise<T>,
     options: TransactionOptions = {},
@@ -79,9 +98,23 @@ export class TransactionService {
     };
 
     for (let attempt = 0; ; attempt++) {
+      let hooks: Array<() => void | Promise<void>> = [];
       try {
-        return await this.prisma.$transaction(fn, transactionOptions);
+        const result = await this.prisma.$transaction(async (tx) => {
+          hooks = [];
+          this.afterCommitHooks.set(tx, hooks);
+          try {
+            return await fn(tx);
+          } finally {
+            this.afterCommitHooks.delete(tx);
+          }
+        }, transactionOptions);
+        if (hooks.length > 0) {
+          this.runAfterCommit(hooks);
+        }
+        return result;
       } catch (error) {
+        hooks = [];
         if (error instanceof GraphQLError) throw error;
         if (!isRetryable(error)) throw toGraphQLError(error);
         if (attempt >= retries) {
@@ -94,6 +127,17 @@ export class TransactionService {
         }
         await this.sleep(backoff(attempt));
       }
+    }
+  }
+
+  private runAfterCommit(hooks: Array<() => void | Promise<void>>): void {
+    for (const hook of hooks) {
+      void Promise.resolve()
+        .then(() => hook())
+        .catch((err) => {
+          const message = err instanceof Error ? err.message : String(err);
+          this.logger.error(`afterCommit hook failed: ${message}`);
+        });
     }
   }
 

@@ -20,6 +20,8 @@ export const DEFAULT_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS = 120_000;
 /** Maximum operations accepted in one offline sync batch (PL-01). */
 export const DEFAULT_SYNC_MAX_BATCH = 100;
+/** Default retry attempts for transient FCM push errors (PL-18). */
+export const DEFAULT_NOTIFICATIONS_SEND_RETRIES = 3;
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -227,10 +229,12 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   parseDurationMs(backofficeAccessTokenTtl, 'AUTH_BACKOFFICE_ACCESS_TOKEN_TTL');
 
   const storage = validateStorage(config, isProduction(config));
+  const notifications = validateNotifications(config, isProduction(config));
 
   return {
     ...config,
     ...storage,
+    ...notifications,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,
@@ -297,4 +301,44 @@ function positiveInteger(config: Record<string, unknown>, name: string, fallback
     raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) ? fallback : Number(raw);
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer.`);
   return value;
+}
+
+function nonNegativeInteger(config: Record<string, unknown>, name: string, fallback: number): number {
+  const raw = config[name];
+  const value =
+    raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) ? fallback : Number(raw);
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer.`);
+  return value;
+}
+
+/**
+ * Push notifications (PL-18): Firebase Cloud Messaging credentials.
+ * In development without credentials, LogPushGateway is used; in production, credentials are required.
+ */
+export function validateNotifications(
+  config: Record<string, unknown>,
+  production: boolean,
+): Record<string, unknown> {
+  const json =
+    typeof config.FIREBASE_SERVICE_ACCOUNT_JSON === 'string'
+      ? config.FIREBASE_SERVICE_ACCOUNT_JSON.trim()
+      : '';
+  const path =
+    typeof config.FIREBASE_SERVICE_ACCOUNT_PATH === 'string'
+      ? config.FIREBASE_SERVICE_ACCOUNT_PATH.trim()
+      : '';
+  if (production && !json && !path) {
+    throw new Error(
+      'FIREBASE_SERVICE_ACCOUNT_JSON (or FIREBASE_SERVICE_ACCOUNT_PATH) is required when NODE_ENV=production.',
+    );
+  }
+  return {
+    ...(json ? { FIREBASE_SERVICE_ACCOUNT_JSON: json } : {}),
+    ...(path ? { FIREBASE_SERVICE_ACCOUNT_PATH: path } : {}),
+    NOTIFICATIONS_SEND_RETRIES: nonNegativeInteger(
+      config,
+      'NOTIFICATIONS_SEND_RETRIES',
+      DEFAULT_NOTIFICATIONS_SEND_RETRIES,
+    ),
+  };
 }

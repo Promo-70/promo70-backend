@@ -5,6 +5,7 @@ import { DEFAULT_RBAC_CACHE_TTL } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type CacheStamp, PERMISSION_CACHE, type PermissionCache } from './cache/permission-cache.interface.js';
 import type { RbacContext } from './rbac.types.js';
+import { matchesPermission } from './wildcards.js';
 
 const FALLBACK_WARNING_INTERVAL_MS = 60_000;
 
@@ -107,6 +108,34 @@ export class RbacService {
     } catch (error) {
       this.warnFallback(error);
     }
+  }
+
+  /**
+   * Resolves all active staff user IDs whose active roles grant `permission` (wildcards expanded,
+   * PL-18 RT-03). Customers without roles are never returned.
+   */
+  async findUserIdsByPermission(permission: string): Promise<bigint[]> {
+    const rows = await this.prisma.userRole.findMany({
+      where: { user: { isActive: true }, role: { isActive: true } },
+      select: {
+        userId: true,
+        role: {
+          select: {
+            rolePermissions: { select: { permission: { select: { code: true } } } },
+          },
+        },
+      },
+    });
+    const matched = new Set<bigint>();
+    for (const row of rows) {
+      for (const rp of row.role.rolePermissions) {
+        if (matchesPermission(rp.permission.code, permission)) {
+          matched.add(row.userId);
+          break;
+        }
+      }
+    }
+    return [...matched];
   }
 
   /**

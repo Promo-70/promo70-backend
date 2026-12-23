@@ -258,4 +258,12 @@ export const MANUAL_RULES: RuleMap = {
   'Query.syncOperations': ['sync.operation.read', 'sync.operation.submit'],
   'Query.syncOperation': ['sync.operation.read', 'sync.operation.submit'],
   'Mutation.resolveSyncOperation': ['sync.operation.review'],
+
+  // Push notifications & staff inbox (PL-18: authenticated staff with at least one role; verified in service)
+  'Mutation.registerDevice': ANY_AUTHENTICATED,
+  'Mutation.unregisterDevice': ANY_AUTHENTICATED,
+  'Query.myNotifications': ANY_AUTHENTICATED,
+  'Query.unreadNotificationsCount': ANY_AUTHENTICATED,
+  'Mutation.markNotificationRead': ANY_AUTHENTICATED,
+  'Mutation.markAllNotificationsRead': ANY_AUTHENTICATED,
 };

@@ -1,0 +1,40 @@
+meta {
+  name: Register device
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RegisterDevice($input: RegisterDeviceInput!) {
+    registerDevice(input: $input) {
+      id
+      publicId
+      deviceId
+      platform
+      appVersion
+      isActive
+      lastActiveAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "fcmToken": "sample-fcm-token-replace-me",
+      "deviceId": "android-device-01",
+      "platform": "ANDROID",
+      "appVersion": "1.0.0"
+    }
+  }
+}
