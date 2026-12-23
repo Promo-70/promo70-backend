@@ -54,6 +54,10 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'procedures.document.publish',
   'procedures.practice.record',
   'procedures.practice.read',
+  'promotions.promotion.read',
+  'promotions.promotion.create',
+  'promotions.promotion.update',
+  'promotions.promotion.delete',
 ] as const;
 
 @Injectable()

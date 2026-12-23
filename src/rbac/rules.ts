@@ -45,6 +45,17 @@ export const MANUAL_RULES: RuleMap = {
   'ProcedureDocument.supervisedPractices': ['procedures.practice.read'],
   'User.supervisedPracticesAsTraineeUser': ['procedures.practice.read'],
   'User.supervisedPracticesAsSupervisorUser': ['procedures.practice.read'],
+  // Promotions & marketing contact consent (SC-03)
+  'Query.myMarketingConsent': ANY_AUTHENTICATED,
+  'Mutation.setMarketingConsent': ANY_AUTHENTICATED,
+  'Query.promotions': ['promotions.promotion.read'],
+  'Query.promotion': ['promotions.promotion.read'],
+  'Mutation.createPromotion': ['promotions.promotion.create'],
+  'Mutation.updatePromotion': ['promotions.promotion.update'],
+  'Mutation.withdrawPromotion': ['promotions.promotion.update'],
+  'Mutation.addPromotionLine': ['promotions.promotion.update'],
+  'Mutation.updatePromotionLine': ['promotions.promotion.update'],
+  'Mutation.removePromotionLine': ['promotions.promotion.delete'],
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
