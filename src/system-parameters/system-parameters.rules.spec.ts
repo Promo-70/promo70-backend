@@ -60,6 +60,17 @@ describe('parameter catalog', () => {
     },
   );
 
+  it('COSTING_METHOD: AVERAGE or FIFO, case-insensitive', async () => {
+    expect(parameterValue('COSTING_METHOD', ' fifo ')).toEqual({
+      stored: 'FIFO',
+      value: 'FIFO',
+    });
+    expect(parameterValue('COSTING_METHOD', 'AVERAGE').stored).toBe('AVERAGE');
+    for (const bad of ['LIFO', 'PROMEDIO', '1']) {
+      await fails('COSTING_METHOD', bad, 'INVALID');
+    }
+  });
+
   it('BUSINESS_CONTACT_INFO: an object with phone, email and address', async () => {
     const ok = parameterValue(
       'BUSINESS_CONTACT_INFO',

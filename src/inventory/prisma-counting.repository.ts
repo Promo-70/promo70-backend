@@ -149,14 +149,6 @@ export class PrismaCountingRepository implements CountingRepository {
       data: { reasonId },
     });
   }
-
-  async productCosts(tx: Tx, ids: bigint[]) {
-    const rows = await tx.product.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, costUsd: true },
-    });
-    return new Map(rows.map((r) => [r.id, r.costUsd.toString()]));
-  }
 }
 
 function where(filter: CountFilter): Prisma.StockInventoryCountWhereInput {

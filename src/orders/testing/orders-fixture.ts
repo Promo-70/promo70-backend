@@ -12,6 +12,7 @@ import type { SystemParameterService } from '../../system-parameters/system-para
 import { OrdersService } from '../orders.service.js';
 import { ReservationsService } from '../reservations.service.js';
 import { FakeOrdersRepository } from './fake-orders.repository.js';
+import { costingParameters } from '../../inventory/testing/costing-parameters.js';
 
 /** Orders service with in-memory fakes, shared by the orders specs. */
 
@@ -53,7 +54,7 @@ export function setup() {
       qtyReserved: '0',
     },
   ];
-  const inventory = new InventoryService(stock);
+  const inventory = new InventoryService(stock, costingParameters());
   const parameters = {
     get: vi.fn(() => Promise.resolve(60)),
   } as unknown as SystemParameterService;

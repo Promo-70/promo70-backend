@@ -143,10 +143,6 @@ export class ReservationsService {
       order?.reservations.filter((r) => r.status === 'ACTIVE') ?? [];
     if (!order || !active.length)
       throw conflictError('status', t('errors.orders.nothingReserved'));
-    const costs = await this.repo.productCosts(
-      tx,
-      active.map((r) => r.productId),
-    );
     const moveIds = await this.inventory.issueReserved(
       tx,
       { saleId, orderNumber: order.orderNumber, userId: actor.userId },
@@ -155,7 +151,6 @@ export class ReservationsService {
         productId: r.productId,
         locationId: r.locationId,
         qty: new Prisma.Decimal(r.qty),
-        unitCostUsd: costs.get(r.productId) ?? '0.00',
       })),
     );
     const now = new Date();

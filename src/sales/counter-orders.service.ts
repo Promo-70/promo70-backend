@@ -338,10 +338,6 @@ export class CounterOrdersService {
     session: PosSessionRow,
     actor: AuditActor,
   ) {
-    const costs = await this.repo.productCosts(
-      tx,
-      order.lines.map((l) => l.productId),
-    );
     const items: ReservedIssue[] = [];
     // Lines in product order, so two sales of the same products lock quants in the same order.
     const ordered = order.lines
@@ -377,7 +373,6 @@ export class CounterOrdersService {
           productId: line.productId,
           locationId: held.locationId,
           qty: held.qty,
-          unitCostUsd: costs.get(line.productId) ?? '0.00',
         });
     }
     await this.inventory.issueReserved(

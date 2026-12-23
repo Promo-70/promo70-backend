@@ -24,10 +24,6 @@ export class FakeCountingRepository implements CountingRepository {
   ];
   products = new Set<bigint>([100n, 101n]);
   lots = [{ id: 70n, productId: 100n }];
-  costs = new Map<bigint, string>([
-    [100n, '4.00'],
-    [101n, '9.50'],
-  ]);
   lineReasons = new Map<bigint, bigint>();
   private nextId = 1n;
 
@@ -114,12 +110,6 @@ export class FakeCountingRepository implements CountingRepository {
   setLineReason(_tx: Tx, countId: bigint, reasonId: bigint) {
     this.lineReasons.set(countId, reasonId);
     return Promise.resolve();
-  }
-
-  productCosts(_tx: Tx, ids: bigint[]) {
-    return Promise.resolve(
-      new Map(ids.map((id) => [id, this.costs.get(id) ?? '0'])),
-    );
   }
 
   snapshot() {

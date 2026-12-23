@@ -14,8 +14,13 @@ export const PARAMETER_KEYS = [
   'OFFLINE_MAX_TTL_HOURS',
   'PURCHASE_APPROVAL_LIMIT_USD',
   'IMPORT_MAX_ROWS',
+  'COSTING_METHOD',
 ] as const;
 export type ParameterKey = (typeof PARAMETER_KEYS)[number];
+
+/** How stock leaving is costed: running weighted average, or first in first out over the cost layers. */
+export const COSTING_METHODS = ['AVERAGE', 'FIFO'] as const;
+export type CostingMethod = (typeof COSTING_METHODS)[number];
 
 export interface BusinessContactInfo {
   phone: string;
@@ -33,9 +38,10 @@ export interface ParameterValues {
   OFFLINE_MAX_TTL_HOURS: number;
   PURCHASE_APPROVAL_LIMIT_USD: Prisma.Decimal;
   IMPORT_MAX_ROWS: number;
+  COSTING_METHOD: CostingMethod;
 }
 
-export type DataType = 'INT' | 'DECIMAL' | 'JSON';
+export type DataType = 'INT' | 'DECIMAL' | 'JSON' | 'STRING';
 
 interface Definition<K extends ParameterKey> {
   dataType: DataType;
@@ -61,6 +67,12 @@ function integer(min: number, max: number) {
 function money(raw: string): Prisma.Decimal {
   if (!/^\d{1,16}(\.\d{1,2})?$/.test(raw)) throw invalid();
   return new Prisma.Decimal(raw);
+}
+
+function costingMethod(raw: string): CostingMethod {
+  const value = raw.trim().toUpperCase();
+  if (!(COSTING_METHODS as readonly string[]).includes(value)) throw invalid();
+  return value as CostingMethod;
 }
 
 function contact(raw: string): BusinessContactInfo {
@@ -141,6 +153,13 @@ export const PARAMETERS: { [K in ParameterKey]: Definition<K> } = {
     initial: '5000',
     parse: integer(1, 50_000),
   },
+  COSTING_METHOD: {
+    dataType: 'STRING',
+    description:
+      'Costeo de las salidas de inventario: AVERAGE (promedio ponderado, recalculado en cada entrada) o FIFO (primeras entradas, primeras salidas, por capas de costo). Aplica a los movimientos nuevos',
+    initial: 'AVERAGE',
+    parse: costingMethod,
+  },
 };
 
 export function isParameterKey(key: string): key is ParameterKey {
@@ -168,7 +187,9 @@ export function parameterValue<K extends ParameterKey>(
       ? JSON.stringify(value)
       : value instanceof Prisma.Decimal
         ? value.toFixed(2)
-        : String(value);
+        : typeof value === 'object'
+          ? JSON.stringify(value)
+          : String(value);
   return { stored, value };
 }
 

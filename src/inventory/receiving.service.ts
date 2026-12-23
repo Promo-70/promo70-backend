@@ -190,16 +190,18 @@ export class ReceivingService {
           qty: l.doneQty,
         })),
       );
-      for (const [productId, qty] of totalsByProduct(
-        lines.filter((l) => l.condition === 'AVAILABLE'),
-      )) {
-        await this.repo.createLayer(tx, {
+      // Good units enter at the purchase cost: a layer each, and the product cost moves (COSTING_METHOD).
+      await this.inventory.costIn(
+        tx,
+        [
+          ...totalsByProduct(lines.filter((l) => l.condition === 'AVAILABLE')),
+        ].map(([productId, qty]) => ({
           productId,
           stockMoveId: moveIds.get(productId)!,
-          qty: qty.toFixed(3),
+          qty,
           unitCostUsd: byProduct.get(productId)!.unitCostUsd,
-        });
-      }
+        })),
+      );
       const differences = receiptDifferences(purchase.lines, totals);
       const status = purchaseStatusAfter(differences);
       await this.repo.setPurchaseStatus(tx, purchase.id, status);

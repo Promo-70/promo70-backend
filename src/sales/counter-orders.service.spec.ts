@@ -10,6 +10,7 @@ import { CounterOrdersService } from './counter-orders.service.js';
 import type { QuotesService } from './quotes.service.js';
 import { lineAmounts } from './sales.rules.js';
 import { FakeCounterOrdersRepository } from './testing/fake-counter-orders.repository.js';
+import { costingParameters } from '../inventory/testing/costing-parameters.js';
 
 const ORDER = '0190b3a0-0000-7000-8000-0000000000b1';
 const PAY = (n: number) => `0190b3a0-0000-7000-8000-0000000000c${n}`;
@@ -49,7 +50,7 @@ function setup() {
       qtyReserved: '0',
     },
   ];
-  const inventory = new InventoryService(stock);
+  const inventory = new InventoryService(stock, costingParameters());
   const transactions = {
     run: async <T>(fn: (tx: Tx) => Promise<T>) => {
       const sales = repo.snapshot();

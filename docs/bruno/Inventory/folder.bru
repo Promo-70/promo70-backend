@@ -9,13 +9,27 @@ docs {
   - `InventoryService` is the only place that changes stock. It works inside the receipt's transaction and updates StockQuant (incremented atomically, keyed by product, location, lot and condition) and the totals of Product (`qtyAvailable`, `qtyReserved`, `qtyInCustody` and `qtyDamaged`).
   - **Purchase receipt:** works only on an APPROVED or PARTIALLY_RECEIVED order.
     - Creates a StockPicking INCOMING_PURCHASE (`REC-000001`, reason PURCHASE_IN), one StockMove per product and one StockMoveLine per line.
-    - Adds to `PurchaseLine.receivedQty`, creates a StockLayer with the unit cost for good units, and moves the order to PARTIALLY_RECEIVED or RECEIVED.
+    - Adds to `PurchaseLine.receivedQty`, costs the good units (see Costing below), and moves the order to PARTIALLY_RECEIVED or RECEIVED.
     - Answers ordered against received, line by line (shortage and excess).
   - **Return:** against a warranty claim (INCOMING_RETURN, `DEV-000001`, reason WARRANTY_CUSTODY). Units stay IN_CUSTODY (the default) or DAMAGED, never AVAILABLE, and never more than claimed.
   - **Location by condition:** AVAILABLE goes to a sellable INTERNAL location, DAMAGED to a DAMAGED location and IN_CUSTODY to a CUSTODY location. All the locations of one receipt are in the same warehouse.
   - **Virtual locations:** the source is the warehouse's virtual SUPPLIER or CUSTOMER location (`<warehouse>-PROV` / `<warehouse>-CLI`), created the first time.
   - **Retries:** the same `publicId` returns the receipt already made, and stock is added once.
   - The generic CRUD of StockPicking, StockMove, StockMoveLine, StockQuant and StockLayer is gone.
+
+  ## Costing (`COSTING_METHOD` system parameter)
+
+  `InventoryService` costs every movement of AVAILABLE units; custody and damaged units carry no cost. Every entry opens a StockLayer and every exit consumes the oldest layers, whatever the method, so switching the method later finds the layers up to date. The method only decides the cost:
+
+  | | `AVERAGE` (default) | `FIFO` |
+  |---|---|---|
+  | Entry (receipt, count surplus, annulled sale back on the shelf) | `Product.costUsd` = (on hand × cost + qty in × unit cost) / (on hand + qty in) | `Product.costUsd` = average of what remains in the layers |
+  | Exit (sale, order stock-out, count shortage) | leaves at `Product.costUsd`, which does not change | leaves at the cost of the layers it consumes; `Product.costUsd` = average of what remains |
+
+  - The unit cost of each exit is saved in `StockMove.unitCostUsd` (needs `pricing.cost.read` to read).
+  - A purchase receipt enters at `PurchaseLine.unitCostUsd`; a count surplus at the product cost; an annulled sale's units at the cost they left with.
+  - Stock on hand without a layer (loaded before costing existed) is the oldest: an exit takes it first, at the cost the product had for it.
+  - A change of method applies to the next movements. Editing `costUsd` by hand (`pricing.cost.update`) stays possible; the next movement recalculates from it.
 
   | Operation | Permission | Roles |
   |---|---|---|
