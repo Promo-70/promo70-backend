@@ -91,7 +91,9 @@
     "fallback": "The internal assistant is not available right now. Search the procedures list directly.",
     "versionTaken": "That document code and version already exist.",
     "selfPractice": "A supervisor cannot record a supervised practice for themselves.",
-    "roleUnknown": "One or more role codes do not exist or are inactive."
+    "roleUnknown": "One or more role codes do not exist or are inactive.",
+    "publishConflict": "Another publication of this document code finished first. Reload its history and try again.",
+    "documentRetired": "The procedure document has been retired: record the practice against its current version."
   },
   "technicalSource": {
     "unreadable": "The document is empty, incomplete or cannot be read.",

@@ -1,7 +1,16 @@
-import { Field, GraphQLISODateTime, InputType, Int, ObjectType } from '@nestjs/graphql';
+import {
+  Field,
+  GraphQLISODateTime,
+  InputType,
+  Int,
+  ObjectType,
+} from '@nestjs/graphql';
 import { BigIntScalar } from '../graphql/scalars.js';
 
-@InputType({ description: 'Filters for authorized internal procedure and case documents (TH-01)' })
+@InputType({
+  description:
+    'Filters for authorized internal procedure and case documents (TH-01)',
+})
 export class ProcedureDocumentFilter {
   @Field(() => String, {
     nullable: true,
@@ -11,7 +20,8 @@ export class ProcedureDocumentFilter {
 
   @Field(() => String, {
     nullable: true,
-    description: 'Case-insensitive text search across title and Markdown content',
+    description:
+      'Case-insensitive text search across title and Markdown content',
   })
   search?: string | null;
 
@@ -22,7 +32,10 @@ export class ProcedureDocumentFilter {
   code?: string | null;
 }
 
-@ObjectType({ description: 'Authorized procedure or case document summary with provenance (TH-01)' })
+@ObjectType({
+  description:
+    'Authorized procedure or case document summary with provenance (TH-01)',
+})
 export class ProcedureDocumentSummary {
   @Field(() => BigIntScalar)
   id!: bigint;
@@ -42,20 +55,28 @@ export class ProcedureDocumentSummary {
   @Field(() => String)
   version!: string;
 
-  @Field(() => String, { description: 'Full name of the author who published this version' })
+  @Field(() => String, {
+    description: 'Full name of the author who published this version',
+  })
   publishedByName!: string;
 
   @Field(() => GraphQLISODateTime)
   publishedAt!: Date;
 }
 
-@ObjectType({ description: 'Authorized procedure or case document with full Markdown content (TH-01)' })
+@ObjectType({
+  description:
+    'Authorized procedure or case document with full Markdown content (TH-01)',
+})
 export class ProcedureDocumentDetail extends ProcedureDocumentSummary {
   @Field(() => String)
   contentMarkdown!: string;
 }
 
-@ObjectType({ description: 'Cited internal document chunk backing an assistant response (TH-01)' })
+@ObjectType({
+  description:
+    'Cited internal document chunk backing an assistant response (TH-01)',
+})
 export class ProcedureCitation {
   @Field(() => BigIntScalar)
   documentId!: bigint;
@@ -82,9 +103,14 @@ export class ProcedureCitation {
   knowledgeChunkPublicId!: string;
 }
 
-@ObjectType({ description: 'Response from the internal procedure assistant scoped to user role access (TH-01)' })
+@ObjectType({
+  description:
+    'Response from the internal procedure assistant scoped to user role access (TH-01)',
+})
 export class ProcedureAssistantAnswer {
-  @Field(() => String, { description: 'Public id of the persisted AssistantQuery record' })
+  @Field(() => String, {
+    description: 'Public id of the persisted AssistantQuery record',
+  })
   queryPublicId!: string;
 
   @Field(() => String, { description: 'ANSWER, ABSTAIN, or FALLBACK' })
@@ -100,7 +126,10 @@ export class ProcedureAssistantAnswer {
   citations!: ProcedureCitation[];
 }
 
-@InputType({ description: 'Input to publish or replace a versioned procedure document (TH-02)' })
+@InputType({
+  description:
+    'Input to publish or replace a versioned procedure document (TH-02)',
+})
 export class PublishProcedureDocumentInput {
   @Field(() => String)
   code!: string;
@@ -108,7 +137,9 @@ export class PublishProcedureDocumentInput {
   @Field(() => String)
   title!: string;
 
-  @Field(() => String, { description: 'OPERATIONAL_PROCEDURE, TECHNICAL_CASE, or TRAINING_MATERIAL' })
+  @Field(() => String, {
+    description: 'OPERATIONAL_PROCEDURE, TECHNICAL_CASE, or TRAINING_MATERIAL',
+  })
   docType!: string;
 
   @Field(() => String)
@@ -119,18 +150,23 @@ export class PublishProcedureDocumentInput {
 
   @Field(() => [String], {
     nullable: true,
-    description: 'Authorized role codes (if omitted when replacing, inherits from the replaced version)',
+    description:
+      'Authorized role codes (if omitted when replacing, inherits from the replaced version)',
   })
   roleCodes?: string[] | null;
 
   @Field(() => BigIntScalar, {
     nullable: true,
-    description: 'Optional id of the previous version being replaced (must share the same code)',
+    description:
+      'Optional id of the previous version being replaced (must share the same code)',
   })
   replacesDocumentId?: bigint | null;
 }
 
-@ObjectType({ description: 'Versioned procedure document with history metadata and authorized roles (TH-02)' })
+@ObjectType({
+  description:
+    'Versioned procedure document with history metadata and authorized roles (TH-02)',
+})
 export class ProcedureVersionSummary extends ProcedureDocumentSummary {
   @Field(() => Boolean)
   isCurrent!: boolean;
@@ -142,8 +178,16 @@ export class ProcedureVersionSummary extends ProcedureDocumentSummary {
   roleCodes!: string[];
 }
 
-@InputType({ description: 'Append-only supervised practice evaluation input (TH-02)' })
+@InputType({
+  description: 'Append-only supervised practice evaluation input (TH-02)',
+})
 export class RecordSupervisedPracticeInput {
+  @Field(() => String, {
+    description:
+      'UUIDv7 generated by the client; repeating the request with the same publicId returns the record already created',
+  })
+  publicId!: string;
+
   @Field(() => BigIntScalar)
   traineeUserId!: bigint;
 
@@ -157,7 +201,9 @@ export class RecordSupervisedPracticeInput {
   notes?: string | null;
 }
 
-@ObjectType({ description: 'Immutable supervised practice evaluation record (TH-02)' })
+@ObjectType({
+  description: 'Immutable supervised practice evaluation record (TH-02)',
+})
 export class SupervisedPracticeView {
   @Field(() => BigIntScalar)
   id!: bigint;

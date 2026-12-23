@@ -20,6 +20,7 @@ const MODULE_OWNED = new Set([
   'Purchase', 'PurchaseLine', // src/purchasing (orders only through issuePurchaseOrder)
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
   'TechnicalSource', 'ControlQueryRun', // src/technical-sources (upload, control runs and publication only through SE-04)
+  'KnowledgeChunk', // written by SE-04 ingestion and TH-02 indexing; no generic CRUD so procedure chunks stay behind the role filter
   'ImportBatch', // src/imports (validated, approved and imported only through PL-19)
   'Partner', // src/partners (validated and audited, GC-04)
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)

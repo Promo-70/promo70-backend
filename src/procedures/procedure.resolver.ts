@@ -29,14 +29,31 @@ export class ProcedureResolver {
     private readonly rbac: RbacService,
   ) {}
 
-  private async canManage(user: AuthUser): Promise<boolean> {
-    const permissions = await this.rbac.loadUserPermissions(user.publicId);
-    return hasAnyPermission(permissions, ['procedures.document.manage']);
+  /** Uses the permissions the RBAC engine already loaded for this request (one lookup per request). */
+  private async can(
+    user: AuthUser,
+    ctx: GraphQLRequestContext | undefined,
+    permission: string,
+  ): Promise<boolean> {
+    const permissions = await this.rbac.getPermissionsForContext(
+      (ctx ?? {}) as object,
+      user,
+    );
+    return hasAnyPermission(permissions, [permission]);
   }
 
-  private async canReadAllPractices(user: AuthUser): Promise<boolean> {
-    const permissions = await this.rbac.loadUserPermissions(user.publicId);
-    return hasAnyPermission(permissions, ['procedures.practice.read']);
+  private canManage(
+    user: AuthUser,
+    ctx: GraphQLRequestContext | undefined,
+  ): Promise<boolean> {
+    return this.can(user, ctx, 'procedures.document.manage');
+  }
+
+  private canReadAllPractices(
+    user: AuthUser,
+    ctx: GraphQLRequestContext | undefined,
+  ): Promise<boolean> {
+    return this.can(user, ctx, 'procedures.practice.read');
   }
 
   @Query(() => [ProcedureDocumentSummary], {
@@ -46,13 +63,18 @@ export class ProcedureResolver {
   })
   async procedureDocuments(
     @CurrentUser() user: AuthUser,
+    @Context() ctx: GraphQLRequestContext,
     @Args('filter', { type: () => ProcedureDocumentFilter, nullable: true })
     filter?: ProcedureDocumentFilter | null,
     @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
-    @Args('take', { type: () => Int, nullable: true, description: 'Default 50, maximum 500' })
+    @Args('take', {
+      type: () => Int,
+      nullable: true,
+      description: 'Default 50, maximum 500',
+    })
     take?: number | null,
   ): Promise<ProcedureDocumentSummary[]> {
-    const manage = await this.canManage(user);
+    const manage = await this.canManage(user, ctx);
     return this.procedures.list(user.id, manage, filter, skip, take);
   }
 
@@ -64,8 +86,9 @@ export class ProcedureResolver {
   async procedureDocument(
     @CurrentUser() user: AuthUser,
     @Args('id', { type: () => BigIntScalar }) id: bigint,
+    @Context() ctx: GraphQLRequestContext,
   ): Promise<ProcedureDocumentDetail> {
-    const manage = await this.canManage(user);
+    const manage = await this.canManage(user, ctx);
     return this.procedures.detail(user.id, manage, id);
   }
 
@@ -77,10 +100,11 @@ export class ProcedureResolver {
   async askProcedureAssistant(
     @CurrentUser() user: AuthUser,
     @Args('text', { type: () => String }) text: string,
-    @Args('channel', { type: () => SalesChannel, nullable: true }) channel?: SalesChannel | null,
+    @Args('channel', { type: () => SalesChannel, nullable: true })
+    channel?: SalesChannel | null,
     @Context() ctx?: GraphQLRequestContext,
   ): Promise<ProcedureAssistantAnswer> {
-    const manage = await this.canManage(user);
+    const manage = await this.canManage(user, ctx);
     const acceptLang = ctx?.req?.headers?.['accept-language'];
     const rawLang = Array.isArray(acceptLang) ? acceptLang[0] : acceptLang;
     const locale = rawLang?.toLowerCase().startsWith('en') ? 'en' : 'es';
@@ -140,13 +164,24 @@ export class ProcedureResolver {
   })
   async supervisedPractices(
     @CurrentUser() user: AuthUser,
+    @Context() ctx: GraphQLRequestContext,
     @Args('traineeUserId', { type: () => BigIntScalar, nullable: true })
     traineeUserId?: bigint | null,
     @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
-    @Args('take', { type: () => Int, nullable: true, description: 'Default 50, maximum 500' })
+    @Args('take', {
+      type: () => Int,
+      nullable: true,
+      description: 'Default 50, maximum 500',
+    })
     take?: number | null,
   ): Promise<SupervisedPracticeView[]> {
-    const readAll = await this.canReadAllPractices(user);
-    return this.procedures.listPractices(user.id, readAll, traineeUserId, skip, take);
+    const readAll = await this.canReadAllPractices(user, ctx);
+    return this.procedures.listPractices(
+      user.id,
+      readAll,
+      traineeUserId,
+      skip,
+      take,
+    );
   }
 }

@@ -6,7 +6,10 @@ import {
   type AssistantGateway,
 } from '../assistant/assistant.gateway.js';
 import type { AuditActor } from '../common/audit.js';
+import { conflictError } from '../common/errors.js';
+import { idempotent } from '../common/idempotency.js';
 import { validationError } from '../common/validation-error.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { SalesChannel } from '../generated/prisma/enums.js';
 import '../i18n/translations.js';
 import {
@@ -22,12 +25,14 @@ import {
   type SupervisedPracticeRow,
 } from './procedure.repository.js';
 import {
+  allCitationsAuthorized,
   filterAuthorizedCitations,
   procedurePage,
   validateAskProcedureText,
   validateProcedureFilter,
   validatePublishProcedureInput,
   validateRecordPracticeInput,
+  scopeHonoured,
   type CitedChunkInput,
   type ProcedureFilterInput,
   type PublishProcedureInput,
@@ -36,6 +41,22 @@ import {
 import type { ProcedureAssistantAnswer } from './procedure.types.js';
 
 const GATEWAY_TIMEOUT_MS = 10_000;
+
+/**
+ * P2002 on one of the ProcedureDocument unique indexes: another publication of the same code won
+ * the race. Prisma reports the index name or its columns depending on the adapter.
+ */
+export function isProcedureVersionConflict(error: unknown): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== 'P2002'
+  ) {
+    return false;
+  }
+  const meta = JSON.stringify(error.meta ?? {});
+  if (/procedimiento_(vigente_unico|version_unica)/.test(meta)) return true;
+  return /ProcedureDocument/.test(meta) && /\bcode\b/.test(meta);
+}
 
 @Injectable()
 export class ProcedureService {
@@ -95,7 +116,10 @@ export class ProcedureService {
     const channel: SalesChannel = params.channel ?? 'WEB';
     const startedAt = Date.now();
 
-    const allowedDocs = await this.repo.findAccessibleDocumentRefs(params.userId, params.canManage);
+    const allowedDocs = await this.repo.findAccessibleDocumentRefs(
+      params.userId,
+      params.canManage,
+    );
     if (allowedDocs.length === 0) {
       const recorded = await this.repo.recordAssistantQuery({
         userId: params.userId,
@@ -119,19 +143,18 @@ export class ProcedureService {
     const timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
 
     try {
-      const gwRes = await this.gateway.query({
+      const allowedPublicIds = allowedDocs.map((d) => d.publicId);
+      const gwRes = await this.gateway.queryProcedures({
         text,
         locale: params.locale,
-        allowedProcedureDocumentIds: allowedDocs.map((d) => d.publicId),
+        allowedProcedureDocumentIds: allowedPublicIds,
         signal: controller.signal,
       });
 
-      const rawCitations: CitedChunkInput[] = [
-        ...(gwRes.citations ?? []),
-        ...gwRes.candidates.flatMap((c) => c.chunks),
+      const rawCitations: CitedChunkInput[] = gwRes.citations ?? [];
+      const chunkPublicIds = [
+        ...new Set(rawCitations.map((c) => c.knowledgeChunkPublicId)),
       ];
-
-      const chunkPublicIds = [...new Set(rawCitations.map((c) => c.knowledgeChunkPublicId))];
       const authorizedChunks = await this.repo.findActiveChunksByPublicIds(
         chunkPublicIds,
         allowedDocs.map((d) => d.id),
@@ -141,8 +164,19 @@ export class ProcedureService {
       );
       const citations = filterAuthorizedCitations(rawCitations, authorizedMap);
 
-      const hasAnswer = gwRes.status === 'ANSWER' && citations.length > 0;
+      // The answer text may draw on every chunk the gateway retrieved, so it is only trusted when
+      // the gateway confirms the allowlist and every citation survives revalidation (TH-01 RT-03).
+      const hasAnswer =
+        gwRes.status === 'ANSWER' &&
+        citations.length > 0 &&
+        allCitationsAuthorized(rawCitations, authorizedMap) &&
+        scopeHonoured(gwRes.appliedProcedureDocumentIds, allowedPublicIds);
       const status = hasAnswer ? 'ANSWER' : 'ABSTAIN';
+      if (gwRes.status === 'ANSWER' && !hasAnswer) {
+        this.logger.warn(
+          `Procedure assistant answer discarded: scope or citations failed revalidation (traceId=${params.traceId})`,
+        );
+      }
 
       const recorded = await this.repo.recordAssistantQuery({
         userId: params.userId,
@@ -172,7 +206,9 @@ export class ProcedureService {
         citations: hasAnswer ? citations : [],
       };
     } catch (error) {
-      this.logger.warn(`Procedure assistant failed: ${(error as Error).message}`);
+      this.logger.warn(
+        `Procedure assistant failed: ${(error as Error).message}`,
+      );
       const recorded = await this.repo.recordAssistantQuery({
         userId: params.userId,
         channel,
@@ -206,97 +242,120 @@ export class ProcedureService {
     const valid = validatePublishProcedureInput(input);
     let retiredPublicIds: string[] = [];
 
-    const published = await this.repo.runInTransaction(async (tx) => {
-      const currentForCode = await this.repo.lockCurrentByCode(valid.code, tx);
+    const published = await this.repo
+      .runInTransaction(async (tx) => {
+        const currentForCode = await this.repo.lockCurrentByCode(
+          valid.code,
+          tx,
+        );
 
-      let replacedTarget = currentForCode;
-      if (valid.replacesDocumentId !== undefined) {
-        const explicit = await this.repo.findByIdForReplace(valid.replacesDocumentId, tx);
-        if (!explicit) {
-          throw new GraphQLError(t('errors.procedures.notFound'), {
-            extensions: { code: 'NOT_FOUND' },
+        let replacedTarget = currentForCode;
+        if (valid.replacesDocumentId !== undefined) {
+          const explicit = await this.repo.findByIdForReplace(
+            valid.replacesDocumentId,
+            tx,
+          );
+          if (!explicit) {
+            throw new GraphQLError(t('errors.procedures.notFound'), {
+              extensions: { code: 'NOT_FOUND' },
+            });
+          }
+          if (explicit.code !== valid.code) {
+            throw validationError('code', 'INVALID');
+          }
+          if (explicit.version === valid.version) {
+            throw validationError('version', 'INVALID');
+          }
+          replacedTarget = explicit;
+        }
+
+        if (await this.repo.versionExists(valid.code, valid.version, tx)) {
+          throw new GraphQLError(t('errors.procedures.versionTaken'), {
+            extensions: { code: 'CONFLICT', details: { field: 'version' } },
           });
         }
-        if (explicit.code !== valid.code) {
-          throw validationError('code', 'INVALID');
+
+        let roleIds: bigint[] = [];
+        if (valid.roleCodes !== undefined) {
+          const resolved = await this.repo.resolveActiveRoleIds(
+            valid.roleCodes,
+            tx,
+          );
+          if (resolved.missing.length > 0) {
+            throw new GraphQLError(t('errors.procedures.roleUnknown'), {
+              extensions: {
+                code: 'VAL-001',
+                details: { field: 'roleCodes', reason: 'INVALID' },
+              },
+            });
+          }
+          roleIds = resolved.ids;
+        } else if (replacedTarget) {
+          roleIds = [...replacedTarget.roleIds];
         }
-        if (explicit.version === valid.version) {
-          throw validationError('version', 'INVALID');
+
+        const toRetire = new Map<bigint, string>();
+        if (currentForCode)
+          toRetire.set(currentForCode.id, currentForCode.publicId);
+        if (replacedTarget && replacedTarget.isCurrent) {
+          toRetire.set(replacedTarget.id, replacedTarget.publicId);
         }
-        replacedTarget = explicit;
-      }
 
-      if (await this.repo.versionExists(valid.code, valid.version, tx)) {
-        throw new GraphQLError(t('errors.procedures.versionTaken'), {
-          extensions: { code: 'CONFLICT', details: { field: 'version' } },
-        });
-      }
-
-      let roleIds: bigint[] = [];
-      if (valid.roleCodes !== undefined) {
-        const resolved = await this.repo.resolveActiveRoleIds(valid.roleCodes, tx);
-        if (resolved.missing.length > 0) {
-          throw new GraphQLError(t('errors.procedures.roleUnknown'), {
-            extensions: { code: 'VAL-001', details: { field: 'roleCodes', reason: 'INVALID' } },
-          });
+        for (const id of toRetire.keys()) {
+          await this.repo.retireDocument(id, tx);
         }
-        roleIds = resolved.ids;
-      } else if (replacedTarget) {
-        roleIds = [...replacedTarget.roleIds];
-      }
+        retiredPublicIds = [...toRetire.values()];
 
-      const toRetire = new Map<bigint, string>();
-      if (currentForCode) toRetire.set(currentForCode.id, currentForCode.publicId);
-      if (replacedTarget && replacedTarget.isCurrent) {
-        toRetire.set(replacedTarget.id, replacedTarget.publicId);
-      }
-
-      for (const id of toRetire.keys()) {
-        await this.repo.retireDocument(id, tx);
-      }
-      retiredPublicIds = [...toRetire.values()];
-
-      const created = await this.repo.createPublishedDocument(
-        {
-          code: valid.code,
-          title: valid.title,
-          docType: valid.docType,
-          contentMarkdown: valid.contentMarkdown,
-          version: valid.version,
-          publishedBy: actor.userId,
-          replacesDocumentId: replacedTarget?.id ?? null,
-          roleIds,
-        },
-        tx,
-      );
-
-      await this.repo.recordAudit(
-        actor,
-        {
-          action: 'PUBLISH',
-          entityName: 'ProcedureDocument',
-          entityPublicId: created.publicId,
-          oldValues: replacedTarget
-            ? {
-                id: replacedTarget.id,
-                publicId: replacedTarget.publicId,
-                code: replacedTarget.code,
-                version: replacedTarget.version,
-              }
-            : null,
-          newValues: {
-            id: created.id,
-            publicId: created.publicId,
-            code: created.code,
-            version: created.version,
-            roleCodes: created.roleCodes,
+        const created = await this.repo.createPublishedDocument(
+          {
+            code: valid.code,
+            title: valid.title,
+            docType: valid.docType,
+            contentMarkdown: valid.contentMarkdown,
+            version: valid.version,
+            publishedBy: actor.userId,
+            replacesDocumentId: replacedTarget?.id ?? null,
+            roleIds,
           },
-        },
-        tx,
-      );
+          tx,
+        );
 
-      return created;
-    });
+        await this.repo.recordAudit(
+          actor,
+          {
+            action: 'PUBLISH',
+            entityName: 'ProcedureDocument',
+            entityPublicId: created.publicId,
+            oldValues: replacedTarget
+              ? {
+                  id: replacedTarget.id,
+                  publicId: replacedTarget.publicId,
+                  code: replacedTarget.code,
+                  version: replacedTarget.version,
+                }
+              : null,
+            newValues: {
+              id: created.id,
+              publicId: created.publicId,
+              code: created.code,
+              version: created.version,
+              roleCodes: created.roleCodes,
+            },
+          },
+          tx,
+        );
+
+        return created;
+      })
+      .catch((error: unknown) => {
+        if (isProcedureVersionConflict(error)) {
+          throw conflictError(
+            'version',
+            t('errors.procedures.publishConflict'),
+          );
+        }
+        throw error;
+      });
 
     // Trigger indexing after commit: failures are logged and never roll back publication (RT-04 / RT-07).
     if (this.indexing) {
@@ -329,8 +388,8 @@ export class ProcedureService {
   }
 
   /**
-   * Records an immutable supervised practice evaluation (TH-02 RF-04 & RT-05).
-   * Rejects self-evaluation and writes `AuditLog` in the same transaction.
+   * Records an immutable supervised practice evaluation (TH-02 RF-04 & RT-05), once per client
+   * `publicId`. Rejects self-evaluation and retired documents, and writes `AuditLog` in the same transaction.
    */
   async recordPractice(
     actor: AuditActor,
@@ -338,49 +397,75 @@ export class ProcedureService {
   ): Promise<SupervisedPracticeRow> {
     const valid = validateRecordPracticeInput(input, actor.userId);
 
-    return this.repo.runInTransaction(async (tx) => {
-      const trainee = await this.repo.findActiveUser(valid.traineeUserId, tx);
-      if (!trainee) {
-        throw new GraphQLError(t('errors.database.notFound'), {
-          extensions: { code: 'NOT_FOUND' },
-        });
-      }
-      const doc = await this.repo.findDocumentExists(valid.procedureDocumentId, tx);
-      if (!doc) {
-        throw new GraphQLError(t('errors.procedures.notFound'), {
-          extensions: { code: 'NOT_FOUND' },
-        });
-      }
+    return this.repo.runInTransaction((tx) =>
+      idempotent(valid.publicId, {
+        find: () => this.repo.findPracticeByPublicId(valid.publicId, tx),
+        same: (existing) =>
+          existing.traineeUserId === valid.traineeUserId &&
+          existing.supervisorUserId === actor.userId &&
+          existing.procedureDocumentId === valid.procedureDocumentId &&
+          existing.result === valid.result &&
+          (existing.notes ?? null) === valid.notes,
+        create: async () => {
+          const trainee = await this.repo.findActiveUser(
+            valid.traineeUserId,
+            tx,
+          );
+          if (!trainee) {
+            throw new GraphQLError(t('errors.database.notFound'), {
+              extensions: { code: 'NOT_FOUND' },
+            });
+          }
+          const doc = await this.repo.findDocumentExists(
+            valid.procedureDocumentId,
+            tx,
+          );
+          if (!doc) {
+            throw new GraphQLError(t('errors.procedures.notFound'), {
+              extensions: { code: 'NOT_FOUND' },
+            });
+          }
+          if (!doc.isCurrent) {
+            throw new GraphQLError(t('errors.procedures.documentRetired'), {
+              extensions: {
+                code: 'VAL-001',
+                details: { field: 'procedureDocumentId', reason: 'INVALID' },
+              },
+            });
+          }
 
-      const practice = await this.repo.createSupervisedPractice(
-        {
-          traineeUserId: valid.traineeUserId,
-          supervisorUserId: actor.userId,
-          procedureDocumentId: valid.procedureDocumentId,
-          result: valid.result,
-          notes: valid.notes,
+          const practice = await this.repo.createSupervisedPractice(
+            {
+              publicId: valid.publicId,
+              traineeUserId: valid.traineeUserId,
+              supervisorUserId: actor.userId,
+              procedureDocumentId: valid.procedureDocumentId,
+              result: valid.result,
+              notes: valid.notes,
+            },
+            tx,
+          );
+
+          await this.repo.recordAudit(
+            actor,
+            {
+              action: 'CREATE',
+              entityName: 'SupervisedPractice',
+              entityPublicId: practice.publicId,
+              newValues: {
+                traineeUserId: practice.traineeUserId,
+                supervisorUserId: practice.supervisorUserId,
+                procedureDocumentId: practice.procedureDocumentId,
+                result: practice.result,
+              },
+            },
+            tx,
+          );
+
+          return practice;
         },
-        tx,
-      );
-
-      await this.repo.recordAudit(
-        actor,
-        {
-          action: 'CREATE',
-          entityName: 'SupervisedPractice',
-          entityPublicId: practice.publicId,
-          newValues: {
-            traineeUserId: practice.traineeUserId,
-            supervisorUserId: practice.supervisorUserId,
-            procedureDocumentId: practice.procedureDocumentId,
-            result: practice.result,
-          },
-        },
-        tx,
-      );
-
-      return practice;
-    });
+      }),
+    );
   }
 
   /**
@@ -395,7 +480,9 @@ export class ProcedureService {
     take?: number | null,
   ): Promise<SupervisedPracticeRow[]> {
     const page = procedurePage(skip, take);
-    const effectiveTraineeId = canReadAll ? (traineeUserId ?? undefined) : callerUserId;
+    const effectiveTraineeId = canReadAll
+      ? (traineeUserId ?? undefined)
+      : callerUserId;
     return this.repo.listSupervisedPractices(effectiveTraineeId, page);
   }
 }

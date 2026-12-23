@@ -50,7 +50,8 @@ export class FakeProcedureRepository implements ProcedureRepository {
   documents: FakeProcedureDoc[] = [];
   chunks: FakeKnowledgeChunk[] = [];
   practices: SupervisedPracticeRow[] = [];
-  recordedQueries: Array<NewProcedureAssistantQuery & { publicId: string }> = [];
+  recordedQueries: Array<NewProcedureAssistantQuery & { publicId: string }> =
+    [];
   audits: Array<{ actor: AuditActor; entry: AuditEntry }> = [];
   private nextDocId = 100n;
   private nextPracticeId = 1n;
@@ -66,9 +67,14 @@ export class FakeProcedureRepository implements ProcedureRepository {
     return String(roleId);
   }
 
-  private accessibleDocs(userId: bigint, canManage: boolean): FakeProcedureDoc[] {
+  private accessibleDocs(
+    userId: bigint,
+    canManage: boolean,
+  ): FakeProcedureDoc[] {
     const roles = this.roleSetOf(userId);
-    return this.documents.filter((d) => canAccessProcedureDocument(d, roles, canManage));
+    return this.documents.filter((d) =>
+      canAccessProcedureDocument(d, roles, canManage),
+    );
   }
 
   async listAccessible(
@@ -80,17 +86,29 @@ export class FakeProcedureRepository implements ProcedureRepository {
     const search = filter.search?.toLowerCase();
     const code = filter.code?.toLowerCase();
     return this.accessibleDocs(userId, canManage)
-      .filter((d) => (!filter.docType || d.docType === filter.docType))
-      .filter((d) => (!code || d.code.toLowerCase().includes(code)))
+      .filter((d) => !filter.docType || d.docType === filter.docType)
+      .filter((d) => !code || d.code.toLowerCase().includes(code))
       .filter(
         (d) =>
           !search ||
           d.title.toLowerCase().includes(search) ||
           d.contentMarkdown.toLowerCase().includes(search),
       )
-      .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime() || Number(b.id - a.id))
+      .sort(
+        (a, b) =>
+          b.publishedAt.getTime() - a.publishedAt.getTime() ||
+          Number(b.id - a.id),
+      )
       .slice(page.skip, page.skip + page.take)
-      .map(({ isCurrent: _c, roleIds: _r, contentMarkdown: _m, replacesDocumentId: _rep, ...summary }) => summary);
+      .map(
+        ({
+          isCurrent: _c,
+          roleIds: _r,
+          contentMarkdown: _m,
+          replacesDocumentId: _rep,
+          ...summary
+        }) => summary,
+      );
   }
 
   async findAccessibleById(
@@ -98,9 +116,16 @@ export class FakeProcedureRepository implements ProcedureRepository {
     canManage: boolean,
     id: bigint,
   ): Promise<ProcedureDocumentDetailRow | null> {
-    const found = this.accessibleDocs(userId, canManage).find((d) => d.id === id);
+    const found = this.accessibleDocs(userId, canManage).find(
+      (d) => d.id === id,
+    );
     if (!found) return null;
-    const { isCurrent: _c, roleIds: _r, replacesDocumentId: _rep, ...detail } = found;
+    const {
+      isCurrent: _c,
+      roleIds: _r,
+      replacesDocumentId: _rep,
+      ...detail
+    } = found;
     return detail;
   }
 
@@ -108,13 +133,15 @@ export class FakeProcedureRepository implements ProcedureRepository {
     userId: bigint,
     canManage: boolean,
   ): Promise<AccessibleProcedureRef[]> {
-    return this.accessibleDocs(userId, canManage).map(({ id, publicId, code, title, version }) => ({
-      id,
-      publicId,
-      code,
-      title,
-      version,
-    }));
+    return this.accessibleDocs(userId, canManage).map(
+      ({ id, publicId, code, title, version }) => ({
+        id,
+        publicId,
+        code,
+        title,
+        version,
+      }),
+    );
   }
 
   async findActiveChunksByPublicIds(
@@ -125,10 +152,16 @@ export class FakeProcedureRepository implements ProcedureRepository {
     const idSet = new Set(chunkPublicIds);
     const result: AuthorizedChunkRecord[] = [];
     for (const chunk of this.chunks) {
-      if (!chunk.isActive || !idSet.has(chunk.publicId) || !allowedSet.has(chunk.procedureDocumentId)) {
+      if (
+        !chunk.isActive ||
+        !idSet.has(chunk.publicId) ||
+        !allowedSet.has(chunk.procedureDocumentId)
+      ) {
         continue;
       }
-      const doc = this.documents.find((d) => d.id === chunk.procedureDocumentId && d.isCurrent);
+      const doc = this.documents.find(
+        (d) => d.id === chunk.procedureDocumentId && d.isCurrent,
+      );
       if (!doc) continue;
       result.push({
         knowledgeChunkPublicId: chunk.publicId,
@@ -144,7 +177,9 @@ export class FakeProcedureRepository implements ProcedureRepository {
     return result;
   }
 
-  async recordAssistantQuery(data: NewProcedureAssistantQuery): Promise<{ publicId: string }> {
+  async recordAssistantQuery(
+    data: NewProcedureAssistantQuery,
+  ): Promise<{ publicId: string }> {
     const publicId = randomUUID();
     this.recordedQueries.push({ ...data, publicId });
     return { publicId };
@@ -158,7 +193,9 @@ export class FakeProcedureRepository implements ProcedureRepository {
     this.audits.push({ actor, entry });
   }
 
-  async lockCurrentByCode(code: string): Promise<ReplacedProcedureTarget | null> {
+  async lockCurrentByCode(
+    code: string,
+  ): Promise<ReplacedProcedureTarget | null> {
     const doc = this.documents.find((d) => d.code === code && d.isCurrent);
     if (!doc) return null;
     return {
@@ -171,7 +208,9 @@ export class FakeProcedureRepository implements ProcedureRepository {
     };
   }
 
-  async findByIdForReplace(id: bigint): Promise<ReplacedProcedureTarget | null> {
+  async findByIdForReplace(
+    id: bigint,
+  ): Promise<ReplacedProcedureTarget | null> {
     const doc = this.documents.find((d) => d.id === id);
     if (!doc) return null;
     return {
@@ -209,7 +248,9 @@ export class FakeProcedureRepository implements ProcedureRepository {
     }
   }
 
-  async createPublishedDocument(data: CreatePublishedProcedureData): Promise<ProcedureVersionRow> {
+  async createPublishedDocument(
+    data: CreatePublishedProcedureData,
+  ): Promise<ProcedureVersionRow> {
     const id = this.nextDocId++;
     const publicId = randomUUID();
     const publishedAt = new Date();
@@ -247,7 +288,11 @@ export class FakeProcedureRepository implements ProcedureRepository {
   async listHistoryByCode(code: string): Promise<ProcedureVersionRow[]> {
     return this.documents
       .filter((d) => d.code === code)
-      .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime() || Number(b.id - a.id))
+      .sort(
+        (a, b) =>
+          b.publishedAt.getTime() - a.publishedAt.getTime() ||
+          Number(b.id - a.id),
+      )
       .map((d) => ({
         id: d.id,
         publicId: d.publicId,
@@ -263,28 +308,52 @@ export class FakeProcedureRepository implements ProcedureRepository {
       }));
   }
 
-  async findActiveUser(userId: bigint): Promise<{ id: bigint; fullName: string } | null> {
+  async findActiveUser(
+    userId: bigint,
+  ): Promise<{ id: bigint; fullName: string } | null> {
     return this.activeUsers.get(userId) ?? null;
   }
 
   async findDocumentExists(
     documentId: bigint,
-  ): Promise<{ id: bigint; publicId: string; code: string; version: string } | null> {
+  ): Promise<{
+    id: bigint;
+    publicId: string;
+    code: string;
+    version: string;
+    isCurrent: boolean;
+  } | null> {
     const doc = this.documents.find((d) => d.id === documentId);
     if (!doc) return null;
-    return { id: doc.id, publicId: doc.publicId, code: doc.code, version: doc.version };
+    return {
+      id: doc.id,
+      publicId: doc.publicId,
+      code: doc.code,
+      version: doc.version,
+      isCurrent: doc.isCurrent,
+    };
   }
 
-  async createSupervisedPractice(data: CreateSupervisedPracticeData): Promise<SupervisedPracticeRow> {
+  async findPracticeByPublicId(
+    publicId: string,
+  ): Promise<SupervisedPracticeRow | null> {
+    return this.practices.find((p) => p.publicId === publicId) ?? null;
+  }
+
+  async createSupervisedPractice(
+    data: CreateSupervisedPracticeData,
+  ): Promise<SupervisedPracticeRow> {
     const id = this.nextPracticeId++;
     const doc = this.documents.find((d) => d.id === data.procedureDocumentId)!;
     const row: SupervisedPracticeRow = {
       id,
-      publicId: randomUUID(),
+      publicId: data.publicId,
       traineeUserId: data.traineeUserId,
-      traineeName: this.activeUsers.get(data.traineeUserId)?.fullName ?? 'Trainee',
+      traineeName:
+        this.activeUsers.get(data.traineeUserId)?.fullName ?? 'Trainee',
       supervisorUserId: data.supervisorUserId,
-      supervisorName: this.activeUsers.get(data.supervisorUserId)?.fullName ?? 'Supervisor',
+      supervisorName:
+        this.activeUsers.get(data.supervisorUserId)?.fullName ?? 'Supervisor',
       procedureDocumentId: data.procedureDocumentId,
       documentCode: doc.code,
       documentTitle: doc.title,
@@ -302,8 +371,14 @@ export class FakeProcedureRepository implements ProcedureRepository {
     page: { skip: number; take: number },
   ): Promise<SupervisedPracticeRow[]> {
     return this.practices
-      .filter((p) => traineeUserId === undefined || p.traineeUserId === traineeUserId)
-      .sort((a, b) => b.practicedAt.getTime() - a.practicedAt.getTime() || Number(b.id - a.id))
+      .filter(
+        (p) => traineeUserId === undefined || p.traineeUserId === traineeUserId,
+      )
+      .sort(
+        (a, b) =>
+          b.practicedAt.getTime() - a.practicedAt.getTime() ||
+          Number(b.id - a.id),
+      )
       .slice(page.skip, page.skip + page.take);
   }
 }

@@ -28,6 +28,7 @@ export const P = {
     },
     knowledgeChunk: {
       read: "assistant.knowledgeChunk.read",
+      create: "assistant.knowledgeChunk.create",
       update: "assistant.knowledgeChunk.update",
       delete: "assistant.knowledgeChunk.delete",
     },
@@ -457,6 +458,7 @@ export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: "assistant.controlQueryRun.delete", module: "assistant", description: "Eliminar ControlQueryRun" },
   { code: "assistant.controlQueryRun.read", module: "assistant", description: "Leer ControlQueryRun" },
   { code: "assistant.controlQueryRun.update", module: "assistant", description: "Actualizar ControlQueryRun" },
+  { code: "assistant.knowledgeChunk.create", module: "assistant", description: "Crear KnowledgeChunk" },
   { code: "assistant.knowledgeChunk.delete", module: "assistant", description: "Eliminar KnowledgeChunk" },
   { code: "assistant.knowledgeChunk.read", module: "assistant", description: "Leer KnowledgeChunk" },
   { code: "assistant.knowledgeChunk.update", module: "assistant", description: "Actualizar KnowledgeChunk" },

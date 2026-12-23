@@ -91,7 +91,9 @@
     "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos.",
     "versionTaken": "Ya existe un documento con ese código y esa versión.",
     "selfPractice": "Un supervisor no puede registrarse a sí mismo como trabajador en práctica.",
-    "roleUnknown": "Uno o más códigos de rol no existen o están inactivos."
+    "roleUnknown": "Uno o más códigos de rol no existen o están inactivos.",
+    "publishConflict": "Otra publicación de este código de documento terminó primero. Recarga su historial e inténtalo de nuevo.",
+    "documentRetired": "El documento de procedimiento fue retirado: registra la práctica sobre su versión vigente."
   },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",

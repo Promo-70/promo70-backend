@@ -1,9 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { AUDIT_RECORDER, toJson, type AuditActor, type AuditEntry, type AuditRecorder } from '../common/audit.js';
+import {
+  AUDIT_RECORDER,
+  toJson,
+  type AuditActor,
+  type AuditEntry,
+  type AuditRecorder,
+} from '../common/audit.js';
 import { TransactionService, type Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { AuthorizedChunkRecord, ValidatedProcedureFilter } from './procedure.rules.js';
+import type {
+  AuthorizedChunkRecord,
+  ValidatedProcedureFilter,
+} from './procedure.rules.js';
 import type {
   AccessibleProcedureRef,
   CreatePublishedProcedureData,
@@ -33,7 +42,10 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return rows.map((r) => r.roleId);
   }
 
-  private accessWhere(roleIds: bigint[], canManage: boolean): Prisma.ProcedureDocumentWhereInput {
+  private accessWhere(
+    roleIds: bigint[],
+    canManage: boolean,
+  ): Prisma.ProcedureDocumentWhereInput {
     if (canManage) {
       return { isCurrent: true };
     }
@@ -59,12 +71,19 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     const where: Prisma.ProcedureDocumentWhereInput = {
       ...this.accessWhere(roleIds, canManage),
       ...(filter.docType ? { docType: filter.docType } : {}),
-      ...(filter.code ? { code: { contains: filter.code, mode: 'insensitive' } } : {}),
+      ...(filter.code
+        ? { code: { contains: filter.code, mode: 'insensitive' } }
+        : {}),
       ...(filter.search
         ? {
             OR: [
               { title: { contains: filter.search, mode: 'insensitive' } },
-              { contentMarkdown: { contains: filter.search, mode: 'insensitive' } },
+              {
+                contentMarkdown: {
+                  contains: filter.search,
+                  mode: 'insensitive',
+                },
+              },
             ],
           }
         : {}),
@@ -200,14 +219,18 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return result;
   }
 
-  async recordAssistantQuery(data: NewProcedureAssistantQuery): Promise<{ publicId: string }> {
+  async recordAssistantQuery(
+    data: NewProcedureAssistantQuery,
+  ): Promise<{ publicId: string }> {
     const row = await this.prisma.assistantQuery.create({
       data: {
         userId: data.userId,
         channel: data.channel,
         inputType: 'TEXT',
         inputText: data.inputText,
-        interpretation: toJson(data.interpretation as object | null | undefined),
+        interpretation: toJson(
+          data.interpretation as object | null | undefined,
+        ),
         status: data.status,
         candidates: toJson(data.candidates as object | null | undefined),
         traceId: data.traceId.slice(0, 64),
@@ -222,11 +245,21 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return this.txService.run(fn);
   }
 
-  async recordAudit(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void> {
+  async recordAudit(
+    actor: AuditActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void> {
     await this.audit.record(actor, entry, tx);
   }
 
-  async lockCurrentByCode(code: string, tx: Tx): Promise<ReplacedProcedureTarget | null> {
+  async lockCurrentByCode(
+    code: string,
+    tx: Tx,
+  ): Promise<ReplacedProcedureTarget | null> {
+    // Serializes publications of the same code even when no current row exists yet
+    // (FOR UPDATE alone locks nothing for the first version).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`procedure:${code}`}))`;
     const locked = await tx.$queryRaw<Array<{ id: bigint }>>`
       SELECT id FROM "ProcedureDocument" WHERE code = ${code} AND is_current = true FOR UPDATE
     `;
@@ -234,7 +267,10 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return this.findByIdForReplace(locked[0].id, tx);
   }
 
-  async findByIdForReplace(id: bigint, tx: Tx): Promise<ReplacedProcedureTarget | null> {
+  async findByIdForReplace(
+    id: bigint,
+    tx: Tx,
+  ): Promise<ReplacedProcedureTarget | null> {
     const row = await tx.procedureDocument.findUnique({
       where: { id },
       select: {
@@ -258,7 +294,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async versionExists(code: string, version: string, tx: Tx): Promise<boolean> {
-    const count = await tx.procedureDocument.count({ where: { code, version } });
+    const count = await tx.procedureDocument.count({
+      where: { code, version },
+    });
     return count > 0;
   }
 
@@ -377,7 +415,10 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     }));
   }
 
-  async findActiveUser(userId: bigint, tx: Tx): Promise<{ id: bigint; fullName: string } | null> {
+  async findActiveUser(
+    userId: bigint,
+    tx: Tx,
+  ): Promise<{ id: bigint; fullName: string } | null> {
     return tx.user.findFirst({
       where: { id: userId, isActive: true },
       select: { id: true, fullName: true },
@@ -387,11 +428,34 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   async findDocumentExists(
     documentId: bigint,
     tx: Tx,
-  ): Promise<{ id: bigint; publicId: string; code: string; version: string } | null> {
+  ): Promise<{
+    id: bigint;
+    publicId: string;
+    code: string;
+    version: string;
+    isCurrent: boolean;
+  } | null> {
     return tx.procedureDocument.findUnique({
       where: { id: documentId },
-      select: { id: true, publicId: true, code: true, version: true },
+      select: {
+        id: true,
+        publicId: true,
+        code: true,
+        version: true,
+        isCurrent: true,
+      },
     });
+  }
+
+  async findPracticeByPublicId(
+    publicId: string,
+    tx: Tx,
+  ): Promise<SupervisedPracticeRow | null> {
+    const row = await tx.supervisedPractice.findUnique({
+      where: { publicId },
+      select: PRACTICE_SELECT,
+    });
+    return row ? toPracticeRow(row) : null;
   }
 
   async createSupervisedPractice(
@@ -400,41 +464,16 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   ): Promise<SupervisedPracticeRow> {
     const row = await tx.supervisedPractice.create({
       data: {
+        publicId: data.publicId,
         traineeUserId: data.traineeUserId,
         supervisorUserId: data.supervisorUserId,
         procedureDocumentId: data.procedureDocumentId,
         result: data.result,
         observations: data.notes,
       },
-      select: {
-        id: true,
-        publicId: true,
-        traineeUserId: true,
-        supervisorUserId: true,
-        procedureDocumentId: true,
-        result: true,
-        observations: true,
-        practicedAt: true,
-        traineeUser: { select: { fullName: true } },
-        supervisorUser: { select: { fullName: true } },
-        procedureDocument: { select: { code: true, title: true, version: true } },
-      },
+      select: PRACTICE_SELECT,
     });
-    return {
-      id: row.id,
-      publicId: row.publicId,
-      traineeUserId: row.traineeUserId,
-      traineeName: row.traineeUser.fullName,
-      supervisorUserId: row.supervisorUserId,
-      supervisorName: row.supervisorUser.fullName,
-      procedureDocumentId: row.procedureDocumentId,
-      documentCode: row.procedureDocument.code,
-      documentTitle: row.procedureDocument.title,
-      documentVersion: row.procedureDocument.version,
-      result: row.result,
-      notes: row.observations,
-      practicedAt: row.practicedAt,
-    };
+    return toPracticeRow(row);
   }
 
   async listSupervisedPractices(
@@ -446,34 +485,42 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       orderBy: [{ practicedAt: 'desc' }, { id: 'desc' }],
       skip: page.skip,
       take: page.take,
-      select: {
-        id: true,
-        publicId: true,
-        traineeUserId: true,
-        supervisorUserId: true,
-        procedureDocumentId: true,
-        result: true,
-        observations: true,
-        practicedAt: true,
-        traineeUser: { select: { fullName: true } },
-        supervisorUser: { select: { fullName: true } },
-        procedureDocument: { select: { code: true, title: true, version: true } },
-      },
+      select: PRACTICE_SELECT,
     });
-    return rows.map((row) => ({
-      id: row.id,
-      publicId: row.publicId,
-      traineeUserId: row.traineeUserId,
-      traineeName: row.traineeUser.fullName,
-      supervisorUserId: row.supervisorUserId,
-      supervisorName: row.supervisorUser.fullName,
-      procedureDocumentId: row.procedureDocumentId,
-      documentCode: row.procedureDocument.code,
-      documentTitle: row.procedureDocument.title,
-      documentVersion: row.procedureDocument.version,
-      result: row.result,
-      notes: row.observations,
-      practicedAt: row.practicedAt,
-    }));
+    return rows.map(toPracticeRow);
   }
+}
+
+const PRACTICE_SELECT = {
+  id: true,
+  publicId: true,
+  traineeUserId: true,
+  supervisorUserId: true,
+  procedureDocumentId: true,
+  result: true,
+  observations: true,
+  practicedAt: true,
+  traineeUser: { select: { fullName: true } },
+  supervisorUser: { select: { fullName: true } },
+  procedureDocument: { select: { code: true, title: true, version: true } },
+} satisfies Prisma.SupervisedPracticeSelect;
+
+function toPracticeRow(
+  row: Prisma.SupervisedPracticeGetPayload<{ select: typeof PRACTICE_SELECT }>,
+): SupervisedPracticeRow {
+  return {
+    id: row.id,
+    publicId: row.publicId,
+    traineeUserId: row.traineeUserId,
+    traineeName: row.traineeUser.fullName,
+    supervisorUserId: row.supervisorUserId,
+    supervisorName: row.supervisorUser.fullName,
+    procedureDocumentId: row.procedureDocumentId,
+    documentCode: row.procedureDocument.code,
+    documentTitle: row.procedureDocument.title,
+    documentVersion: row.procedureDocument.version,
+    result: row.result,
+    notes: row.observations,
+    practicedAt: row.practicedAt,
+  };
 }

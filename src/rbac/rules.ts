@@ -25,7 +25,26 @@ export const MANUAL_RULES: RuleMap = {
   'Query.procedureDocumentHistory': ['procedures.document.manage'],
   'Mutation.publishProcedureDocument': ['procedures.document.publish'],
   'Mutation.recordSupervisedPractice': ['procedures.practice.record'],
-  'Query.supervisedPractices': ['procedures.document.read', 'procedures.practice.read'],
+  'Query.supervisedPractices': [
+    'procedures.document.read',
+    'procedures.practice.read',
+  ],
+  // Generated relation fields that reach procedure data bypass the role filter of the module's
+  // queries, so they are limited to the roles that already see every document/practice.
+  'User.procedureDocuments': ['procedures.document.manage'],
+  'Role.procedureRoleAccesses': ['procedures.document.manage'],
+  'KnowledgeChunk.procedureDocument': ['procedures.document.manage'],
+  'ProcedureRoleAccess.procedureDocument': ['procedures.document.manage'],
+  'SupervisedPractice.procedureDocument': ['procedures.document.manage'],
+  'ProcedureDocument.replacesDocument': ['procedures.document.manage'],
+  'ProcedureDocument.procedureDocumentsAsReplacesDocument': [
+    'procedures.document.manage',
+  ],
+  'ProcedureDocument.procedureRoleAccesses': ['procedures.document.manage'],
+  'ProcedureDocument.knowledgeChunks': ['procedures.document.manage'],
+  'ProcedureDocument.supervisedPractices': ['procedures.practice.read'],
+  'User.supervisedPracticesAsTraineeUser': ['procedures.practice.read'],
+  'User.supervisedPracticesAsSupervisorUser': ['procedures.practice.read'],
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],

@@ -1,6 +1,9 @@
 import type { AuditActor, AuditEntry } from '../common/audit.js';
 import type { Tx } from '../common/transaction.js';
-import type { AssistantQueryStatus, SalesChannel } from '../generated/prisma/enums.js';
+import type {
+  AssistantQueryStatus,
+  SalesChannel,
+} from '../generated/prisma/enums.js';
 import type {
   AuthorizedChunkRecord,
   PracticeResult,
@@ -85,6 +88,7 @@ export interface CreatePublishedProcedureData {
 }
 
 export interface CreateSupervisedPracticeData {
+  publicId: string;
   traineeUserId: bigint;
   supervisorUserId: bigint;
   procedureDocumentId: bigint;
@@ -120,23 +124,57 @@ export interface ProcedureRepository {
     allowedDocumentIds: readonly bigint[],
   ): Promise<AuthorizedChunkRecord[]>;
 
-  recordAssistantQuery(data: NewProcedureAssistantQuery): Promise<{ publicId: string }>;
+  recordAssistantQuery(
+    data: NewProcedureAssistantQuery,
+  ): Promise<{ publicId: string }>;
 
   // TH-02 publication & history
   runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
   recordAudit(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void>;
-  lockCurrentByCode(code: string, tx: Tx): Promise<ReplacedProcedureTarget | null>;
-  findByIdForReplace(id: bigint, tx: Tx): Promise<ReplacedProcedureTarget | null>;
+  /** Takes a per-code advisory lock for the transaction, then locks and returns the current version. */
+  lockCurrentByCode(
+    code: string,
+    tx: Tx,
+  ): Promise<ReplacedProcedureTarget | null>;
+  findByIdForReplace(
+    id: bigint,
+    tx: Tx,
+  ): Promise<ReplacedProcedureTarget | null>;
   versionExists(code: string, version: string, tx: Tx): Promise<boolean>;
-  resolveActiveRoleIds(roleCodes: readonly string[], tx: Tx): Promise<{ ids: bigint[]; missing: string[] }>;
+  resolveActiveRoleIds(
+    roleCodes: readonly string[],
+    tx: Tx,
+  ): Promise<{ ids: bigint[]; missing: string[] }>;
   retireDocument(documentId: bigint, tx: Tx): Promise<void>;
-  createPublishedDocument(data: CreatePublishedProcedureData, tx: Tx): Promise<ProcedureVersionRow>;
+  createPublishedDocument(
+    data: CreatePublishedProcedureData,
+    tx: Tx,
+  ): Promise<ProcedureVersionRow>;
   listHistoryByCode(code: string): Promise<ProcedureVersionRow[]>;
 
   // TH-02 supervised practices (append-only)
-  findActiveUser(userId: bigint, tx: Tx): Promise<{ id: bigint; fullName: string } | null>;
-  findDocumentExists(documentId: bigint, tx: Tx): Promise<{ id: bigint; publicId: string; code: string; version: string } | null>;
-  createSupervisedPractice(data: CreateSupervisedPracticeData, tx: Tx): Promise<SupervisedPracticeRow>;
+  findActiveUser(
+    userId: bigint,
+    tx: Tx,
+  ): Promise<{ id: bigint; fullName: string } | null>;
+  findDocumentExists(
+    documentId: bigint,
+    tx: Tx,
+  ): Promise<{
+    id: bigint;
+    publicId: string;
+    code: string;
+    version: string;
+    isCurrent: boolean;
+  } | null>;
+  findPracticeByPublicId(
+    publicId: string,
+    tx: Tx,
+  ): Promise<SupervisedPracticeRow | null>;
+  createSupervisedPractice(
+    data: CreateSupervisedPracticeData,
+    tx: Tx,
+  ): Promise<SupervisedPracticeRow>;
   listSupervisedPractices(
     traineeUserId: bigint | undefined,
     page: { skip: number; take: number },

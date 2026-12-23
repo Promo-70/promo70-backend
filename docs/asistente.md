@@ -42,3 +42,26 @@ Por confirmar con el Líder IA:
   - Repetir la confirmación no falla.
   - Elegir otro repuesto después responde `CONFLICT` (por confirmar con negocio si se permite cambiar).
 - **Acceso y CRUD:** `askAssistant` y `confirmAssistantCandidate` son públicas y leen el usuario si llega token. `assistantQueries` exige `assistant.query.read` (GERENTE, CATALOGO). Se quitó el CRUD genérico de AssistantQuery.
+
+## Consultas de procedimientos internos (TH-01)
+
+`askProcedureAssistant` usa otro método del mismo gateway, `queryProcedures`, para que la lista de documentos permitidos no sea opcional:
+
+`queryProcedures({ text, allowedProcedureDocumentIds, locale, signal })`
+
+- `allowedProcedureDocumentIds` es obligatoria: los `publicId` de los ProcedureDocument vigentes que el usuario puede ver según sus roles (o todos los vigentes si tiene `procedures.document.manage`). Si no hay ninguno, el backend responde ABSTAIN sin llamar al gateway.
+- La búsqueda de partes (SE-02) sigue con `query` y no recibe esta lista.
+
+La respuesta trae `status`, `interpretation`, `answer`, `citations: [{ knowledgeChunkPublicId, page, section }]` y `appliedProcedureDocumentIds`, el eco de los documentos a los que IA restringió de verdad la búsqueda.
+
+El backend devuelve el texto de `answer` solo si se cumple todo esto; si falla algo, responde ABSTAIN sin texto ni citas:
+
+- `status` es ANSWER y hay al menos una cita;
+- **todas** las citas pasan la revalidación: KnowledgeChunk activo de un documento vigente y permitido. Basta una cita rechazada para descartar la respuesta completa, porque el texto pudo armarse también con ese fragmento;
+- `appliedProcedureDocumentIds` llega y está contenido en la lista enviada. Si falta, no hay forma de saber si IA respetó la lista.
+
+Cada caso se guarda en AssistantQuery con el estado final y solo las citas válidas. Si el gateway falla o pasa de 10 s, la respuesta es FALLBACK.
+
+Por confirmar con el Líder IA: que `queryProcedures` aplique la lista en la consulta vectorial y devuelva `appliedProcedureDocumentIds`. Mientras no lo haga, toda consulta de procedimientos terminará en ABSTAIN.
+
+**CRUD genérico de KnowledgeChunk:** se quitó (`knowledgeChunks`, `knowledgeChunk`, `updateKnowledgeChunk`, `deleteKnowledgeChunk`). Los fragmentos los escriben solo la ingesta de fuentes técnicas (SE-04) y la indexación de procedimientos (TH-02), y los de procedimientos no deben leerse sin el filtro por rol.

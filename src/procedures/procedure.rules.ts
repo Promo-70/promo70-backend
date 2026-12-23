@@ -75,14 +75,20 @@ export function procedurePage(
   if (!Number.isInteger(resolvedSkip) || resolvedSkip < 0) {
     throw validationError('skip', 'INVALID');
   }
-  if (!Number.isInteger(resolvedTake) || resolvedTake <= 0 || resolvedTake > MAX_PROCEDURE_TAKE) {
+  if (
+    !Number.isInteger(resolvedTake) ||
+    resolvedTake <= 0 ||
+    resolvedTake > MAX_PROCEDURE_TAKE
+  ) {
     throw validationError('take', 'INVALID');
   }
   return { skip: resolvedSkip, take: resolvedTake };
 }
 
 /** Validates the question text sent to `askProcedureAssistant` (TH-01 RT-05). */
-export function validateAskProcedureText(text: string | null | undefined): string {
+export function validateAskProcedureText(
+  text: string | null | undefined,
+): string {
   const trimmed = (text ?? '').trim();
   if (!trimmed) {
     throw validationError('text', 'REQUIRED');
@@ -172,6 +178,30 @@ export function filterAuthorizedCitations(
   return result;
 }
 
+/** True when every cited chunk (at least one) maps to an authorized, active chunk. */
+export function allCitationsAuthorized(
+  cited: readonly CitedChunkInput[],
+  authorizedByChunkId: ReadonlyMap<string, AuthorizedChunkRecord>,
+): boolean {
+  return (
+    cited.length > 0 &&
+    cited.every((item) => authorizedByChunkId.has(item.knowledgeChunkPublicId))
+  );
+}
+
+/**
+ * True when the gateway echoed the document scope it applied and that scope is inside the
+ * allowlist sent to it. A missing echo means the allowlist cannot be shown to have been honoured.
+ */
+export function scopeHonoured(
+  applied: readonly string[] | null | undefined,
+  allowed: readonly string[],
+): boolean {
+  if (!applied) return false;
+  const allowedSet = new Set(allowed);
+  return applied.every((id) => allowedSet.has(id));
+}
+
 export interface PublishProcedureInput {
   code?: string | null;
   title?: string | null;
@@ -218,7 +248,11 @@ export function validatePublishProcedureInput(
 
   let roleCodes: string[] | undefined;
   if (input.roleCodes !== undefined && input.roleCodes !== null) {
-    const cleaned = [...new Set(input.roleCodes.map((c) => c.trim().toUpperCase()).filter(Boolean))];
+    const cleaned = [
+      ...new Set(
+        input.roleCodes.map((c) => c.trim().toUpperCase()).filter(Boolean),
+      ),
+    ];
     if (cleaned.length !== input.roleCodes.length) {
       // Check for blank entries while allowing deduplication of valid codes
       if (input.roleCodes.some((c) => !c || !c.trim())) {
@@ -235,11 +269,14 @@ export function validatePublishProcedureInput(
     contentMarkdown,
     version,
     ...(roleCodes !== undefined ? { roleCodes } : {}),
-    ...(input.replacesDocumentId != null ? { replacesDocumentId: input.replacesDocumentId } : {}),
+    ...(input.replacesDocumentId != null
+      ? { replacesDocumentId: input.replacesDocumentId }
+      : {}),
   };
 }
 
 export interface RecordPracticeInput {
+  publicId?: string | null;
   traineeUserId?: bigint | null;
   procedureDocumentId?: bigint | null;
   result?: string | null;
@@ -247,6 +284,7 @@ export interface RecordPracticeInput {
 }
 
 export interface ValidatedRecordPracticeInput {
+  publicId: string;
   traineeUserId: bigint;
   procedureDocumentId: bigint;
   result: PracticeResult;
@@ -258,22 +296,31 @@ export function validateRecordPracticeInput(
   input: RecordPracticeInput,
   supervisorUserId: bigint,
 ): ValidatedRecordPracticeInput {
-  if (input.traineeUserId == null) throw validationError('traineeUserId', 'REQUIRED');
+  const publicId = (input.publicId ?? '').trim();
+  if (!publicId) throw validationError('publicId', 'REQUIRED');
+  if (input.traineeUserId == null)
+    throw validationError('traineeUserId', 'REQUIRED');
   if (input.traineeUserId === supervisorUserId) {
     throw new GraphQLError(t('errors.procedures.selfPractice'), {
-      extensions: { code: 'VAL-001', details: { field: 'traineeUserId', reason: 'INVALID' } },
+      extensions: {
+        code: 'VAL-001',
+        details: { field: 'traineeUserId', reason: 'INVALID' },
+      },
     });
   }
-  if (input.procedureDocumentId == null) throw validationError('procedureDocumentId', 'REQUIRED');
+  if (input.procedureDocumentId == null)
+    throw validationError('procedureDocumentId', 'REQUIRED');
 
   const rawResult = (input.result ?? '').trim().toUpperCase();
   if (!rawResult) throw validationError('result', 'REQUIRED');
-  if (!PRACTICE_RESULT_SET.has(rawResult)) throw validationError('result', 'INVALID');
+  if (!PRACTICE_RESULT_SET.has(rawResult))
+    throw validationError('result', 'INVALID');
 
   const notes = input.notes?.trim() || null;
   if (notes && notes.length > 2000) throw validationError('notes', 'INVALID');
 
   return {
+    publicId,
     traineeUserId: input.traineeUserId,
     procedureDocumentId: input.procedureDocumentId,
     result: rawResult as PracticeResult,
