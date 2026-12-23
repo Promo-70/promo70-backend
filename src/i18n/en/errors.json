@@ -179,5 +179,9 @@
     "limitExceeded": "The sale exceeds the customer's credit limit ({limitUsd} USD; current balance {balanceUsd} USD; excess {excessUsd} USD).",
     "notACustomer": "Only customer partners can have credit settings.",
     "noTerm": "The customer has no active payment term assigned for credit sales."
+  },
+  "payments": {
+    "saleNotPayable": "The order is not a confirmed credit sale with an open balance.",
+    "amountExceedsBalance": "The reported amount exceeds the open balance of the order."
   }
 }

@@ -676,6 +676,22 @@ input CreatePromotionInput {
 }
 
 """
+Customer credit order with total, verified paid amount, open balance, due date, and overdue flag (AF-02)
+"""
+type CreditOrder {
+  balanceDueUsd: Decimal!
+  confirmedAt: DateTime
+  dueDate: DateTime
+  isOverdue: Boolean!
+  orderNumber: String!
+  publicId: String!
+  totalUsd: Decimal!
+
+  """Verified paid amount (totalUsd - balanceDueUsd)"""
+  verifiedPaidUsd: Decimal!
+}
+
+"""
 Decision taken when a credit sale exceeds the customer credit limit (AF-01)
 """
 enum CreditOverrideDecision {
@@ -1528,6 +1544,11 @@ type Mutation {
   removePromotionLine(lineId: BigInt!): Boolean!
 
   """
+  Reports a payment against a confirmed credit order; starts in REPORTED without reducing balances. Idempotent by publicId (AF-02)
+  """
+  reportCreditPayment(input: ReportCreditPaymentInput!): Payment!
+
+  """
   Reports a payment of an order with its receipt. It stays REPORTED: the order is not paid until finance verifies it. Idempotent by publicId
   """
   reportPayment(input: ReportPaymentInput!): Payment!
@@ -2334,6 +2355,12 @@ input PaymentTermWhereInput {
   name: String
   publicId: String
   updatedAt: DateTime
+}
+
+"""Filters for staff listing of payments (AF-02)"""
+input PaymentsFilterInput {
+  partnerId: BigInt
+  status: PaymentStatus
 }
 
 type Permission {
@@ -3534,6 +3561,16 @@ type Query {
   me: Me!
 
   """
+  Confirmed credit orders of the signed-in customer with open balance and due date (AF-02)
+  """
+  myCreditAccount(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [CreditOrder!]!
+
+  """
   Current marketing contact consent status of the signed-in user (SC-03).
   """
   myMarketingConsent: MarketingConsentStatus!
@@ -3548,6 +3585,16 @@ type Query {
 
   """The partner record of the signed-in user"""
   myPartner: Partner
+
+  """
+  Payments of the signed-in customer with status and rejection reason if rejected (AF-02)
+  """
+  myPayments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
 
   """Effective permissions of the signed-in user with wildcards expanded"""
   myPermissions: [String!]!
@@ -3669,6 +3716,15 @@ type Query {
     where: PaymentTermWhereInput
   ): [PaymentTerm!]!
   paymentTermsCount(where: PaymentTermWhereInput): Int!
+
+  """Staff listing of payments (requires payments.payment.read, AF-02)"""
+  payments(
+    filter: PaymentsFilterInput
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
 
   """Orders waiting for approval, newest first"""
   pendingPurchaseOrders(skip: Int, take: Int): [Purchase!]!
@@ -4238,6 +4294,35 @@ type RegisterResult {
 
   """Whether the confirmation email was accepted by the mail transport"""
   verificationSent: Boolean!
+}
+
+"""
+Customer-reported payment against an open credit order; created in REPORTED status without changing balances (AF-02)
+"""
+input ReportCreditPaymentInput {
+  """Amount in the payment method currency, > 0, up to 2 decimals"""
+  amountOriginal: String
+
+  """Mandatory payment description reported by customer (RF-07.3)"""
+  description: String
+
+  """
+  Date/time of the payment (used to resolve official rate via RateService.at)
+  """
+  paymentDate: DateTime
+
+  """Active PaymentMethod.code (e.g. ZELLE, PAGO_MOVIL, CASH_USD)"""
+  paymentMethodCode: String
+
+  """Client-generated UUIDv7 idempotency key"""
+  publicId: String
+
+  """Optional receipt image URL (http or https)"""
+  receiptImageUrl: String
+
+  """Required when paymentMethod.requiresReference is true (RN-06)"""
+  referenceNumber: String
+  salePublicId: String
 }
 
 """

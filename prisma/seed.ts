@@ -884,6 +884,32 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'credit',
     description: 'Acceso total al módulo de crédito',
   },
+  // Credit account & reported payments (AF-02)
+  {
+    code: 'credit.account.read.own',
+    module: 'credit',
+    description: 'Consultar las órdenes a crédito propias y sus saldos',
+  },
+  {
+    code: 'payments.payment.report.own',
+    module: 'payments',
+    description: 'Reportar pagos sobre órdenes a crédito propias',
+  },
+  {
+    code: 'payments.payment.read',
+    module: 'payments',
+    description: 'Consultar pagos reportados y verificados',
+  },
+  {
+    code: 'payments.payment.verify',
+    module: 'payments',
+    description: 'Verificar, imputar o rechazar pagos reportados',
+  },
+  {
+    code: 'payments.*',
+    module: 'payments',
+    description: 'Acceso total al módulo de pagos',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -933,6 +959,8 @@ const BASE_ROLES: ReadonlyArray<{
       'sync.*',
       // Credit rules (AF-01)
       'credit.*',
+      // Payments (AF-02)
+      'payments.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -1036,6 +1064,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.pricing.priceListRule.read,
       'procedures.document.read',
       'credit.status.read',
+      'payments.payment.read',
     ],
   },
   {

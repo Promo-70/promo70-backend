@@ -243,4 +243,21 @@ export const MANUAL_RULES: RuleMap = {
   // Credit rules (AF-01)
   'Mutation.setCustomerCredit': ['credit.limit.update'],
   'Query.creditStatus': ['credit.status.read'],
+
+  // Credit account & reported payments (AF-02): customers access only their own (enforced in service);
+  // staff listing and generated relation fields reaching Payment / PaymentPartial require payments.payment.read
+  'Query.myCreditAccount': ANY_AUTHENTICATED,
+  'Mutation.reportCreditPayment': ANY_AUTHENTICATED,
+  'Query.myPayments': ANY_AUTHENTICATED,
+  'Query.payments': ['payments.payment.read'],
+  'Partner.payments': ['payments.payment.read'],
+  'User.paymentsAsReportedBy': ['payments.payment.read'],
+  'User.paymentsAsVerifiedBy': ['payments.payment.read'],
+  'PaymentMethod.payments': ['payments.payment.read'],
+  'Currency.payments': ['payments.payment.read'],
+  'Rate.payments': ['payments.payment.read'],
+  'POSSession.payments': ['payments.payment.read'],
+  'Sale.paymentPartials': ['payments.payment.read'],
+  'Invoice.paymentPartials': ['payments.payment.read'],
+  'Payment.paymentPartials': ['payments.payment.read'],
 };

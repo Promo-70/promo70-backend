@@ -1,0 +1,37 @@
+meta {
+  name: 01 My credit account
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyCreditAccount($skip: Int, $take: Int) {
+    myCreditAccount(skip: $skip, take: $take) {
+      publicId
+      orderNumber
+      totalUsd
+      verifiedPaidUsd
+      balanceDueUsd
+      dueDate
+      isOverdue
+      confirmedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "skip": 0,
+    "take": 20
+  }
+}

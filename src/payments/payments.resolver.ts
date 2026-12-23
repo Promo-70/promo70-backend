@@ -1,0 +1,87 @@
+import { CurrentUser } from '@nestjs/authentication';
+import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import type { AuthUser } from '../auth/auth.repository.js';
+import { auditActor } from '../common/audit.js';
+import { Payment } from '../graphql/generated/models.js';
+import { PaymentsService } from './payments.service.js';
+import {
+  CreditOrder,
+  PaymentsFilterInput,
+  ReportCreditPaymentInput,
+} from './payments.types.js';
+
+const SKIP = { type: () => Int, nullable: true };
+const TAKE = {
+  type: () => Int,
+  nullable: true,
+  description: 'Maximum 500; default 50',
+};
+
+type GqlContext = Parameters<typeof auditActor>[1];
+
+@Resolver(() => Payment)
+export class PaymentsResolver {
+  constructor(private readonly service: PaymentsService) {}
+
+  @Query(() => [CreditOrder], {
+    description:
+      'Confirmed credit orders of the signed-in customer with open balance and due date (AF-02)',
+  })
+  myCreditAccount(
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+    @Args('skip', SKIP) skip?: number,
+    @Args('take', TAKE) take?: number,
+  ) {
+    return this.service.myCreditAccount(
+      { actor: auditActor(user, ctx), partnerId: user.partnerId ?? null },
+      skip,
+      take,
+    );
+  }
+
+  @Mutation(() => Payment, {
+    description:
+      'Reports a payment against a confirmed credit order; starts in REPORTED without reducing balances. Idempotent by publicId (AF-02)',
+  })
+  reportCreditPayment(
+    @Args('input', { type: () => ReportCreditPaymentInput })
+    input: ReportCreditPaymentInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.service.reportCreditPayment(input, {
+      actor: auditActor(user, ctx),
+      partnerId: user.partnerId ?? null,
+    });
+  }
+
+  @Query(() => [Payment], {
+    description:
+      'Payments of the signed-in customer with status and rejection reason if rejected (AF-02)',
+  })
+  myPayments(
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+    @Args('skip', SKIP) skip?: number,
+    @Args('take', TAKE) take?: number,
+  ) {
+    return this.service.myPayments(
+      { actor: auditActor(user, ctx), partnerId: user.partnerId ?? null },
+      skip,
+      take,
+    );
+  }
+
+  @Query(() => [Payment], {
+    description: 'Staff listing of payments (requires payments.payment.read, AF-02)',
+  })
+  payments(
+    @Args('filter', { type: () => PaymentsFilterInput, nullable: true })
+    filter?: PaymentsFilterInput | null,
+    @Args('skip', SKIP) skip?: number,
+    @Args('take', TAKE) take?: number,
+  ) {
+    return this.service.listPayments(filter, skip, take);
+  }
+}

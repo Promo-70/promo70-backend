@@ -1,0 +1,44 @@
+meta {
+  name: 02 Report payment
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReportCreditPayment($input: ReportCreditPaymentInput!) {
+    reportCreditPayment(input: $input) {
+      publicId
+      status
+      amountOriginal
+      amountUsdEquivalent
+      exchangeRateVes
+      referenceNumber
+      description
+      paymentDate
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "0195a000-0000-7000-8000-000000000701",
+      "salePublicId": "00000000-0000-0000-0000-000000000000",
+      "paymentMethodCode": "ZELLE",
+      "amountOriginal": "25.00",
+      "referenceNumber": "ZELLE-123456",
+      "description": "Abono parcial de orden a crédito",
+      "paymentDate": "2026-12-23T14:00:00.000Z"
+    }
+  }
+}

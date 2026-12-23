@@ -65,6 +65,10 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'credit.limit.update',
   'credit.limit.override',
   'credit.status.read',
+  'credit.account.read.own',
+  'payments.payment.report.own',
+  'payments.payment.read',
+  'payments.payment.verify',
 ] as const;
 
 @Injectable()
