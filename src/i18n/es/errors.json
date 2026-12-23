@@ -162,5 +162,11 @@
     "nothingReserved": "El pedido no tiene reservas activas para despachar.",
     "invalidTransition": "El pedido no puede pasar de {from} a {to}.",
     "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar."
+  },
+  "sync": {
+    "foreignPublicId": "Ese identificador de operación pertenece a otro usuario.",
+    "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
+    "notApplicable": "Este tipo de operación todavía no se puede aplicar: solo se puede descartar.",
+    "operationForbidden": "No tienes permiso para realizar esta operación offline."
   }
 }

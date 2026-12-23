@@ -27,6 +27,7 @@ const MODULE_OWNED = new Set([
   'StockReservation', // src/orders (reserved, released and consumed only through ReservationsService, GC-05)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
+  'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
   'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
   'Promotion', 'PromotionLine', // src/promotions (SC-03)

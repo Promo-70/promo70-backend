@@ -162,5 +162,11 @@
     "nothingReserved": "The order has no active reservations to deliver.",
     "invalidTransition": "The order cannot go from {from} to {to}.",
     "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched."
+  },
+  "sync": {
+    "foreignPublicId": "That operation identifier belongs to another user.",
+    "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
+    "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
+    "operationForbidden": "You do not have permission to perform this offline operation."
   }
 }

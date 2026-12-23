@@ -837,6 +837,27 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'assistant',
     description: 'Acceso total al módulo de asistente',
   },
+  // Offline sync queue (PL-01)
+  {
+    code: 'sync.operation.submit',
+    module: 'sync',
+    description: 'Enviar operaciones registradas sin conexión',
+  },
+  {
+    code: 'sync.operation.read',
+    module: 'sync',
+    description: 'Consultar operaciones de sincronización offline',
+  },
+  {
+    code: 'sync.operation.review',
+    module: 'sync',
+    description: 'Revisar y resolver conflictos de sincronización offline',
+  },
+  {
+    code: 'sync.*',
+    module: 'sync',
+    description: 'Acceso total al módulo de sincronización offline',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -881,6 +902,8 @@ const BASE_ROLES: ReadonlyArray<{
       'promotions.*',
       // Order fulfillment (GC-07)
       'orders.dispatch.update',
+      // Offline sync queue (PL-01)
+      'sync.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -930,6 +953,8 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.paymentMethod.read,
       P.finance.paymentTerm.read,
       P.finance.tax.read,
+      // Offline sync queue (PL-01)
+      'sync.operation.submit',
       'procedures.document.read',
     ],
   },
@@ -1005,6 +1030,8 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      // Offline sync queue (PL-01)
+      'sync.operation.submit',
       'procedures.document.read',
     ],
   },
