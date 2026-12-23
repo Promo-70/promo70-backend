@@ -37,8 +37,8 @@ import { SessionActivityService, sessionIdleError } from './session-activity.ser
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_DURATION_MS = 15 * 60 * 1000;
 
-const USERNAME = /^[a-z0-9._-]{3,50}$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const USERNAME = /^[a-z0-9._-]{3,50}$/;
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 128;
 
@@ -83,6 +83,8 @@ export class AuthService implements OnModuleDestroy {
   private readonly refreshExpiresIn: number;
   private readonly backofficeAccessExpiresIn: number;
   private readonly backofficeSigner?: JwtSigner;
+  /** Web and mobile access tokens, re-signed with the session's family id so a logout ends them (PL-02). */
+  private readonly sessionSigner?: JwtSigner;
   private readonly emailVerificationTtlMs: number;
   private readonly emailResendCooldownMs: number;
   private readonly passwordResetTtlMs: number;
@@ -123,6 +125,11 @@ export class AuthService implements OnModuleDestroy {
       this.backofficeSigner = new JwtSigner({
         key: accessKey,
         ttl: rawBackofficeAccessTtl as Duration,
+        issuer: 'karsys',
+      });
+      this.sessionSigner = new JwtSigner({
+        key: accessKey,
+        ttl: (this.config?.get<string>('AUTH_ACCESS_TOKEN_TTL') ?? '1h') as Duration,
         issuer: 'karsys',
       });
     }
@@ -438,6 +445,7 @@ export class AuthService implements OnModuleDestroy {
     const presented = required('token', token);
     let loadedUser: AuthUser | null = null;
     let isBackoffice = false;
+    let clientClaim: unknown;
 
     const existingRecord = this.storage
       ? await this.runTokenOp('refresh-lookup', () =>
@@ -453,6 +461,7 @@ export class AuthService implements OnModuleDestroy {
           if (!user) {
             throw invalidRefreshTokenError();
           }
+          clientClaim = current.client;
           if (current.client === 'backoffice') {
             isBackoffice = true;
             if (!existingRecord?.familyId || !this.activity) {
@@ -479,6 +488,12 @@ export class AuthService implements OnModuleDestroy {
         fid: existingRecord.familyId,
       });
       expiresIn = this.backofficeAccessExpiresIn;
+    } else if (this.sessionSigner && existingRecord?.familyId) {
+      accessToken = this.sessionSigner.sign({
+        sub: (loadedUser as AuthUser).publicId,
+        ...(typeof clientClaim === 'string' ? { client: clientClaim } : {}),
+        fid: existingRecord.familyId,
+      });
     }
 
     return {
@@ -529,8 +544,12 @@ export class AuthService implements OnModuleDestroy {
     await this.runTokenOp('onPasswordChanged', () => this.tokens.revokeAll(userPublicId));
   }
 
-  /** Revokes all refresh token families and invalidates cached permissions on deactivation (RF-07). */
+  /**
+   * Ends every session of a deactivated user (RF-07, PL-16): refresh token families revoked, so
+   * their access tokens stop working too, back office activity cleared and cached permissions dropped.
+   */
   async onUserDeactivated(userPublicId: string): Promise<void> {
+    await this.clearUserActivities(userPublicId);
     await this.runTokenOp('onUserDeactivated', () => this.tokens.revokeAll(userPublicId));
     await this.rbac?.invalidateUser(userPublicId);
   }
@@ -551,6 +570,32 @@ export class AuthService implements OnModuleDestroy {
         expiresInLabel: formatSpanishDuration(this.emailVerificationTtlMs),
       },
     });
+  }
+
+  /**
+   * Invitation of a new staff account (PL-16): the password reset page, with a longer-lived token,
+   * is where the employee chooses a password. Never rejects; false when mail is not configured.
+   */
+  sendStaffInvitation(
+    account: { email: string; fullName: string; username: string },
+    rawToken: string,
+    ttlMs: number,
+  ): Promise<boolean> {
+    if (!this.mail) return Promise.resolve(false);
+    const url = new URL(this.passwordResetPath, this.webPublicUrl);
+    url.searchParams.set('token', rawToken);
+    const sent = this.mail.send({
+      to: account.email,
+      template: 'staff-invitation',
+      context: {
+        fullName: account.fullName,
+        username: account.username,
+        setPasswordUrl: url.toString(),
+        expiresInLabel: formatSpanishDuration(ttlMs),
+      },
+    });
+    this.dispatchInBackground(sent);
+    return sent;
   }
 
   private async sendPasswordResetEmail(account: AuthAccount, rawToken: string): Promise<boolean> {
@@ -599,6 +644,16 @@ export class AuthService implements OnModuleDestroy {
         });
         expiresIn = this.backofficeAccessExpiresIn;
       }
+    } else if (this.sessionSigner && this.storage) {
+      const record = await this.runTokenOp('issue-lookup', () =>
+        this.storage!.refreshTokens.getRefreshToken(hashRefreshToken(pair.refreshToken)),
+      );
+      if (record?.familyId)
+        accessToken = this.sessionSigner.sign({
+          sub: account.publicId,
+          client: clientClaim,
+          fid: record.familyId,
+        });
     }
 
     await this.rbac?.warmUserPermissions(account.publicId);
@@ -690,7 +745,7 @@ export function hashVerificationToken(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function formatSpanishDuration(ms: number): string {
+export function formatSpanishDuration(ms: number): string {
   const hours = Math.round(ms / 3_600_000);
   if (hours >= 1 && ms % 3_600_000 === 0) {
     return hours === 1 ? '1 hora' : `${hours} horas`;

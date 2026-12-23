@@ -14,12 +14,22 @@ export interface PasswordResetContext {
   expiresInLabel: string;
 }
 
+export interface StaffInvitationContext {
+  fullName: string;
+  username: string;
+  /** Link to choose the password (a password reset link with a longer life). */
+  setPasswordUrl: string;
+  /** Human-readable expiration label in Spanish (e.g. "3 días"). */
+  expiresInLabel: string;
+}
+
 /**
  * Registry of transactional email templates.
  */
 export interface MailTemplateMap {
   'email-verification': EmailVerificationContext;
   'password-reset': PasswordResetContext;
+  'staff-invitation': StaffInvitationContext;
 }
 
 export type MailTemplateName = keyof MailTemplateMap;

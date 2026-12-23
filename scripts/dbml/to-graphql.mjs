@@ -36,6 +36,10 @@ const MODULE_OWNED = new Set([
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
+// Generic queries kept, generic mutations removed: writes go through a hand-written module.
+const READ_ONLY_CRUD = new Set([
+  'User', // src/users (staff accounts with roles and invitation, activation audited; PL-16)
+]);
 const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
@@ -224,6 +228,7 @@ const isAggregateList = (parent, child, field) =>
 
 for (const t of model.tables) {
   const owned = MODULE_OWNED.has(t.name);
+  const readOnly = READ_ONLY_CRUD.has(t.name);
   const mod = moduleOf(t);
   const entity = lcfirst(t.name);
   const canCreate = owned || !notCreatable.has(t.name);
@@ -263,10 +268,10 @@ for (const t of model.tables) {
     ? `import { ${incoming.some((r) => !r.oneToOne) ? 'Args, Int, ' : ''}Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 `
-    : `import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+    : `import { Args, Int, ${readOnly ? '' : 'Mutation, '}Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
-`}${owned ? '' : `import { ${t.name}CreateInput, ${t.name}UpdateInput, ${t.name}WhereInput } from '../inputs.js';
+`}${owned ? '' : `import { ${readOnly ? '' : `${t.name}CreateInput, ${t.name}UpdateInput, `}${t.name}WhereInput } from '../inputs.js';
 `}import { ${related.join(', ')} } from '../models.js';
 
 ${owned ? '// Relation fields only: queries and mutations live in a hand-written module.' : '// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).'}
@@ -293,7 +298,7 @@ ${owned ? '' : `
     return this.crud.findById(${str(del)}, id);
   }
 `}`;
-  if (!owned && !notCreatable.has(t.name)) {
+  if (!owned && !readOnly && !notCreatable.has(t.name)) {
     const createOp = claim(`create${t.name}`);
     generatedRules.push([`Mutation.${createOp}`, `P.${mod}.${entity}.create`]);
     ts += `
@@ -303,7 +308,7 @@ ${owned ? '' : `
   }
 `;
   }
-  if (!owned) {
+  if (!owned && !readOnly) {
     const updateOp = claim(`update${t.name}`);
     const deleteOp = claim(`delete${t.name}`);
     generatedRules.push([`Mutation.${updateOp}`, `P.${mod}.${entity}.update`]);

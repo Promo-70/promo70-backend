@@ -1,0 +1,51 @@
+meta {
+  name: Create staff user
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CreateStaffUser($input: CreateStaffUserInput!) {
+    createStaffUser(input: $input) {
+      invitationSent
+      user { id publicId username email fullName isActive }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "username": "cajera.nueva",
+      "email": "cajera.nueva@example.test",
+      "fullName": "Cajera Nueva",
+      "roleCodes": ["CAJERO"]
+    }
+  }
+}
+
+script:post-response {
+  const user = res.body?.data?.createStaffUser?.user;
+  if (user) bru.setVar('staffUserPublicId', user.publicId);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  PL-16. Requires security.user.create. The account is active at once with its roles; the employee
+  gets an email with a link (STAFF_INVITATION_TTL, 72h) to choose the password. Email and username
+  are stored in lower case. Audited (CREATE User).
+}

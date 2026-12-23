@@ -717,6 +717,20 @@ input CreatePromotionInput {
   startDate: String!
 }
 
+"""
+Staff account: active at once with its roles; the employee chooses the password from the emailed link
+"""
+input CreateStaffUserInput {
+  email: String
+  fullName: String
+
+  """At least one active role code"""
+  roleCodes: [String!]
+
+  """3 to 50: a-z, 0-9, dot, dash, underscore"""
+  username: String
+}
+
 type Currency {
   """USD (Principal), VES"""
   code: String!
@@ -1308,9 +1322,14 @@ type Mutation {
   approvePurchaseOrder(publicId: ID!, reason: String): Purchase!
 
   """
-  Assigns a role to a user and invalidates that user cache. Requires rbac.manage
+  Assigns a role to a user and invalidates that user cache. Requires rbac.manage. Audited
   """
-  assignRole(roleCode: String!, userId: BigInt!): UserRole!
+  assignRole(
+    """Why it changes; kept in the audit log"""
+    reason: String
+    roleCode: String!
+    userId: BigInt!
+  ): UserRole!
 
   """
   The customer cancels their own order while no payment is verified: reservation released, reported payment rejected. A verified payment answers CONFLICT (ask the business to void it). Repeating it returns the cancelled order
@@ -1391,10 +1410,14 @@ type Mutation {
   createPromotion(input: CreatePromotionInput!): AdminPromotion!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
+
+  """
+  Creates an active staff account with its roles and emails a link to choose the password. Audited
+  """
+  createStaffUser(input: CreateStaffUserInput!): StaffUserPayload!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
-  createUser(data: UserCreateInput!): User!
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
   createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
@@ -1449,7 +1472,6 @@ type Mutation {
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
-  deleteUser(id: BigInt!): User!
   deleteUserDevice(id: BigInt!): UserDevice!
   deleteWarehouse(id: BigInt!): Warehouse!
   deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
@@ -1457,7 +1479,13 @@ type Mutation {
   """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
   """
-  grantPermission(permissionCode: String!, roleCode: String!): RolePermission!
+  grantPermission(
+    permissionCode: String!
+
+    """Why it changes; kept in the audit log"""
+    reason: String
+    roleCode: String!
+  ): RolePermission!
 
   """Creates the order as PENDING_APPROVAL; stock does not change"""
   issuePurchaseOrder(input: IssuePurchaseOrderInput!): Purchase!
@@ -1598,12 +1626,23 @@ type Mutation {
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
   """
-  revokePermission(permissionCode: String!, roleCode: String!): Boolean!
+  revokePermission(
+    permissionCode: String!
+
+    """Why it changes; kept in the audit log"""
+    reason: String
+    roleCode: String!
+  ): Boolean!
 
   """
   Revokes a role from a user and invalidates that user cache. Requires rbac.manage
   """
-  revokeRole(roleCode: String!, userId: BigInt!): Boolean!
+  revokeRole(
+    """Why it changes; kept in the audit log"""
+    reason: String
+    roleCode: String!
+    userId: BigInt!
+  ): Boolean!
 
   """
   Runs the 20 control queries of the source and stores every result (RN-25)
@@ -1614,6 +1653,11 @@ type Mutation {
   Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
   """
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
+
+  """
+  Activates or deactivates a user. Deactivating needs a reason and ends every open session. Audited
+  """
+  setUserActive(input: SetUserActiveInput!): User!
 
   """
   Records a physical count: APPROVED when nothing differs, otherwise PENDING_APPROVAL for a supervisor
@@ -1693,7 +1737,6 @@ type Mutation {
   updateSystemParameter(input: UpdateSystemParameterInput!): SystemParameter!
   updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
-  updateUser(data: UserUpdateInput!, id: BigInt!): User!
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
@@ -4649,6 +4692,22 @@ type SearchMessage {
   text: String!
 }
 
+input SetUserActiveInput {
+  active: Boolean
+  publicId: ID
+
+  """Required to deactivate; kept in the audit log"""
+  reason: String
+}
+
+type StaffUserPayload {
+  """
+  False when the invitation email could not be sent; the link can be requested with requestPasswordReset
+  """
+  invitationSent: Boolean!
+  user: User!
+}
+
 type StockInventoryCount {
   countedAt: DateTime!
   countedBy: BigInt!
@@ -5449,21 +5508,6 @@ type User {
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
-input UserCreateInput {
-  email: String!
-  fullName: String!
-  isActive: Boolean
-
-  """
-  Ficha de partner del usuario: un trigger la crea al insertar el usuario (GC-04)
-  """
-  partnerId: BigInt
-
-  """UUIDv7"""
-  publicId: String
-  username: String!
-}
-
 type UserDevice {
   appVersion: String
   createdAt: DateTime!
@@ -5541,14 +5585,6 @@ type UserRole {
   roleId: BigInt!
   user: User!
   userId: BigInt!
-}
-
-input UserUpdateInput {
-  email: String
-  fullName: String
-  isActive: Boolean
-  partnerId: BigInt
-  username: String
 }
 
 """Equality filter; the given fields are combined with AND"""

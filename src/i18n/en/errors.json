@@ -17,6 +17,7 @@
     "invalidCredentials": "Incorrect username or password.",
     "accountLocked": "The account is locked after too many failed attempts. Try again later.",
     "emailTaken": "An account with that email already exists.",
+    "selfDeactivation": "You cannot deactivate your own account.",
     "usernameTaken": "That username is already taken.",
     "signInRequired": "Sign in to perform this operation: it records who made the change.",
     "forbidden": "You do not have permission to perform this action.",

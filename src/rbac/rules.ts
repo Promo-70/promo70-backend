@@ -11,6 +11,9 @@ export const MANUAL_RULES: RuleMap = {
   'Query.myPermissions': ANY_AUTHENTICATED,
   'Mutation.logout': ANY_AUTHENTICATED,
   'Mutation.logoutAll': ANY_AUTHENTICATED,
+  // Staff accounts (PL-16): the generic User mutations are not generated
+  'Mutation.createStaffUser': [P.security.user.create],
+  'Mutation.setUserActive': [P.security.user.update],
   'Query.roles': ['rbac.manage'],
   'Query.permissions': ['rbac.manage'],
   'Mutation.assignRole': ['rbac.manage'],

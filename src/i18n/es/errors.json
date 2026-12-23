@@ -17,6 +17,7 @@
     "invalidCredentials": "Usuario o contraseña incorrectos.",
     "accountLocked": "La cuenta está bloqueada por demasiados intentos fallidos. Intenta más tarde.",
     "emailTaken": "Ya existe una cuenta con ese correo.",
+    "selfDeactivation": "No puedes desactivar tu propia cuenta.",
     "usernameTaken": "Ese nombre de usuario ya está en uso.",
     "signInRequired": "Inicia sesión para hacer esta operación: registra quién hizo el cambio.",
     "forbidden": "No tienes permiso para realizar esta acción.",
