@@ -187,5 +187,11 @@
     "rateMissing": "There is no official rate recorded for the payment date.",
     "sameUser": "The user who reported the payment cannot verify it.",
     "receiptUnreadable": "The receipt could not be read automatically. Please enter the details manually."
+  },
+  "cashClosing": {
+    "invalidState": "The POS session is not in the required status for this operation.",
+    "authorizationRequired": "Differences exceed the allowed tolerance and require management authorization with a reason.",
+    "toleranceMissing": "Cash closing tolerance parameters (CASH_DIFF_TOLERANCE_USD / CASH_DIFF_TOLERANCE_VES) are not configured.",
+    "sameCashier": "The session cashier cannot authorize their own cash closing difference."
   }
 }

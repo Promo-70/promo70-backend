@@ -440,6 +440,79 @@ input CarWhereInput {
   yearTo: Int
 }
 
+"""
+Management authorization when any line difference exceeds its currency tolerance (AF-05)
+"""
+input CashClosingAuthorizationInput {
+  """Mandatory reason recorded on POSSession and AuditLog (RN-18)"""
+  reason: String
+}
+
+"""
+Expected amount for one (paymentMethod, currency) combination; USD and VES are never summed together (AF-05 RN-20)
+"""
+type CashClosingExpectedLine {
+  currencyCode: String!
+  expectedAmount: Decimal!
+  paymentMethodCode: String!
+  paymentMethodName: String!
+}
+
+"""
+Cashier-declared counted amount for one payment method and currency (AF-05)
+"""
+input CashClosingLineInput {
+  """Non-negative amount in the line currency, up to 2 decimals"""
+  countedAmount: String
+  currencyCode: String
+  paymentMethodCode: String
+}
+
+"""
+Preview returned when starting a cash closing (session moved to CLOSING_CONTROL, AF-05)
+"""
+type CashClosingPreview {
+  lines: [CashClosingExpectedLine!]!
+
+  """
+  Number of REPORTED (unverified) payments linked to this session; they are excluded from expectedAmount (RF-08)
+  """
+  pendingPaymentsCount: Int!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
+"""
+Full cash closing report per currency and payment method with authorization details (AF-05)
+"""
+type CashClosingReport {
+  cashierId: BigInt!
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  lines: [CashClosingReportLine!]!
+  openedAt: DateTime!
+  posCode: String!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
+"""
+Closed line summary with expected, counted, and difference (counted - expected) per method and currency (AF-05)
+"""
+type CashClosingReportLine {
+  countedAmount: Decimal!
+  currencyCode: String!
+
+  """
+  countedAmount - expectedAmount (positive = surplus, negative = shortage)
+  """
+  differenceAmount: Decimal!
+  expectedAmount: Decimal!
+  paymentMethodCode: String!
+  paymentMethodName: String!
+}
+
 type CategoryUnitMeasure {
   createdAt: DateTime!
   id: BigInt!
@@ -534,6 +607,15 @@ enum CompatibilityLevel {
   ENGINE
   UNIVERSAL
   VEHICLE
+}
+
+"""
+Confirms a cash closing from CLOSING_CONTROL with declared counted amounts per method and currency (AF-05)
+"""
+input ConfirmCashClosingInput {
+  authorization: CashClosingAuthorizationInput
+  lines: [CashClosingLineInput!]
+  posSessionPublicId: String
 }
 
 type ControlQuery {
@@ -1340,6 +1422,11 @@ type Mutation {
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
   """
+  Confirms a cash closing from CLOSING_CONTROL; requires management authorization with reason when differences exceed tolerance (AF-05)
+  """
+  confirmCashClosing(input: ConfirmCashClosingInput!): CashClosingReport!
+
+  """
   Confirms a counter order (paid in full, or on credit when isCredit = true with optional creditOverride): one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
   """
   confirmCounterOrder(creditOverride: CreditOverrideInput, isCredit: Boolean, publicId: String!): Sale!
@@ -1369,9 +1456,6 @@ type Mutation {
   createLot(data: LotCreateInput!): Lot!
   createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
   createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
-  createPOS(data: POSCreateInput!): POS!
-  createPOSSession(data: POSSessionCreateInput!): POSSession!
-  createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
 
   """
   Audited. Credit limit, payment term and price list need partners.credit.update
@@ -1420,9 +1504,6 @@ type Mutation {
   deleteLot(id: BigInt!): Lot!
   deleteManufacturer(id: BigInt!): Manufacturer!
   deleteNotificationLog(id: BigInt!): NotificationLog!
-  deletePOS(id: BigInt!): POS!
-  deletePOSSession(id: BigInt!): POSSession!
-  deletePOSSessionLine(id: BigInt!): POSSessionLine!
 
   """
   Only when nothing refers to it (CONFLICT otherwise: deactivate it). Audited
@@ -1646,6 +1727,11 @@ type Mutation {
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
 
   """
+  Moves an OPEN POS session to CLOSING_CONTROL and returns expected amounts per currency and payment method (AF-05)
+  """
+  startCashClosing(posSessionPublicId: String!): CashClosingPreview!
+
+  """
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
   """
   syncBcvRate: RateRegistration!
@@ -1670,9 +1756,6 @@ type Mutation {
   """
   updateMyPartner(input: MyPartnerUpdateInput!): Partner!
   updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
-  updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
-  updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
-  updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
 
   """
   Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it
@@ -1867,17 +1950,6 @@ type POS {
   warehouseId: BigInt!
 }
 
-input POSCreateInput {
-  """CAJA-01, CAJA-02"""
-  code: String!
-  isActive: Boolean
-  name: String!
-
-  """UUIDv7"""
-  publicId: String
-  warehouseId: BigInt!
-}
-
 type POSSession {
   cashier: User!
   cashierId: BigInt!
@@ -1897,19 +1969,6 @@ type POSSession {
   sales(skip: Int, take: Int): [Sale!]!
   status: POSSessionStatus!
   updatedAt: DateTime!
-}
-
-input POSSessionCreateInput {
-  cashierId: BigInt!
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  openedAt: DateTime
-  posId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  status: POSSessionStatus
 }
 
 type POSSessionLine {
@@ -1936,95 +1995,11 @@ type POSSessionLine {
   publicId: String!
 }
 
-input POSSessionLineCreateInput {
-  """Monto físico declarado por el cajero"""
-  countedAmount: Decimal!
-
-  """USD y VES separados estrictamente (RN-20)"""
-  currencyId: BigInt!
-
-  """counted_amount - expected_amount"""
-  differenceAmount: Decimal!
-
-  """Monto cobrado según sistema"""
-  expectedAmount: Decimal!
-  paymentMethodId: BigInt!
-  posSessionId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-}
-
-input POSSessionLineUpdateInput {
-  countedAmount: Decimal
-  currencyId: BigInt
-  differenceAmount: Decimal
-  expectedAmount: Decimal
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSSessionLineWhereInput {
-  countedAmount: Decimal
-  createdAt: DateTime
-  currencyId: BigInt
-  differenceAmount: Decimal
-  expectedAmount: Decimal
-  id: BigInt
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-  publicId: String
-}
-
 enum POSSessionStatus {
   CLOSED_MATCHED
   CLOSED_WITH_DIFFERENCE
   CLOSING_CONTROL
   OPEN
-}
-
-input POSSessionUpdateInput {
-  cashierId: BigInt
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  openedAt: DateTime
-  posId: BigInt
-  status: POSSessionStatus
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSSessionWhereInput {
-  cashierId: BigInt
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  id: BigInt
-  openedAt: DateTime
-  posId: BigInt
-  publicId: String
-  status: POSSessionStatus
-  updatedAt: DateTime
-}
-
-input POSUpdateInput {
-  code: String
-  isActive: Boolean
-  name: String
-  warehouseId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSWhereInput {
-  code: String
-  createdAt: DateTime
-  id: BigInt
-  isActive: Boolean
-  name: String
-  publicId: String
-  updatedAt: DateTime
-  warehouseId: BigInt
 }
 
 """customers (1) and suppliers (2)"""
@@ -3496,6 +3471,11 @@ type Query {
     where: CarWhereInput
   ): [Car!]!
   carsCount(where: CarWhereInput): Int!
+
+  """
+  Returns the cash closing report per currency and payment method with authorization details (AF-05)
+  """
+  cashClosingReport(posSessionPublicId: String!): CashClosingReport!
   categoryUnitMeasure(id: BigInt!): CategoryUnitMeasure
   categoryUnitMeasures(
     skip: Int
@@ -3767,33 +3747,6 @@ type Query {
 
   """Lists permissions ordered by module and code. Requires rbac.manage"""
   permissions(module: String): [Permission!]!
-  pos(id: BigInt!): POS
-  posSession(id: BigInt!): POSSession
-  posSessionLine(id: BigInt!): POSSessionLine
-  posSessionLines(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: POSSessionLineWhereInput
-  ): [POSSessionLine!]!
-  posSessionLinesCount(where: POSSessionLineWhereInput): Int!
-  posSessions(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: POSSessionWhereInput
-  ): [POSSession!]!
-  posSessionsCount(where: POSSessionWhereInput): Int!
-  poses(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: POSWhereInput
-  ): [POS!]!
-  posesCount(where: POSWhereInput): Int!
   priceList(id: BigInt!): PriceList
   priceListRule(id: BigInt!): PriceListRule
 

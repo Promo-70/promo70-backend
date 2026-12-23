@@ -1,0 +1,37 @@
+meta {
+  name: 01 Start closing
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation StartCashClosing($posSessionPublicId: String!) {
+    startCashClosing(posSessionPublicId: $posSessionPublicId) {
+      posSessionPublicId
+      status
+      pendingPaymentsCount
+      lines {
+        paymentMethodCode
+        paymentMethodName
+        currencyCode
+        expectedAmount
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "posSessionPublicId": "00000000-0000-0000-0000-000000000000"
+  }
+}

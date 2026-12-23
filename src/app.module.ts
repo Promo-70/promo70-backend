@@ -12,6 +12,7 @@ import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
+import { CashClosingModule } from './cash-closing/cash-closing.module.js';
 import { CreditModule } from './credit/credit.module.js';
 import { formatGraphQLError } from './common/format-error.js';
 import { RequestContextMiddleware } from './common/request-context.js';
@@ -88,6 +89,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     SalesModule,
     CreditModule,
     PaymentsModule,
+    CashClosingModule,
     OrdersModule,
     SyncModule,
     ProceduresModule,

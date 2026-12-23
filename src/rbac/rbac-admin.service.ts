@@ -71,6 +71,9 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'payments.payment.verify',
   'payments.payment.reject',
   'payments.receipt.extract',
+  'cashclosing.session.close',
+  'cashclosing.difference.authorize',
+  'cashclosing.report.read',
 ] as const;
 
 @Injectable()

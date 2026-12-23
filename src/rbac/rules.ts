@@ -264,4 +264,37 @@ export const MANUAL_RULES: RuleMap = {
   'Sale.paymentPartials': ['payments.payment.read'],
   'Invoice.paymentPartials': ['payments.payment.read'],
   'Payment.paymentPartials': ['payments.payment.read'],
+
+  // Cash closing (AF-05)
+  'Mutation.startCashClosing': ['cashclosing.session.close'],
+  'Mutation.confirmCashClosing': [
+    'cashclosing.session.close',
+    'cashclosing.difference.authorize',
+  ],
+  'Query.cashClosingReport': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'Warehouse.pOs': ['cashclosing.report.read', 'cashclosing.session.close'],
+  'POS.posSessions': ['cashclosing.report.read', 'cashclosing.session.close'],
+  'POSSession.posSessionLines': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'User.posSessionsAsCashier': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'User.posSessionsAsDifferenceAuthorizedBy': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'PaymentMethod.posSessionLines': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'Currency.posSessionLines': [
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
 };

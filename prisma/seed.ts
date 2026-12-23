@@ -920,6 +920,27 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'payments',
     description: 'Acceso total al módulo de pagos',
   },
+  // Cash closing (AF-05)
+  {
+    code: 'cashclosing.session.close',
+    module: 'cashclosing',
+    description: 'Iniciar y confirmar el cierre de sesiones de caja',
+  },
+  {
+    code: 'cashclosing.difference.authorize',
+    module: 'cashclosing',
+    description: 'Autorizar diferencias de cierre de caja sobre la tolerancia',
+  },
+  {
+    code: 'cashclosing.report.read',
+    module: 'cashclosing',
+    description: 'Consultar reportes de cierre de caja',
+  },
+  {
+    code: 'cashclosing.*',
+    module: 'cashclosing',
+    description: 'Acceso total al módulo de cierre de caja',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -971,6 +992,8 @@ const BASE_ROLES: ReadonlyArray<{
       'credit.*',
       // Payments (AF-02)
       'payments.*',
+      // Cash closing (AF-05)
+      'cashclosing.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -1076,6 +1099,7 @@ const BASE_ROLES: ReadonlyArray<{
       'credit.status.read',
       'payments.payment.read',
       'payments.receipt.extract',
+      'cashclosing.session.close',
     ],
   },
   {

@@ -187,5 +187,11 @@
     "rateMissing": "No existe una tasa oficial registrada para la fecha del pago.",
     "sameUser": "Quien reportó el pago no puede verificarlo.",
     "receiptUnreadable": "No se pudo leer el comprobante automáticamente. Ingresa los datos manualmente."
+  },
+  "cashClosing": {
+    "invalidState": "La sesión de caja no está en el estado requerido para esta operación.",
+    "authorizationRequired": "Existen diferencias que superan la tolerancia permitida y requieren autorización de gerencia con motivo.",
+    "toleranceMissing": "No están configurados los parámetros de tolerancia de cierre de caja (CASH_DIFF_TOLERANCE_USD / CASH_DIFF_TOLERANCE_VES).",
+    "sameCashier": "El cajero de la sesión no puede autorizar su propia diferencia de cierre."
   }
 }
