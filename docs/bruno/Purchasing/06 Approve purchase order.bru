@@ -15,19 +15,21 @@ auth:bearer {
 }
 
 body:graphql {
-  mutation ApprovePurchaseOrder($publicId: ID!) {
-    approvePurchaseOrder(publicId: $publicId) {
+  mutation ApprovePurchaseOrder($publicId: ID!, $reason: String) {
+    approvePurchaseOrder(publicId: $publicId, reason: $reason) {
       publicId
       status
       reviewedBy
       reviewedAt
+      reviewReason
     }
   }
 }
 
 body:graphql:vars {
   {
-    "publicId": "{{purchasePublicId}}"
+    "publicId": "{{purchasePublicId}}",
+    "reason": "Price agreed with the supplier"
   }
 }
 
@@ -38,7 +40,7 @@ assert {
 }
 
 docs {
-  # approvePurchaseOrder(publicId)
+  # approvePurchaseOrder(publicId, reason)
 
-  Needs `purchasing.order.approve` (Gerente environment). Above `PURCHASE_APPROVAL_LIMIT_USD` (0 = no limit) it also needs `purchasing.order.approve.unlimited`, else `FORBIDDEN` with `extensions.field = totalUsd`. An order no longer pending answers `CONFLICT`; two reviewers at the same time make one decision. Run "02 Issue purchase order" first: it saves `purchasePublicId`.
+  The reason is required (RN-18): without it, `VAL-001` on `reason`. It is stored in `reviewReason` and in the audit log. Needs `purchasing.order.approve` (Gerente environment). Above `PURCHASE_APPROVAL_LIMIT_USD` (0 = no limit) it also needs `purchasing.order.approve.unlimited`, else `FORBIDDEN` with `extensions.field = totalUsd`. An order no longer pending answers `CONFLICT`; two reviewers at the same time make one decision. Run "02 Issue purchase order" first: it saves `purchasePublicId`.
 }

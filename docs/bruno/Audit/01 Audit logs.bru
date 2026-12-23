@@ -1,0 +1,57 @@
+meta {
+  name: Audit logs
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query AuditLogs($filter: AuditLogFilter!, $skip: Int, $take: Int) {
+    auditLogs(filter: $filter, skip: $skip, take: $take) {
+      id
+      publicId
+      userId
+      action
+      entityName
+      entityPublicId
+      oldValues
+      newValues
+      reason
+      traceId
+      createdAt
+    }
+    auditLogsCount(filter: $filter)
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to": "2026-12-31T23:59:59.999Z"
+    },
+    "skip": 0,
+    "take": 50
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # auditLogs
+
+  Queries immutable audit log entries within a mandatory date window (max 31 days), ordered newest first.
+  Requires `audit.log.read` (`GERENTE` or `ADMIN`).
+}

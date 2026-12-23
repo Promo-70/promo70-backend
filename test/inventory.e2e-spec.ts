@@ -263,7 +263,6 @@ describe('Inventory receipts (e2e, SE-07)', { timeout: 120_000 }, () => {
         where: { id: ids.category || -1n },
       });
       await prisma.partner.deleteMany({ where: { id: ids.supplier || -1n } });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },

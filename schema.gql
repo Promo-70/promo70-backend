@@ -188,61 +188,39 @@ type AuditLog {
   """UUIDv7"""
   publicId: String!
 
-  """Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)"""
+  """Motivo exigido en anulaciones, ajustes y rechazos (RN-18)"""
   reason: String
 
   """Identificador de traza de la solicitud"""
   traceId: String!
   user: User
 
-  """Nulo solo en tareas automáticas del sistema"""
+  """
+  Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)
+  """
   userId: BigInt
 }
 
-input AuditLogCreateInput {
-  """CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…"""
-  action: String!
-
-  """Tabla afectada, ej: Sale, Rate, StockPicking"""
-  entityName: String!
-  entityPublicId: String!
-  newValues: JSON
-  oldValues: JSON
-
-  """UUIDv7"""
-  publicId: String
-
-  """Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)"""
-  reason: String
-
-  """Identificador de traza de la solicitud"""
-  traceId: String!
-
-  """Nulo solo en tareas automáticas del sistema"""
-  userId: BigInt
-}
-
-input AuditLogUpdateInput {
+"""
+Filters for AuditLog queries. Date range (from/to) is required and capped at 31 days.
+"""
+input AuditLogFilter {
+  """Filter by AuditAction (e.g. CREATE, UPDATE, CANCEL, APPROVE, LOGIN)"""
   action: String
-  entityName: String
-  entityPublicId: String
-  newValues: JSON
-  oldValues: JSON
-  reason: String
-  traceId: String
-  userId: BigInt
-}
 
-"""Equality filter; the given fields are combined with AND"""
-input AuditLogWhereInput {
-  action: String
-  createdAt: DateTime
+  """Filter by audited entity table name (e.g. Product, Rate, User)"""
   entityName: String
+
+  """Filter by audited document publicId (UUID)"""
   entityPublicId: String
-  id: BigInt
-  publicId: String
-  reason: String
-  traceId: String
+
+  """Inclusive start of the date range (ISO 8601)"""
+  from: DateTime!
+
+  """Inclusive end of the date range (ISO 8601, max 31 days after from)"""
+  to: DateTime!
+
+  """Filter by internal user id"""
   userId: BigInt
 }
 
@@ -1273,12 +1251,14 @@ type Mutation {
   addPromotionLine(input: AddPromotionLineInput!, promotionId: BigInt!): AdminPromotionLine!
 
   """
-  READY to IMPORTED in one transaction, after checking the rows again. Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
+  READY to IMPORTED in one transaction, after checking the rows again. The reason is required (RN-18). Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
   """
-  approveImportBatch(id: BigInt!): ImportBatch!
+  approveImportBatch(id: BigInt!, reason: String): ImportBatch!
 
-  """PENDING_APPROVAL to APPROVED; records reviewer and time. Audited"""
-  approvePurchaseOrder(publicId: ID!): Purchase!
+  """
+  PENDING_APPROVAL to APPROVED; records reviewer, time and the reason (required, RN-18). Audited
+  """
+  approvePurchaseOrder(publicId: ID!, reason: String): Purchase!
 
   """
   Assigns a role to a user and invalidates that user cache. Requires rbac.manage
@@ -1297,7 +1277,6 @@ type Mutation {
   A quotation in force becomes an order (pickup) with the quoted prices and rate, and its units are reserved. Expired: CONFLICT on validUntil with requote true
   """
   convertQuoteToOrder(publicId: String!): Sale!
-  createAuditLog(data: AuditLogCreateInput!): AuditLog!
   createCar(data: CarCreateInput!): Car!
   createCarBrand(data: CarBrandCreateInput!): CarBrand!
   createCarModel(data: CarModelCreateInput!): CarModel!
@@ -1359,7 +1338,6 @@ type Mutation {
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
   createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
-  deleteAuditLog(id: BigInt!): AuditLog!
   deleteCar(id: BigInt!): Car!
   deleteCarBrand(id: BigInt!): CarBrand!
   deleteCarModel(id: BigInt!): CarModel!
@@ -1585,7 +1563,6 @@ type Mutation {
   Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01). Each operation also needs the permission of its online mutation (RECEIPT: inventory.receipt.create); refused operations come back as REJECTED with their error
   """
   syncOperations(input: SyncBatchInput!): [SyncOperationResult!]!
-  updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
   updateCarModel(data: CarModelUpdateInput!, id: BigInt!): CarModel!
@@ -3369,15 +3346,22 @@ type Query {
 
   """Stored questions for staff review, newest first"""
   assistantQueries(skip: Int, take: Int): [AssistantQuery!]!
-  auditLog(id: BigInt!): AuditLog
+
+  """
+  Queries immutable audit log entries within a mandatory date range (max 31 days), ordered newest first.
+  """
   auditLogs(
+    filter: AuditLogFilter!
     skip: Int
 
-    """Maximum 500; default 50"""
+    """Default 50, maximum 500"""
     take: Int
-    where: AuditLogWhereInput
   ): [AuditLog!]!
-  auditLogsCount(where: AuditLogWhereInput): Int!
+
+  """
+  Counts audit log entries matching the given filter (max 31-day date range).
+  """
+  auditLogsCount(filter: AuditLogFilter!): Int!
 
   """
   Public business contact information from SystemParameter BUSINESS_CONTACT_INFO (SC-03).

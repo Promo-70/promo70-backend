@@ -54,6 +54,47 @@ describe('toGraphQLError', () => {
     expect(JSON.stringify(error.extensions)).not.toContain('secret-value');
   });
 
+  it('maps deleting a user with audit rows to a translated CONFLICT (RNF-02)', () => {
+    const fk = known('P2003', {
+      modelName: 'User',
+      driverAdapterError: {
+        cause: {
+          kind: 'ForeignKeyConstraintViolation',
+          constraint: { index: 'AuditLog_user_id_fkey' },
+          originalCode: '23503',
+          originalMessage:
+            'update or delete on table "User" violates foreign key constraint "AuditLog_user_id_fkey" on table "AuditLog"',
+        },
+      },
+    });
+    const en = i18n.run('en', () => toGraphQLError(fk)) as GraphQLError;
+    const es = i18n.run('es', () => toGraphQLError(fk)) as GraphQLError;
+    expect(en.extensions).toEqual({ code: 'CONFLICT', details: { field: 'id' } });
+    expect(en.message).toBe('This user has audit log entries and cannot be deleted; deactivate it instead.');
+    expect(es.message).toBe('Este usuario tiene registros de auditoría y no se puede eliminar; desactívalo.');
+  });
+
+  it('maps the append-only trigger (55000) to a translated CONFLICT', () => {
+    const error = i18n.run('en', () =>
+      toGraphQLError(
+        known('P2039', {
+          driverAdapterError: {
+            cause: { originalCode: '55000', originalMessage: 'AuditLog is append-only: UPDATE is not allowed (RNF-02)' },
+          },
+        }),
+      ),
+    ) as GraphQLError;
+    expect(error.extensions.code).toBe('CONFLICT');
+    expect(error.message).toBe('The audit log is append-only: its entries cannot be changed or deleted.');
+  });
+
+  it('keeps other foreign key errors generic', () => {
+    const error = toGraphQLError(
+      known('P2003', { driverAdapterError: { cause: { constraint: { index: 'Sale_partner_id_fkey' } } } }),
+    ) as GraphQLError;
+    expect(error.extensions.code).toBe('FOREIGN_KEY');
+  });
+
   it('does not expose the Postgres detail on unknown errors', () => {
     const error = toGraphQLError(known('P2039', { driverAdapterError: { cause: { detail: 'Failing row contains (secret-value)' } } }));
     expect(JSON.stringify((error as GraphQLError).extensions)).not.toContain('secret-value');

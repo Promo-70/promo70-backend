@@ -1,6 +1,6 @@
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
-import { Module } from '@nestjs/common';
+import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -9,9 +9,11 @@ import { StorageModule } from '@nestjs/storage';
 import { join } from 'node:path';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { formatGraphQLError } from './common/format-error.js';
+import { RequestContextMiddleware } from './common/request-context.js';
 import { validateEnv } from './config/env.validation.js';
 import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -44,6 +46,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     I18nModule.forRoot(i18nOptions()),
     ScheduleModule.forRoot(),
     PrismaModule,
+    AuditModule,
     StorageModule.forRootAsync({ inject: [ConfigService], useFactory: storageOptions }),
     RedisModule,
     AppMailModule,
@@ -90,4 +93,8 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
+  }
+}

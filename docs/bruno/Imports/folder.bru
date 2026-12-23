@@ -12,7 +12,7 @@ docs {
   2. **Request upload:** `requestImportUpload(contentLength)` returns a presigned `PUT` (15 minutes) for one CSV of at most `IMPORT_MAX_BYTES` (10 MiB by default).
   3. **PUT the file** to `url` with the returned `headers`.
   4. **Create batch:** `createImportBatch(input)` validates every row. `REJECTED` with `errors { row field reason message }`, or `READY` with the simulation in `summary` (`{ Product: { create, update } }`). A file already imported (same SHA-256) is refused with CONFLICT.
-  5. **Approve:** `approveImportBatch(id)` checks the rows again and writes them in one transaction (`IMPORT_TRANSACTION_TIMEOUT_MS`, 2 minutes by default). If any row fails, nothing is written. If the data changed and a row no longer passes, the batch goes back to `REJECTED` with the new errors.
+  5. **Approve:** `approveImportBatch(id, reason)` (the reason is required, RN-18: without it `VAL-001` on `reason`) checks the rows again and writes them in one transaction (`IMPORT_TRANSACTION_TIMEOUT_MS`, 2 minutes by default). If any row fails, nothing is written. If the data changed and a row no longer passes, the batch goes back to `REJECTED` with the new errors.
   6. **Reject:** `rejectImportBatch(id, reason)` from `READY`.
 
   Rows are upserted by natural key (`internal_sku` for products), so the same rows imported twice update instead of duplicating. At most `IMPORT_MAX_ROWS` data rows per file (system parameter, 5000 by default).

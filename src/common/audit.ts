@@ -1,16 +1,16 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { t } from '@nestjs/i18n';
 import { Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
+import { getRequestTraceId, resolveTraceId } from './request-context.js';
 import type { Tx } from './transaction.js';
 
-/** APPROVE and REJECT record a decision on a document (SE-06); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19); CONFIRM confirms a counter sale (GC-03). */
+/** APPROVE and REJECT record a decision on a document (SE-06); CANCEL cancels a document (GC-10); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19); CONFIRM confirms a counter sale (GC-03). */
 export type AuditAction =
   | 'CREATE'
   | 'UPDATE'
   | 'DELETE'
+  | 'CANCEL'
   | 'APPROVE'
   | 'REJECT'
   | 'LOGIN'
@@ -39,7 +39,7 @@ export interface AuditEntry {
   oldValues?: object | null;
   /** Full row after the change; omitted on DELETE. */
   newValues?: object | null;
-  /** Reason required on cancellations, adjustments and approvals (RN-18). */
+  /** Reason required on cancellations, adjustments and rejections (RN-18). */
   reason?: string | null;
 }
 
@@ -47,7 +47,7 @@ export const AUDIT_RECORDER = Symbol('AUDIT_RECORDER');
 
 /**
  * Writes the audit log inside the caller's transaction: when recording fails, the change rolls back.
- * PL-03 replaces the implementation (AuditService); callers keep this contract.
+ * AuditService (src/audit) implements it; AuditModule binds this token globally.
  */
 export interface AuditRecorder {
   record(
@@ -56,44 +56,6 @@ export interface AuditRecorder {
     tx: Tx,
   ): Promise<void>;
 }
-
-/** Inserts into AuditLog (insert only, RNF-02). */
-@Injectable()
-export class PrismaAuditRecorder implements AuditRecorder {
-  async record(
-    actor: AuditActor | SystemActor,
-    entry: AuditEntry,
-    tx: Tx,
-  ): Promise<void> {
-    await tx.auditLog.create({
-      data: {
-        userId: actor.userId,
-        action: entry.action,
-        entityName: entry.entityName,
-        entityPublicId: entry.entityPublicId,
-        oldValues: toJson(entry.oldValues),
-        newValues: toJson(entry.newValues),
-        reason: entry.reason ?? null,
-        traceId: actor.traceId,
-      },
-    });
-  }
-}
-
-/** Rows as JSON: bigint and Decimal as text, dates as ISO 8601. Missing values become SQL NULL. */
-export function toJson(
-  value: object | null | undefined,
-): Prisma.InputJsonValue | typeof Prisma.DbNull {
-  if (value == null) return Prisma.DbNull;
-  return JSON.parse(
-    JSON.stringify(value, (_key, v: unknown) =>
-      typeof v === 'bigint' ? v.toString() : v,
-    ),
-  ) as Prisma.InputJsonValue;
-}
-
-/** Longest trace id the audit log keeps (trace_id varchar(64)). */
-const MAX_TRACE_ID = 64;
 
 /**
  * The signed-in user plus a trace id for the request: the client's `x-request-id`, the trace id of a
@@ -123,15 +85,7 @@ export function requestTraceId(context?: {
 function traceIdOf(
   headers: Record<string, string | string[] | undefined> = {},
 ): string {
-  const first = (name: string) => {
-    const value = headers[name];
-    return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
-  };
-  const requestId = first('x-request-id');
-  if (requestId && /^[\w.:-]{1,64}$/.test(requestId)) return requestId;
-  const traceparent = first('traceparent')?.split('-')[1];
-  if (traceparent && /^[0-9a-f]{32}$/.test(traceparent)) return traceparent;
-  return randomUUID().slice(0, MAX_TRACE_ID);
+  return getRequestTraceId() ?? resolveTraceId(headers);
 }
 
 /** Tables whose rows the audit helpers lock; the names are constants, never user input. */
@@ -157,4 +111,16 @@ export async function lockRow(
   id: bigint,
 ): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM ${Prisma.raw(`"${table}"`)} WHERE id = ${id} FOR UPDATE`;
+}
+
+/** JSON for a Prisma Json column: BigInt as text, null as DbNull. */
+export function toJson(
+  value: object | null | undefined,
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  if (value == null) return Prisma.DbNull;
+  return JSON.parse(
+    JSON.stringify(value, (_key, v: unknown) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    ),
+  ) as Prisma.InputJsonValue;
 }

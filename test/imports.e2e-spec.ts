@@ -87,7 +87,8 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
 
   const REQUEST = `mutation($n: Int) { requestImportUpload(contentLength: $n) { fileKey url method } }`;
   const CREATE = `mutation($i: CreateImportBatchInput!) { createImportBatch(input: $i) { id status totalRows errorRows summary errors { row field reason message } } }`;
-  const APPROVE = `mutation($id: BigInt!) { approveImportBatch(id: $id) { id status approvedBy importedAt summary } }`;
+  const APPROVE = `mutation($id: BigInt!, $r: String) { approveImportBatch(id: $id, reason: $r) { id status approvedBy importedAt summary } }`;
+  const REASON = 'Archivo revisado';
   const HEADER =
     'internal_sku,oem_code,name,category_slug,unit_code,manufacturer,price_usd,cost_usd';
   const line = (sku: string, price = '10.00') =>
@@ -147,7 +148,6 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
         where: { internalSku: { startsWith: SKU } },
       });
       await prisma.manufacturer.deleteMany({ where: { name: refs.maker } });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: users } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: users } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: users } },
@@ -202,10 +202,20 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
 
     // The uploader's role cannot approve.
     expect(
-      (await errorOf(APPROVE, { id: ready.id }, tokens.catalogo)).code,
+      (await errorOf(APPROVE, { id: ready.id, r: REASON }, tokens.catalogo))
+        .code,
     ).toBe('FORBIDDEN');
+    // Approving needs a reason (RN-18).
+    expect(
+      await errorOf(APPROVE, { id: ready.id, r: '  ' }, tokens.gerente),
+    ).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'reason', reason: 'REQUIRED' },
+    });
 
-    const imported = (await ok(APPROVE, { id: ready.id }, tokens.gerente))
+    const imported = (
+      await ok(APPROVE, { id: ready.id, r: REASON }, tokens.gerente)
+    )
       .approveImportBatch;
     expect(imported).toMatchObject({
       status: 'IMPORTED',
@@ -223,9 +233,10 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
     });
     const audit = await prisma.auditLog.findMany({
       where: { entityName: 'ImportBatch', userId: gerente.id },
-      select: { action: true },
+      select: { action: true, reason: true },
     });
     expect(audit.map((a) => a.action).sort()).toEqual(['APPROVE', 'IMPORT']);
+    expect(audit.find((a) => a.action === 'APPROVE')?.reason).toBe(REASON);
 
     // The same file again is refused; the same rows in a new file only update.
     expect((await upload(csv)).errors![0].extensions.code).toBe('CONFLICT');
@@ -234,7 +245,7 @@ describe('Imports (e2e, PL-19)', { timeout: 120_000 }, () => {
       status: 'READY',
       summary: { Product: { create: 0, update: 2 } },
     });
-    await ok(APPROVE, { id: again.id }, tokens.gerente);
+    await ok(APPROVE, { id: again.id, r: REASON }, tokens.gerente);
     expect(
       await prisma.product.count({
         where: { internalSku: { startsWith: `${SKU}-` } },

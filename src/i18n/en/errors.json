@@ -31,6 +31,12 @@
     "sessionIdle": "Your session expired due to inactivity. Sign in again.",
     "backofficeNotAllowed": "This account does not have staff roles to sign in to the backoffice."
   },
+  "audit": {
+    "invalidDateRange": "The start date must be earlier than or equal to the end date.",
+    "dateRangeTooLarge": "The date range cannot exceed 31 days.",
+    "userHasAuditLog": "This user has audit log entries and cannot be deleted; deactivate it instead.",
+    "appendOnly": "The audit log is append-only: its entries cannot be changed or deleted."
+  },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",
     "codeTaken": "Another product already uses that internal SKU.",

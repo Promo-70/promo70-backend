@@ -206,7 +206,12 @@ describe('ImportsService.approve', () => {
   it('imports a READY batch in one transaction and audits approval and import', async () => {
     const { table, upload, service, audit } = setup();
     const batch = await upload('key,qty\nA,1\nOLD,5\n');
-    const imported = await service.approve(batch.id, APPROVER, () => true);
+    const imported = await service.approve(
+      batch.id,
+      'Revisado',
+      APPROVER,
+      () => true,
+    );
     expect(imported).toMatchObject({
       status: 'IMPORTED',
       approvedBy: APPROVER.userId,
@@ -215,16 +220,33 @@ describe('ImportsService.approve', () => {
     expect(imported.summary).toEqual({ Thing: { create: 1, update: 1 } });
     expect(Object.fromEntries(table)).toEqual({ OLD: 5, A: 1 });
     expect(audit.record.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
-      expect.objectContaining({ action: 'APPROVE', entityName: 'ImportBatch' }),
+      expect.objectContaining({
+        action: 'APPROVE',
+        entityName: 'ImportBatch',
+        reason: 'Revisado',
+      }),
       expect.objectContaining({ action: 'IMPORT', entityName: 'ImportBatch' }),
     ]);
+  });
+
+  it('approving needs a reason (RN-18); nothing is imported without it', async () => {
+    const { table, repo, upload, service, audit } = setup();
+    const batch = await upload('key,qty\nA,1\n');
+    await expectValidationError(
+      service.approve(batch.id, '  ', APPROVER, () => true),
+      'reason',
+      'REQUIRED',
+    );
+    expect(Object.fromEntries(table)).toEqual({ OLD: 1 });
+    expect((await repo.findById(batch.id))?.status).toBe('READY');
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('approves only from READY', async () => {
     const { upload, service } = setup();
     const rejected = await upload('key,qty\nA,x\n');
     const error = await service
-      .approve(rejected.id, APPROVER, () => true)
+      .approve(rejected.id, 'Revisado', APPROVER, () => true)
       .catch((e: GraphQLError) => e);
     expect((error as GraphQLError).extensions.code).toBe('CONFLICT');
   });
@@ -234,7 +256,7 @@ describe('ImportsService.approve', () => {
     const batch = await upload('key,qty\nA,1\nB,2\n');
     failWhenWriting('B');
     await expect(
-      service.approve(batch.id, APPROVER, () => true),
+      service.approve(batch.id, 'Revisado', APPROVER, () => true),
     ).rejects.toThrow('row write failed');
     expect(Object.fromEntries(table)).toEqual({ OLD: 1 });
     expect((await repo.findById(batch.id))?.status).toBe('READY');
@@ -243,7 +265,7 @@ describe('ImportsService.approve', () => {
   it('refuses a file already imported, so importing twice does not duplicate', async () => {
     const { upload, service } = setup();
     const first = await upload('key,qty\nA,1\n');
-    await service.approve(first.id, APPROVER, () => true);
+    await service.approve(first.id, 'Revisado', APPROVER, () => true);
     const again = await upload(
       'key,qty\nA,1\n',
       'imports/pending/0190b3a0-0000-7000-8000-000000000002.csv',

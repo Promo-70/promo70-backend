@@ -18,6 +18,13 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.grantPermission': ['rbac.manage'],
   'Mutation.revokePermission': ['rbac.manage'],
 
+  // Audit log (PL-03): read-only queries and sensitive JSON payload fields
+  'Query.auditLogs': ['audit.log.read'],
+  'Query.auditLogsCount': ['audit.log.read'],
+  'AuditLog.oldValues': ['audit.log.read'],
+  'AuditLog.newValues': ['audit.log.read'],
+  // Relation fields that reach AuditLog rows: without a rule a non-root field is open to any user
+  'User.auditLogs': ['audit.log.read'],
   // Procedures & internal cases (TH-01 / TH-02)
   'Query.procedureDocuments': ['procedures.document.read'],
   'Query.procedureDocument': ['procedures.document.read'],

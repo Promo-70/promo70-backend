@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildSchema, getNamedType, isObjectType } from 'graphql';
 import { GENERATED_RULES } from './generated/rules.js';
 import { PUBLIC_COORDINATES } from './public-routes.js';
 import { mergeRules } from './rbac.types.js';
@@ -42,5 +45,27 @@ describe('mergeRules', () => {
     expect(() =>
       mergeRules({}, { 'Query.searchByCode': ['stock.read'] }, pub),
     ).toThrow(/PUBLIC_COORDINATES and MANUAL_RULES/);
+  });
+});
+
+describe('audit log access (PL-03)', () => {
+  it('guards every field that returns AuditLog rows with audit.log.read', () => {
+    const merged = mergeRules(GENERATED_RULES, MANUAL_RULES, PUBLIC_COORDINATES);
+    const schema = buildSchema(
+      readFileSync(join(process.cwd(), 'schema.gql'), 'utf8'),
+    );
+    const coordinates: string[] = [];
+    for (const type of Object.values(schema.getTypeMap())) {
+      if (!isObjectType(type) || type.name.startsWith('__')) continue;
+      for (const field of Object.values(type.getFields())) {
+        if (getNamedType(field.type).name === 'AuditLog') {
+          coordinates.push(`${type.name}.${field.name}`);
+        }
+      }
+    }
+    expect(coordinates).toContain('User.auditLogs');
+    for (const coordinate of coordinates) {
+      expect(merged.get(coordinate), coordinate).toEqual(['audit.log.read']);
+    }
   });
 });

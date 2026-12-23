@@ -228,9 +228,6 @@ describe(
           where: { id: ids.category || -1n },
         });
         await prisma.partner.deleteMany({ where: { id: ids.supplier || -1n } });
-        await prisma.auditLog.deleteMany({
-          where: { userId: { in: userIds } },
-        });
         await prisma.userRole.deleteMany({
           where: { userId: { in: userIds } },
         });

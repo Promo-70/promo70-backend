@@ -273,7 +273,6 @@ describe('Counter sales (e2e, GC-03)', { timeout: 180_000 }, () => {
       });
       await prisma.product.deleteMany({ where: { id: ids.product || -1n } });
       await prisma.manufacturer.deleteMany({ where: { id: ids.maker || -1n } });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },
