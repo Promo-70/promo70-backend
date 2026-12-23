@@ -1539,6 +1539,11 @@ type Mutation {
   """READY to REJECTED with a reason. Audited"""
   rejectImportBatch(id: BigInt!, reason: String): ImportBatch!
 
+  """
+  Rejects a REPORTED payment with a mandatory reason without changing balances (AF-03)
+  """
+  rejectPayment(input: RejectPaymentInput!): Payment!
+
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
   removePromotionLine(lineId: BigInt!): Boolean!
@@ -1709,6 +1714,11 @@ type Mutation {
 
   """Confirms a user email address using the one-time verification token"""
   verifyEmail(token: String!): Boolean!
+
+  """
+  Verifies a REPORTED payment, recalculates VES equivalent at paymentDate, creates PaymentPartial, and reduces Sale/Partner balances (AF-03)
+  """
+  verifyPayment(input: VerifyPaymentInput!): Payment!
   withdrawPromotion(id: BigInt!): AdminPromotion!
 }
 
@@ -3726,6 +3736,14 @@ type Query {
     take: Int
   ): [Payment!]!
 
+  """Queue of REPORTED payments waiting for finance verification (AF-03)"""
+  pendingPayments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
+
   """Orders waiting for approval, newest first"""
   pendingPurchaseOrders(skip: Int, take: Int): [Purchase!]!
 
@@ -4294,6 +4312,16 @@ type RegisterResult {
 
   """Whether the confirmation email was accepted by the mail transport"""
   verificationSent: Boolean!
+}
+
+"""
+Rejects a REPORTED payment with a mandatory reason; balances remain unchanged (AF-03)
+"""
+input RejectPaymentInput {
+  paymentPublicId: String
+
+  """Mandatory rejection reason shown to the customer and audited (RF-05)"""
+  reason: String
 }
 
 """
@@ -5691,6 +5719,21 @@ input VehicleSearchInput {
 }
 
 union VehicleSearchResult = ProductSearchResult | VariantRequired
+
+"""
+Verifies a REPORTED payment and applies its USD equivalent to a confirmed credit order (AF-03)
+"""
+input VerifyPaymentInput {
+  paymentPublicId: String
+
+  """Optional verification note recorded in AuditLog (RN-18)"""
+  reason: String
+
+  """
+  Public UUID of the credit Sale to apply the payment to (optional if a PaymentPartial already links the payment)
+  """
+  salePublicId: String
+}
 
 type Warehouse {
   address: String

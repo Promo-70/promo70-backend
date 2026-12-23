@@ -3,11 +3,14 @@ import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
 import { Payment } from '../graphql/generated/models.js';
+import { PaymentVerificationService } from './payment-verification.service.js';
 import { PaymentsService } from './payments.service.js';
 import {
   CreditOrder,
   PaymentsFilterInput,
+  RejectPaymentInput,
   ReportCreditPaymentInput,
+  VerifyPaymentInput,
 } from './payments.types.js';
 
 const SKIP = { type: () => Int, nullable: true };
@@ -21,7 +24,10 @@ type GqlContext = Parameters<typeof auditActor>[1];
 
 @Resolver(() => Payment)
 export class PaymentsResolver {
-  constructor(private readonly service: PaymentsService) {}
+  constructor(
+    private readonly service: PaymentsService,
+    private readonly verification: PaymentVerificationService,
+  ) {}
 
   @Query(() => [CreditOrder], {
     description:
@@ -83,5 +89,42 @@ export class PaymentsResolver {
     @Args('take', TAKE) take?: number,
   ) {
     return this.service.listPayments(filter, skip, take);
+  }
+
+  @Query(() => [Payment], {
+    description:
+      'Queue of REPORTED payments waiting for finance verification (AF-03)',
+  })
+  pendingPayments(
+    @Args('skip', SKIP) skip?: number,
+    @Args('take', TAKE) take?: number,
+  ) {
+    return this.verification.pendingPayments(skip, take);
+  }
+
+  @Mutation(() => Payment, {
+    description:
+      'Verifies a REPORTED payment, recalculates VES equivalent at paymentDate, creates PaymentPartial, and reduces Sale/Partner balances (AF-03)',
+  })
+  verifyPayment(
+    @Args('input', { type: () => VerifyPaymentInput })
+    input: VerifyPaymentInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.verification.verifyPayment(input, auditActor(user, ctx));
+  }
+
+  @Mutation(() => Payment, {
+    description:
+      'Rejects a REPORTED payment with a mandatory reason without changing balances (AF-03)',
+  })
+  rejectPayment(
+    @Args('input', { type: () => RejectPaymentInput })
+    input: RejectPaymentInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.verification.rejectPayment(input, auditActor(user, ctx));
   }
 }

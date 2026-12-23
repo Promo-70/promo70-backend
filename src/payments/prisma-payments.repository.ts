@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreditSaleSummaryRow,
   NewReportedPayment,
+  PaymentForVerification,
   PaymentMethodRow,
   PaymentsListFilter,
   PaymentsRepository,
@@ -65,6 +66,41 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
     });
   }
 
+  findSaleById(id: bigint, tx?: Tx): Promise<CreditSaleSummaryRow | null> {
+    const client = tx ?? this.prisma;
+    return client.sale.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        publicId: true,
+        orderNumber: true,
+        customerId: true,
+        isCreditSale: true,
+        status: true,
+        totalUsd: true,
+        balanceDueUsd: true,
+        dueDate: true,
+        confirmedAt: true,
+      },
+    });
+  }
+
+  async lockSale(tx: Tx, saleId: bigint): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} FOR UPDATE`;
+  }
+
+  async lockPartner(tx: Tx, partnerId: bigint): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Partner" WHERE id = ${partnerId} FOR UPDATE`;
+  }
+
+  async findPartnerBalance(partnerId: bigint, tx: Tx) {
+    const row = await tx.partner.findUniqueOrThrow({
+      where: { id: partnerId },
+      select: { currentBalanceUsd: true },
+    });
+    return row.currentBalanceUsd;
+  }
+
   async findPaymentMethodByCode(
     code: string,
     tx?: Tx,
@@ -95,6 +131,30 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
   findPaymentByPublicId(publicId: string, tx?: Tx): Promise<Payment | null> {
     const client = tx ?? this.prisma;
     return client.payment.findUnique({ where: { publicId } });
+  }
+
+  async findPaymentForVerification(
+    publicId: string,
+    tx: Tx,
+  ): Promise<PaymentForVerification | null> {
+    const row = await tx.payment.findUnique({
+      where: { publicId },
+      include: {
+        currency: { select: { isBase: true } },
+        paymentPartials: {
+          select: { id: true, saleId: true },
+          take: 1,
+          orderBy: { id: 'asc' },
+        },
+      },
+    });
+    if (!row) return null;
+    const { currency, paymentPartials, ...payment } = row;
+    return {
+      payment,
+      inBaseCurrency: currency.isBase,
+      existingPartial: paymentPartials[0] ?? null,
+    };
   }
 
   async hasDuplicateReference(
@@ -132,6 +192,95 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
         paymentDate: data.paymentDate,
         reportedBy: data.reportedBy,
       },
+    });
+  }
+
+  async markVerifiedConditional(
+    tx: Tx,
+    paymentId: bigint,
+    data: {
+      verifiedBy: bigint;
+      verifiedAt: Date;
+      rateId: bigint;
+      exchangeRateVes: string;
+      amountUsdEquivalent: string;
+    },
+  ): Promise<boolean> {
+    const { count } = await tx.payment.updateMany({
+      where: { id: paymentId, status: 'REPORTED' },
+      data: {
+        status: 'VERIFIED',
+        verifiedBy: data.verifiedBy,
+        verifiedAt: data.verifiedAt,
+        rateId: data.rateId,
+        exchangeRateVes: data.exchangeRateVes,
+        amountUsdEquivalent: data.amountUsdEquivalent,
+        updatedAt: data.verifiedAt,
+      },
+    });
+    return count === 1;
+  }
+
+  async markRejectedConditional(
+    tx: Tx,
+    paymentId: bigint,
+    data: { rejectionReason: string; updatedAt: Date },
+  ): Promise<boolean> {
+    const { count } = await tx.payment.updateMany({
+      where: { id: paymentId, status: 'REPORTED' },
+      data: {
+        status: 'REJECTED',
+        rejectionReason: data.rejectionReason,
+        verifiedBy: null,
+        verifiedAt: null,
+        updatedAt: data.updatedAt,
+      },
+    });
+    return count === 1;
+  }
+
+  async upsertPaymentPartial(
+    tx: Tx,
+    data: {
+      existingPartialId: bigint | null;
+      paymentId: bigint;
+      saleId: bigint;
+      amountAppliedUsd: string;
+    },
+  ): Promise<void> {
+    if (data.existingPartialId !== null) {
+      await tx.paymentPartial.update({
+        where: { id: data.existingPartialId },
+        data: { amountAppliedUsd: data.amountAppliedUsd, appliedAt: new Date() },
+      });
+      return;
+    }
+    await tx.paymentPartial.create({
+      data: {
+        paymentId: data.paymentId,
+        saleId: data.saleId,
+        amountAppliedUsd: data.amountAppliedUsd,
+      },
+    });
+  }
+
+  async updateBalancesOnVerify(
+    tx: Tx,
+    data: {
+      saleId: bigint;
+      newSaleBalanceUsd: string;
+      partnerId: bigint;
+      newPartnerBalanceUsd: string;
+    },
+  ): Promise<void> {
+    const now = new Date();
+    await tx.sale.update({
+      where: { id: data.saleId },
+      data: { balanceDueUsd: data.newSaleBalanceUsd, updatedAt: now },
+    });
+    await tx.partner.update({
+      where: { id: data.partnerId },
+      data: { currentBalanceUsd: data.newPartnerBalanceUsd, updatedAt: now },
     });
   }
 

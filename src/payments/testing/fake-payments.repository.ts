@@ -2,17 +2,26 @@ import { Prisma, type Payment } from '../../generated/prisma/client.js';
 import type {
   CreditSaleSummaryRow,
   NewReportedPayment,
+  PaymentForVerification,
   PaymentMethodRow,
   PaymentsListFilter,
   PaymentsRepository,
 } from '../payments.repository.js';
 
-/** In-memory PaymentsRepository for unit tests (AF-02 RT-01 / RT-09). */
+/** In-memory PaymentsRepository for unit tests (AF-02/AF-03). */
 export class FakePaymentsRepository implements PaymentsRepository {
   private seq = 1n;
+  private partialSeq = 1n;
   readonly sales = new Map<string, CreditSaleSummaryRow>();
   readonly methods = new Map<string, PaymentMethodRow>();
   readonly payments = new Map<string, Payment>();
+  readonly partnerBalances = new Map<bigint, Prisma.Decimal>();
+  readonly partials = new Map<
+    bigint,
+    { id: bigint; paymentId: bigint; saleId: bigint; amountAppliedUsd: string }
+  >();
+  readonly lockedSaleIds: bigint[] = [];
+  readonly lockedPartnerIds: bigint[] = [];
 
   seedSale(sale: CreditSaleSummaryRow) {
     this.sales.set(sale.publicId, sale);
@@ -43,6 +52,25 @@ export class FakePaymentsRepository implements PaymentsRepository {
     return this.sales.get(publicId) ?? null;
   }
 
+  async findSaleById(id: bigint): Promise<CreditSaleSummaryRow | null> {
+    for (const s of this.sales.values()) {
+      if (s.id === id) return s;
+    }
+    return null;
+  }
+
+  async lockSale(_tx: unknown, saleId: bigint): Promise<void> {
+    this.lockedSaleIds.push(saleId);
+  }
+
+  async lockPartner(_tx: unknown, partnerId: bigint): Promise<void> {
+    this.lockedPartnerIds.push(partnerId);
+  }
+
+  async findPartnerBalance(partnerId: bigint): Promise<Prisma.Decimal> {
+    return this.partnerBalances.get(partnerId) ?? new Prisma.Decimal('0.00');
+  }
+
   async findPaymentMethodByCode(
     code: string,
   ): Promise<PaymentMethodRow | null> {
@@ -51,6 +79,119 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   async findPaymentByPublicId(publicId: string): Promise<Payment | null> {
     return this.payments.get(publicId) ?? null;
+  }
+
+  async findPaymentForVerification(
+    publicId: string,
+  ): Promise<PaymentForVerification | null> {
+    const payment = this.payments.get(publicId);
+    if (!payment) return null;
+    const method = [...this.methods.values()].find(
+      (m) => m.id === payment.paymentMethodId,
+    );
+    const partial = [...this.partials.values()].find(
+      (p) => p.paymentId === payment.id,
+    );
+    return {
+      payment: { ...payment },
+      inBaseCurrency: method ? method.inBaseCurrency : true,
+      existingPartial: partial
+        ? { id: partial.id, saleId: partial.saleId }
+        : null,
+    };
+  }
+
+  async markVerifiedConditional(
+    _tx: unknown,
+    paymentId: bigint,
+    data: {
+      verifiedBy: bigint;
+      verifiedAt: Date;
+      rateId: bigint;
+      exchangeRateVes: string;
+      amountUsdEquivalent: string;
+    },
+  ): Promise<boolean> {
+    for (const [key, p] of this.payments) {
+      if (p.id === paymentId) {
+        if (p.status !== 'REPORTED') return false;
+        this.payments.set(key, {
+          ...p,
+          status: 'VERIFIED',
+          verifiedBy: data.verifiedBy,
+          verifiedAt: data.verifiedAt,
+          rateId: data.rateId,
+          exchangeRateVes: new Prisma.Decimal(data.exchangeRateVes),
+          amountUsdEquivalent: new Prisma.Decimal(data.amountUsdEquivalent),
+          updatedAt: data.verifiedAt,
+        });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async markRejectedConditional(
+    _tx: unknown,
+    paymentId: bigint,
+    data: { rejectionReason: string; updatedAt: Date },
+  ): Promise<boolean> {
+    for (const [key, p] of this.payments) {
+      if (p.id === paymentId) {
+        if (p.status !== 'REPORTED') return false;
+        this.payments.set(key, {
+          ...p,
+          status: 'REJECTED',
+          rejectionReason: data.rejectionReason,
+          verifiedBy: null,
+          verifiedAt: null,
+          updatedAt: data.updatedAt,
+        });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async upsertPaymentPartial(
+    _tx: unknown,
+    data: {
+      existingPartialId: bigint | null;
+      paymentId: bigint;
+      saleId: bigint;
+      amountAppliedUsd: string;
+    },
+  ): Promise<void> {
+    const id = data.existingPartialId ?? this.partialSeq++;
+    this.partials.set(id, {
+      id,
+      paymentId: data.paymentId,
+      saleId: data.saleId,
+      amountAppliedUsd: data.amountAppliedUsd,
+    });
+  }
+
+  async updateBalancesOnVerify(
+    _tx: unknown,
+    data: {
+      saleId: bigint;
+      newSaleBalanceUsd: string;
+      partnerId: bigint;
+      newPartnerBalanceUsd: string;
+    },
+  ): Promise<void> {
+    for (const [key, s] of this.sales) {
+      if (s.id === data.saleId) {
+        this.sales.set(key, {
+          ...s,
+          balanceDueUsd: new Prisma.Decimal(data.newSaleBalanceUsd),
+        });
+      }
+    }
+    this.partnerBalances.set(
+      data.partnerId,
+      new Prisma.Decimal(data.newPartnerBalanceUsd),
+    );
   }
 
   async hasDuplicateReference(

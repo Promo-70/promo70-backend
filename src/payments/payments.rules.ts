@@ -126,3 +126,67 @@ export function parseOptionalReceiptUrl(raw: unknown): string | null {
   }
   return clean;
 }
+
+export type VerifyEligibility =
+  | { ok: true }
+  | { ok: false; reason: 'ALREADY_PROCESSED' | 'SAME_USER' };
+
+/**
+ * Pure rule (AF-03 RT-01 / RF-01 / RF-07): only REPORTED payments can be verified,
+ * and the user who reported the payment cannot verify it.
+ */
+export function canVerify(
+  payment: { status: string; reportedBy: bigint | null },
+  verifierUserId: bigint,
+): VerifyEligibility {
+  if (payment.status !== 'REPORTED') {
+    return { ok: false, reason: 'ALREADY_PROCESSED' };
+  }
+  if (payment.reportedBy !== null && payment.reportedBy === verifierUserId) {
+    return { ok: false, reason: 'SAME_USER' };
+  }
+  return { ok: true };
+}
+
+export interface BalanceApplication {
+  appliedUsd: Prisma.Decimal;
+  newSaleBalanceUsd: Prisma.Decimal;
+  excessUsd: Prisma.Decimal;
+}
+
+/**
+ * Pure rule (AF-03 RT-01 / RF-03 / RF-04): applies a verified USD payment amount against
+ * the sale's open balance using Prisma.Decimal, never letting the balance go negative.
+ */
+export function applyToBalance(
+  saleBalanceUsd: DecimalInput,
+  paymentUsd: DecimalInput,
+): BalanceApplication {
+  const balance = new Prisma.Decimal(saleBalanceUsd).toDecimalPlaces(
+    2,
+    Prisma.Decimal.ROUND_HALF_UP,
+  );
+  const amount = new Prisma.Decimal(paymentUsd).toDecimalPlaces(
+    2,
+    Prisma.Decimal.ROUND_HALF_UP,
+  );
+  const appliedUsd = Prisma.Decimal.min(balance, amount);
+  const newSaleBalanceUsd = Prisma.Decimal.max(
+    balance.minus(appliedUsd),
+    new Prisma.Decimal(0),
+  );
+  const excessUsd = Prisma.Decimal.max(
+    amount.minus(appliedUsd),
+    new Prisma.Decimal(0),
+  );
+  return { appliedUsd, newSaleBalanceUsd, excessUsd };
+}
+
+export function parseRejectionReason(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw validationError('reason', 'REQUIRED');
+  }
+  const clean = raw.trim();
+  if (clean.length > 500) throw validationError('reason', 'INVALID');
+  return clean;
+}

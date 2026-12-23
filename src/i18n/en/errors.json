@@ -182,6 +182,9 @@
   },
   "payments": {
     "saleNotPayable": "The order is not a confirmed credit sale with an open balance.",
-    "amountExceedsBalance": "The reported amount exceeds the open balance of the order."
+    "amountExceedsBalance": "The reported amount exceeds the open balance of the order.",
+    "alreadyProcessed": "The payment has already been verified or rejected.",
+    "rateMissing": "There is no official rate recorded for the payment date.",
+    "sameUser": "The user who reported the payment cannot verify it."
   }
 }

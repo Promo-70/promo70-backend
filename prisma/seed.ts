@@ -903,7 +903,12 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
   {
     code: 'payments.payment.verify',
     module: 'payments',
-    description: 'Verificar, imputar o rechazar pagos reportados',
+    description: 'Verificar e imputar pagos reportados',
+  },
+  {
+    code: 'payments.payment.reject',
+    module: 'payments',
+    description: 'Rechazar pagos reportados con motivo',
   },
   {
     code: 'payments.*',

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyToBalance,
+  canVerify,
   isOverdue,
   isReportable,
   parseOptionalReceiptUrl,
@@ -7,6 +9,7 @@ import {
   parsePaymentDate,
   parsePaymentDescription,
   parsePaymentReference,
+  parseRejectionReason,
   requiresReference,
   usdEquivalent,
 } from './payments.rules.js';
@@ -84,5 +87,44 @@ describe('payments.rules (AF-02)', () => {
     expect(() =>
       parsePaymentDate(new Date('2026-12-23T13:00:00Z'), now),
     ).toThrow();
+  });
+
+  it('checks verification eligibility (REPORTED only and separation of duties)', () => {
+    expect(canVerify({ status: 'REPORTED', reportedBy: 1n }, 2n)).toEqual({
+      ok: true,
+    });
+    expect(canVerify({ status: 'REPORTED', reportedBy: 1n }, 1n)).toEqual({
+      ok: false,
+      reason: 'SAME_USER',
+    });
+    expect(canVerify({ status: 'VERIFIED', reportedBy: 1n }, 2n)).toEqual({
+      ok: false,
+      reason: 'ALREADY_PROCESSED',
+    });
+    expect(canVerify({ status: 'REJECTED', reportedBy: 1n }, 2n)).toEqual({
+      ok: false,
+      reason: 'ALREADY_PROCESSED',
+    });
+  });
+
+  it('applies exact, partial, and over-balance payments without going negative', () => {
+    const exact = applyToBalance('50.00', '50.00');
+    expect(exact.appliedUsd.toFixed(2)).toBe('50.00');
+    expect(exact.newSaleBalanceUsd.toFixed(2)).toBe('0.00');
+    expect(exact.excessUsd.toFixed(2)).toBe('0.00');
+
+    const partial = applyToBalance('50.00', '20.00');
+    expect(partial.appliedUsd.toFixed(2)).toBe('20.00');
+    expect(partial.newSaleBalanceUsd.toFixed(2)).toBe('30.00');
+
+    const over = applyToBalance('50.00', '70.00');
+    expect(over.appliedUsd.toFixed(2)).toBe('50.00');
+    expect(over.newSaleBalanceUsd.toFixed(2)).toBe('0.00');
+    expect(over.excessUsd.toFixed(2)).toBe('20.00');
+
+    expect(() => parseRejectionReason('  ')).toThrow();
+    expect(parseRejectionReason('  No aparece en banco ')).toBe(
+      'No aparece en banco',
+    );
   });
 });

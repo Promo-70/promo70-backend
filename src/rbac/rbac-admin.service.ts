@@ -69,6 +69,7 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'payments.payment.report.own',
   'payments.payment.read',
   'payments.payment.verify',
+  'payments.payment.reject',
 ] as const;
 
 @Injectable()

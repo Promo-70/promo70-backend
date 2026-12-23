@@ -1,0 +1,38 @@
+meta {
+  name: 04 Verify payment
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation VerifyPayment($input: VerifyPaymentInput!) {
+    verifyPayment(input: $input) {
+      publicId
+      status
+      amountOriginal
+      amountUsdEquivalent
+      exchangeRateVes
+      verifiedBy
+      verifiedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "paymentPublicId": "0195a000-0000-7000-8000-000000000701",
+      "salePublicId": "00000000-0000-0000-0000-000000000000"
+    }
+  }
+}

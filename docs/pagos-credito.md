@@ -15,5 +15,11 @@ Módulo `src/payments/`. Permite al cliente autenticado consultar sus órdenes a
   - Si la referencia ya existe para el mismo medio de pago, registra `duplicateReferenceWarning: true` en `AuditLog` y en el aviso a cobranza sin rechazar automáticamente (RF-05).
 - `Query.myPayments(skip, take): [Payment!]!` (cliente autenticado; solo pagos propios).
 - `Query.payments(filter, skip, take): [Payment!]!` (`payments.payment.read`: `CAJERO`, `GERENTE`, `ADMIN`).
+- `Query.pendingPayments(skip, take): [Payment!]!` (`payments.payment.verify` o `payments.payment.read`): cola de pagos `REPORTED`.
+- `Mutation.verifyPayment(input: VerifyPaymentInput!): Payment` (`payments.payment.verify`):
+  - Exige separación de funciones (`reportedBy !== verifier`).
+  - Bloquea `Sale` y `Partner` (`FOR UPDATE`), realiza `UPDATE ... WHERE status = 'REPORTED'` condicional, recalcula el equivalente USD con `RateService.at(paymentDate)` para pagos en VES (o tasa `1` para USD sin consultar tasa), crea/actualiza `PaymentPartial`, reduce `Sale.balanceDueUsd` y `Partner.currentBalanceUsd` y registra `APPROVE` en `AuditLog`.
+- `Mutation.rejectPayment(input: RejectPaymentInput!): Payment` (`payments.payment.reject`):
+  - Exige `reason` obligatorio (RN-18), marca el pago `REJECTED` de forma condicional sin alterar saldos, y registra `REJECT` en `AuditLog`.
 
 > Nota: la mutation `reportPayment` de `src/orders/` (GC-05) se mantiene separada para pedidos online con reserva; los abonos a cuenta de crédito usan `reportCreditPayment`.

@@ -93,3 +93,40 @@ export class PaymentsFilterInput {
   @Field(() => BigIntScalar, { nullable: true })
   partnerId?: bigint | null;
 }
+
+@InputType({
+  description:
+    'Verifies a REPORTED payment and applies its USD equivalent to a confirmed credit order (AF-03)',
+})
+export class VerifyPaymentInput {
+  @Field(() => String, { nullable: true })
+  paymentPublicId?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Public UUID of the credit Sale to apply the payment to (optional if a PaymentPartial already links the payment)',
+  })
+  salePublicId?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Optional verification note recorded in AuditLog (RN-18)',
+  })
+  reason?: string | null;
+}
+
+@InputType({
+  description:
+    'Rejects a REPORTED payment with a mandatory reason; balances remain unchanged (AF-03)',
+})
+export class RejectPaymentInput {
+  @Field(() => String, { nullable: true })
+  paymentPublicId?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Mandatory rejection reason shown to the customer and audited (RF-05)',
+  })
+  reason?: string | null;
+}

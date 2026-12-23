@@ -182,6 +182,9 @@
   },
   "payments": {
     "saleNotPayable": "La orden no es una venta a crédito confirmada con saldo pendiente.",
-    "amountExceedsBalance": "El monto reportado supera el saldo pendiente de la orden."
+    "amountExceedsBalance": "El monto reportado supera el saldo pendiente de la orden.",
+    "alreadyProcessed": "El pago ya fue verificado o rechazado anteriormente.",
+    "rateMissing": "No existe una tasa oficial registrada para la fecha del pago.",
+    "sameUser": "Quien reportó el pago no puede verificarlo."
   }
 }
