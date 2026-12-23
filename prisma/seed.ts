@@ -911,6 +911,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Rechazar pagos reportados con motivo',
   },
   {
+    code: 'payments.receipt.extract',
+    module: 'payments',
+    description: 'Extraer datos sugeridos de comprobantes de pago con IA',
+  },
+  {
     code: 'payments.*',
     module: 'payments',
     description: 'Acceso total al módulo de pagos',
@@ -1070,6 +1075,7 @@ const BASE_ROLES: ReadonlyArray<{
       'procedures.document.read',
       'credit.status.read',
       'payments.payment.read',
+      'payments.receipt.extract',
     ],
   },
   {

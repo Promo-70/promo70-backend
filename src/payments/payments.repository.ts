@@ -124,6 +124,12 @@ export interface PaymentsRepository {
       newPartnerBalanceUsd: string;
     },
   ): Promise<void>;
+  /** Saves raw validated AI extraction JSON without touching status or balances (AF-04). */
+  saveAiExtraction(
+    paymentId: bigint,
+    aiExtraction: Prisma.InputJsonValue,
+    tx?: Tx,
+  ): Promise<void>;
   listPayments(
     filter: PaymentsListFilter,
     skip: number,

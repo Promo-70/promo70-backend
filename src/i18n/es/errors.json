@@ -185,6 +185,7 @@
     "amountExceedsBalance": "El monto reportado supera el saldo pendiente de la orden.",
     "alreadyProcessed": "El pago ya fue verificado o rechazado anteriormente.",
     "rateMissing": "No existe una tasa oficial registrada para la fecha del pago.",
-    "sameUser": "Quien reportó el pago no puede verificarlo."
+    "sameUser": "Quien reportó el pago no puede verificarlo.",
+    "receiptUnreadable": "No se pudo leer el comprobante automáticamente. Ingresa los datos manualmente."
   }
 }

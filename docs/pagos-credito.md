@@ -21,5 +21,9 @@ Módulo `src/payments/`. Permite al cliente autenticado consultar sus órdenes a
   - Bloquea `Sale` y `Partner` (`FOR UPDATE`), realiza `UPDATE ... WHERE status = 'REPORTED'` condicional, recalcula el equivalente USD con `RateService.at(paymentDate)` para pagos en VES (o tasa `1` para USD sin consultar tasa), crea/actualiza `PaymentPartial`, reduce `Sale.balanceDueUsd` y `Partner.currentBalanceUsd` y registra `APPROVE` en `AuditLog`.
 - `Mutation.rejectPayment(input: RejectPaymentInput!): Payment` (`payments.payment.reject`):
   - Exige `reason` obligatorio (RN-18), marca el pago `REJECTED` de forma condicional sin alterar saldos, y registra `REJECT` en `AuditLog`.
+- `Mutation.extractReceipt(input: ExtractReceiptInput!): ReceiptSuggestion` (AF-04; cliente autenticado sobre su propio pago o personal con `payments.receipt.extract` / `payments.payment.read`):
+  - Orquesta el puerto `RECEIPT_EXTRACTION_GATEWAY` con timeout configurable (`RECEIPT_EXTRACTION_TIMEOUT_MS`, 10 s por defecto) y validación estricta de respuesta.
+  - Guarda el resultado en `Payment.aiExtraction` sin modificar `status`, `PaymentPartial` ni saldos (RN-03 / RN-07). Ante error, timeout o respuesta ilegible/malformada devuelve `readable: false` para que continúe la carga manual.
+  - Al verificar el pago en AF-03, si los datos finales difieren de `aiExtraction`, se registran las diferencias (`aiDiscrepancies`) en la auditoría.
 
 > Nota: la mutation `reportPayment` de `src/orders/` (GC-05) se mantiene separada para pedidos online con reserva; los abonos a cuenta de crédito usan `reportCreditPayment`.

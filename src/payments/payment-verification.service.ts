@@ -18,6 +18,7 @@ import {
 import {
   applyToBalance,
   canVerify,
+  computeExtractionDiscrepancies,
   isReportable,
   parseRejectionReason,
   parseUuid,
@@ -193,6 +194,11 @@ export class PaymentVerificationService {
         });
       }
 
+      const aiDiscrepancies = computeExtractionDiscrepancies(
+        payment.aiExtraction,
+        payment,
+      );
+
       await this.audit.record(
         actor,
         {
@@ -212,6 +218,7 @@ export class PaymentVerificationService {
             amountAppliedUsd: application.appliedUsd.toFixed(2),
             saleBalanceDueUsd: application.newSaleBalanceUsd.toFixed(2),
             partnerBalanceUsd: newPartnerBalanceUsd.toFixed(2),
+            ...(aiDiscrepancies.length > 0 ? { aiDiscrepancies } : {}),
           },
           reason: input.reason?.trim() || 'PAYMENT_VERIFIED',
         },

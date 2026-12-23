@@ -253,6 +253,7 @@ export const MANUAL_RULES: RuleMap = {
   'Query.pendingPayments': ['payments.payment.verify', 'payments.payment.read'],
   'Mutation.verifyPayment': ['payments.payment.verify'],
   'Mutation.rejectPayment': ['payments.payment.reject'],
+  'Mutation.extractReceipt': ANY_AUTHENTICATED,
   'Partner.payments': ['payments.payment.read'],
   'User.paymentsAsReportedBy': ['payments.payment.read'],
   'User.paymentsAsVerifiedBy': ['payments.payment.read'],

@@ -3,15 +3,20 @@ import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
 import { Payment } from '../graphql/generated/models.js';
+import { RbacService } from '../rbac/rbac.service.js';
+import { hasAnyPermission } from '../rbac/wildcards.js';
 import { PaymentVerificationService } from './payment-verification.service.js';
 import { PaymentsService } from './payments.service.js';
 import {
   CreditOrder,
+  ExtractReceiptInput,
   PaymentsFilterInput,
+  ReceiptSuggestion,
   RejectPaymentInput,
   ReportCreditPaymentInput,
   VerifyPaymentInput,
 } from './payments.types.js';
+import { ReceiptExtractionService } from './receipt-extraction.service.js';
 
 const SKIP = { type: () => Int, nullable: true };
 const TAKE = {
@@ -27,6 +32,8 @@ export class PaymentsResolver {
   constructor(
     private readonly service: PaymentsService,
     private readonly verification: PaymentVerificationService,
+    private readonly extraction: ReceiptExtractionService,
+    private readonly rbac: RbacService,
   ) {}
 
   @Query(() => [CreditOrder], {
@@ -126,5 +133,29 @@ export class PaymentsResolver {
     @Context() ctx: GqlContext,
   ) {
     return this.verification.rejectPayment(input, auditActor(user, ctx));
+  }
+
+  @Mutation(() => ReceiptSuggestion, {
+    description:
+      'Extracts editable payment fields from a receipt image via AI gateway without altering status or balances (AF-04)',
+  })
+  async extractReceipt(
+    @Args('input', { type: () => ExtractReceiptInput })
+    input: ExtractReceiptInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ): Promise<ReceiptSuggestion> {
+    const granted = await this.rbac.getPermissionsForContext(
+      ctx as object,
+      user,
+    );
+    const canExtractAny = hasAnyPermission(granted, [
+      'payments.receipt.extract',
+      'payments.payment.read',
+    ]);
+    return this.extraction.extractReceipt(input, {
+      partnerId: user.partnerId ?? null,
+      canExtractAny,
+    });
   }
 }

@@ -954,6 +954,19 @@ input EngineWhereInput {
   valveTrain: String
 }
 
+"""
+Requests AI extraction of editable fields from a payment receipt image (AF-04)
+"""
+input ExtractReceiptInput {
+  """Optional Payment.publicId to attach the aiExtraction JSON to"""
+  paymentPublicId: String
+
+  """
+  Receipt image URL (http/https); optional when paymentPublicId already has receiptImageUrl
+  """
+  receiptImageUrl: String
+}
+
 enum FulfillmentStatus {
   CANCELLED
   DELIVERED
@@ -1453,6 +1466,11 @@ type Mutation {
   deleteUserDevice(id: BigInt!): UserDevice!
   deleteWarehouse(id: BigInt!): Warehouse!
   deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
+
+  """
+  Extracts editable payment fields from a receipt image via AI gateway without altering status or balances (AF-04)
+  """
+  extractReceipt(input: ExtractReceiptInput!): ReceiptSuggestion!
 
   """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
@@ -4191,6 +4209,13 @@ type ReceiptDifference {
   shortageQty: Decimal!
 }
 
+"""Per-field AI extraction confidence score in [0, 1] (AF-04)"""
+type ReceiptFieldConfidence {
+  amount: Float
+  date: Float
+  reference: Float
+}
+
 input ReceiptLineInput {
   """
   AVAILABLE (default for purchases) adds to sellable stock; DAMAGED and IN_CUSTODY (default for returns) do not
@@ -4216,6 +4241,20 @@ type ReceiptPreviewLine {
   productId: BigInt!
   purchaseLineId: BigInt!
   receivedQty: Decimal!
+}
+
+"""
+Editable values suggested by AI receipt extraction; never changes status or balances (AF-04)
+"""
+type ReceiptSuggestion {
+  amount: String
+  confidence: ReceiptFieldConfidence
+  date: String
+
+  """Localized fallback notice when readable is false"""
+  message: String
+  readable: Boolean!
+  reference: String
 }
 
 """Receipt against an APPROVED or PARTIALLY_RECEIVED purchase order"""

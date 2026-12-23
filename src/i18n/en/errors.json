@@ -185,6 +185,7 @@
     "amountExceedsBalance": "The reported amount exceeds the open balance of the order.",
     "alreadyProcessed": "The payment has already been verified or rejected.",
     "rateMissing": "There is no official rate recorded for the payment date.",
-    "sameUser": "The user who reported the payment cannot verify it."
+    "sameUser": "The user who reported the payment cannot verify it.",
+    "receiptUnreadable": "The receipt could not be read automatically. Please enter the details manually."
   }
 }

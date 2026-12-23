@@ -190,3 +190,114 @@ export function parseRejectionReason(raw: unknown): string {
   if (clean.length > 500) throw validationError('reason', 'INVALID');
   return clean;
 }
+
+export interface ValidatedReceiptExtraction {
+  readable: true;
+  amount: string | null;
+  date: string | null;
+  reference: string | null;
+  confidence: {
+    amount: number | null;
+    date: number | null;
+    reference: number | null;
+  } | null;
+}
+
+function parseConfidence(value: unknown): number | null | 'INVALID' {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+    return 'INVALID';
+  }
+  return value;
+}
+
+/**
+ * Validates raw AI gateway extraction output (AF-04 RT-04).
+ * Returns `null` when unreadable or malformed so the caller degrades safely to manual entry.
+ */
+export function validateExtractionResponse(
+  raw: unknown,
+): ValidatedReceiptExtraction | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  if (rec.readable !== true) return null;
+
+  let amount: string | null = null;
+  if (rec.amount !== undefined && rec.amount !== null && rec.amount !== '') {
+    const text = String(rec.amount).trim();
+    if (!MONEY_RE.test(text)) return null;
+    const dec = new Prisma.Decimal(text);
+    if (!dec.isFinite() || dec.lte(0)) return null;
+    amount = dec.toFixed(2);
+  }
+
+  let date: string | null = null;
+  if (rec.date !== undefined && rec.date !== null && rec.date !== '') {
+    const parsed = new Date(String(rec.date));
+    if (Number.isNaN(parsed.getTime())) return null;
+    date = parsed.toISOString();
+  }
+
+  let reference: string | null = null;
+  if (
+    rec.reference !== undefined &&
+    rec.reference !== null &&
+    rec.reference !== ''
+  ) {
+    if (typeof rec.reference !== 'string') return null;
+    const clean = rec.reference.trim();
+    if (!clean || clean.length > 100) return null;
+    reference = clean;
+  }
+
+  if (amount === null && date === null && reference === null) return null;
+
+  let confidence: ValidatedReceiptExtraction['confidence'] = null;
+  if (rec.confidence !== undefined && rec.confidence !== null) {
+    if (typeof rec.confidence !== 'object' || Array.isArray(rec.confidence)) {
+      return null;
+    }
+    const c = rec.confidence as Record<string, unknown>;
+    const ca = parseConfidence(c.amount);
+    const cd = parseConfidence(c.date);
+    const cr = parseConfidence(c.reference);
+    if (ca === 'INVALID' || cd === 'INVALID' || cr === 'INVALID') return null;
+    confidence = { amount: ca, date: cd, reference: cr };
+  }
+
+  return { readable: true, amount, date, reference, confidence };
+}
+
+/**
+ * Compares the final human-confirmed payment fields against `Payment.aiExtraction` (AF-04 RF-05).
+ */
+export function computeExtractionDiscrepancies(
+  aiExtraction: unknown,
+  payment: {
+    amountOriginal: DecimalInput;
+    paymentDate: Date;
+    referenceNumber: string | null;
+  },
+): string[] {
+  const valid = validateExtractionResponse(aiExtraction);
+  if (!valid) return [];
+  const diffs: string[] = [];
+  if (
+    valid.amount &&
+    !new Prisma.Decimal(payment.amountOriginal).equals(valid.amount)
+  ) {
+    diffs.push('amountOriginal');
+  }
+  if (valid.date) {
+    const aiDay = caracasDay(new Date(valid.date)).toISOString().slice(0, 10);
+    const payDay = caracasDay(payment.paymentDate).toISOString().slice(0, 10);
+    if (aiDay !== payDay) diffs.push('paymentDate');
+  }
+  if (
+    valid.reference &&
+    (payment.referenceNumber ?? '').trim() !== valid.reference
+  ) {
+    diffs.push('referenceNumber');
+  }
+  return diffs;
+}

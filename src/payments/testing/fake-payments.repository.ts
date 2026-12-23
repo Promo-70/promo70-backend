@@ -194,6 +194,20 @@ export class FakePaymentsRepository implements PaymentsRepository {
     );
   }
 
+  async saveAiExtraction(
+    paymentId: bigint,
+    aiExtraction: Prisma.InputJsonValue,
+  ): Promise<void> {
+    for (const [key, p] of this.payments) {
+      if (p.id === paymentId) {
+        this.payments.set(key, {
+          ...p,
+          aiExtraction: aiExtraction as Prisma.JsonValue,
+        });
+      }
+    }
+  }
+
   async hasDuplicateReference(
     paymentMethodId: bigint,
     referenceNumber: string,

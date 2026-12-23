@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Payment } from '../generated/prisma/client.js';
+import type { Payment, Prisma } from '../generated/prisma/client.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -281,6 +281,18 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
     await tx.partner.update({
       where: { id: data.partnerId },
       data: { currentBalanceUsd: data.newPartnerBalanceUsd, updatedAt: now },
+    });
+  }
+
+  async saveAiExtraction(
+    paymentId: bigint,
+    aiExtraction: Prisma.InputJsonValue,
+    tx?: Tx,
+  ): Promise<void> {
+    const client = tx ?? this.prisma;
+    await client.payment.update({
+      where: { id: paymentId },
+      data: { aiExtraction, updatedAt: new Date() },
     });
   }
 

@@ -1,0 +1,40 @@
+meta {
+  name: 06 Extract receipt
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ExtractReceipt($input: ExtractReceiptInput!) {
+    extractReceipt(input: $input) {
+      readable
+      message
+      amount
+      date
+      reference
+      confidence {
+        amount
+        date
+        reference
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "receiptImageUrl": "https://cdn.example.test/receipts/sample.jpg"
+    }
+  }
+}
