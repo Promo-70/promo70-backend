@@ -51,9 +51,15 @@ export const MANUAL_RULES: RuleMap = {
 
   // Catalog: alternate codes
   'Query.productAlternateCodes': [P.catalog.productAlternateCode.read],
-  'Mutation.createProductAlternateCode': [P.catalog.productAlternateCode.create],
-  'Mutation.updateProductAlternateCode': [P.catalog.productAlternateCode.update],
-  'Mutation.deleteProductAlternateCode': [P.catalog.productAlternateCode.delete],
+  'Mutation.createProductAlternateCode': [
+    P.catalog.productAlternateCode.create,
+  ],
+  'Mutation.updateProductAlternateCode': [
+    P.catalog.productAlternateCode.update,
+  ],
+  'Mutation.deleteProductAlternateCode': [
+    P.catalog.productAlternateCode.delete,
+  ],
 
   // Catalog: equivalences
   'Query.productEquivalences': [P.catalog.productEquivalence.read],
@@ -63,9 +69,15 @@ export const MANUAL_RULES: RuleMap = {
 
   // Catalog: compatibilities
   'Query.productCompatibilities': [P.catalog.productCompatibility.read],
-  'Mutation.createProductCompatibility': [P.catalog.productCompatibility.create],
-  'Mutation.updateProductCompatibility': [P.catalog.productCompatibility.update],
-  'Mutation.deleteProductCompatibility': [P.catalog.productCompatibility.delete],
+  'Mutation.createProductCompatibility': [
+    P.catalog.productCompatibility.create,
+  ],
+  'Mutation.updateProductCompatibility': [
+    P.catalog.productCompatibility.update,
+  ],
+  'Mutation.deleteProductCompatibility': [
+    P.catalog.productCompatibility.delete,
+  ],
 
   // Technical sources (SE-04): publishing is separate from uploading so it can be another person (RN-25)
   'Query.technicalSources': [P.catalog.technicalSource.read],
@@ -74,7 +86,10 @@ export const MANUAL_RULES: RuleMap = {
   'Query.controlQueryRuns': [P.catalog.technicalSource.read],
   'Mutation.requestTechnicalSourceUpload': ['catalog.technicalSource.upload'],
   'Mutation.uploadTechnicalSource': ['catalog.technicalSource.upload'],
-  'Mutation.runControlQueries': ['catalog.technicalSource.upload', 'catalog.technicalSource.publish'],
+  'Mutation.runControlQueries': [
+    'catalog.technicalSource.upload',
+    'catalog.technicalSource.publish',
+  ],
   'Mutation.publishTechnicalSource': ['catalog.technicalSource.publish'],
 
   // Template imports (PL-19); createImportBatch also checks the permission of the type (imports.products.create, ...)
@@ -102,10 +117,37 @@ export const MANUAL_RULES: RuleMap = {
   'Query.myQuotes': ANY_AUTHENTICATED,
   'Query.quote': ANY_AUTHENTICATED,
   'Mutation.requestQuote': ANY_AUTHENTICATED,
-  'Mutation.convertQuoteToOrder': ANY_AUTHENTICATED,
   'Mutation.requote': ANY_AUTHENTICATED,
   'Query.quotes': ['sales.quote.read'],
   'Query.quotesCount': ['sales.quote.read'],
+
+  // Counter sales (GC-03)
+  'Query.salesOrders': ['sales.order.read'],
+  'Query.salesOrder': ['sales.order.read'],
+  'Query.salesOrderPayments': ['sales.order.read'],
+  'Query.salesOrderInvoices': ['sales.order.read'],
+  'Mutation.createCounterOrder': ['sales.order.create'],
+  'Mutation.registerOrderPayment': ['sales.payment.create'],
+  'Mutation.confirmCounterOrder': ['sales.order.confirm'],
+
+  // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
+  // staff need orders.order.read to see all
+  'Query.myOrders': ANY_AUTHENTICATED,
+  'Query.order': ANY_AUTHENTICATED,
+  'Query.orderPayments': ANY_AUTHENTICATED,
+  'Mutation.placeOrder': ANY_AUTHENTICATED,
+  'Mutation.convertQuoteToOrder': ANY_AUTHENTICATED,
+  'Mutation.reportPayment': ANY_AUTHENTICATED,
+  'Query.orders': ['orders.order.read'],
+  'Query.ordersCount': ['orders.order.read'],
+  // Order building support (GC-06): the customer's own history and vehicles
+  'Query.myPurchaseHistory': ANY_AUTHENTICATED,
+  'Query.myVehicleParts': ANY_AUTHENTICATED,
+  'Query.orderDraft': ANY_AUTHENTICATED,
+  // Fulfillment (GC-07)
+  'Query.ordersToDispatch': ['orders.dispatch.read'],
+  'Mutation.markOrderSent': ['orders.dispatch.update'],
+  'Mutation.markOrderDelivered': ['orders.dispatch.update'],
 
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],

@@ -1,0 +1,35 @@
+meta {
+  name: Confirm counter order
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation Confirm($publicId: String!) {
+    confirmCounterOrder(publicId: $publicId) {
+      publicId status fulfillmentStatus confirmedAt totalUsd totalVes exchangeRateVes
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{counterOrderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.confirmCounterOrder.status: eq CONFIRMED
+}

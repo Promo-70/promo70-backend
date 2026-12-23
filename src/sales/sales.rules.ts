@@ -95,3 +95,102 @@ export function isExpired(validUntilAt: Date | null, now: Date): boolean {
 export function saleNumber(sequence: bigint): string {
   return `V-${sequence.toString().padStart(6, '0')}`;
 }
+
+/**
+ * USD equivalent of a payment: the amount itself in the base currency (USD), otherwise the amount
+ * divided by the official rate, 2 decimals ROUND_HALF_UP.
+ */
+export function usdEquivalent(
+  amount: Prisma.Decimal,
+  inBaseCurrency: boolean,
+  rate: Prisma.Decimal,
+): Prisma.Decimal {
+  const usd = inBaseCurrency ? amount : amount.div(rate);
+  return money(usd);
+}
+
+// ---- Counter sales (GC-03) ----
+
+const AMOUNT = /^\d{1,16}(\.\d{1,2})?$/;
+
+export interface CounterPaymentInput {
+  publicId?: string | null;
+  orderPublicId?: string | null;
+  paymentMethodId?: bigint | null;
+  referenceNumber?: string | null;
+  amountOriginal?: string | null;
+}
+
+export interface CounterPaymentFields {
+  publicId: string;
+  orderPublicId: string;
+  paymentMethodId: bigint;
+  referenceNumber: string | null;
+  amountOriginal: Prisma.Decimal;
+}
+
+/**
+ * A payment collected at the till: amount above 0 with up to 2 decimals in the method's currency
+ * and, for electronic methods, the reference (RN-06). The rate never comes from the client.
+ */
+export function counterPaymentFields(
+  input: CounterPaymentInput,
+  requiresReference: boolean,
+): CounterPaymentFields {
+  if (!input.publicId) throw validationError('publicId', 'REQUIRED');
+  if (!input.orderPublicId) throw validationError('orderPublicId', 'REQUIRED');
+  if (input.paymentMethodId == null)
+    throw validationError('paymentMethodId', 'REQUIRED');
+  const amount = input.amountOriginal?.trim();
+  if (!amount) throw validationError('amountOriginal', 'REQUIRED');
+  if (!AMOUNT.test(amount) || new Prisma.Decimal(amount).lte(0))
+    throw validationError('amountOriginal', 'INVALID');
+  const reference = input.referenceNumber?.trim() || null;
+  if (reference && reference.length > 100)
+    throw validationError('referenceNumber', 'INVALID');
+  if (requiresReference && !reference)
+    throw validationError('referenceNumber', 'REQUIRED');
+  return {
+    publicId: input.publicId,
+    orderPublicId: input.orderPublicId,
+    paymentMethodId: input.paymentMethodId,
+    referenceNumber: reference,
+    amountOriginal: new Prisma.Decimal(amount),
+  };
+}
+
+/** Sum of the USD applied by the payments against the order total, to the cent. */
+export function paymentBalance(
+  totalUsd: Prisma.Decimal | string,
+  applied: ReadonlyArray<Prisma.Decimal | string>,
+) {
+  const total = money(new Prisma.Decimal(totalUsd));
+  const paid = money(
+    applied.reduce<Prisma.Decimal>(
+      (sum, a) => sum.plus(a),
+      new Prisma.Decimal(0),
+    ),
+  );
+  return {
+    total,
+    paid,
+    pending: total.minus(paid),
+    exact: paid.equals(total),
+  };
+}
+
+/** Receipt number from the database sequence: FC-000123. */
+export function invoiceNumber(sequence: bigint): string {
+  return `FC-${sequence.toString().padStart(6, '0')}`;
+}
+
+/** Caracas has no daylight saving time: UTC-4 all year. */
+const CARACAS_OFFSET_MS = 4 * 3_600_000;
+
+/** The calendar day in Caracas of an instant, as a date without time (midnight UTC, a @db.Date). */
+export function caracasDay(at: Date): Date {
+  const local = new Date(at.getTime() - CARACAS_OFFSET_MS);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()),
+  );
+}

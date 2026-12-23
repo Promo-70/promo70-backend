@@ -17,6 +17,7 @@ import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { PartnersModule } from './partners/partners.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
 import { PriceListsModule } from './price-lists/price-lists.module.js';
@@ -78,6 +79,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     ImportsModule,
     PartnersModule,
     SalesModule,
+    OrdersModule,
     ProceduresModule,
     HealthModule,
   ],

@@ -139,6 +139,18 @@
     "noRate": "There is no official rate in force: the quotation cannot be priced in bolívares.",
     "customerInactive": "The customer is inactive.",
     "notCustomer": "The partner is not a customer.",
-    "noPartner": "Your user has no customer record."
+    "noPartner": "Your user has no customer record.",
+    "notDraft": "The order is no longer a counter draft.",
+    "insufficientStock": "Not enough stock in the till's warehouse for line {line}.",
+    "sessionClosed": "The POS session is not open.",
+    "paymentMismatch": "The payments add up to {paid} USD and the total is {total} USD: they must be equal."
+  },
+  "orders": {
+    "insufficientStock": "Not enough stock for line {line}.",
+    "notOpen": "The order is not open: no payments can be reported for it.",
+    "reservationReleased": "The order's reservation was released (it expired or the payment was rejected): place a new order.",
+    "nothingReserved": "The order has no active reservations to deliver.",
+    "invalidTransition": "The order cannot go from {from} to {to}.",
+    "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched."
   }
 }

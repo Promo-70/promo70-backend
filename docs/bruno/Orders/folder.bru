@@ -1,0 +1,29 @@
+meta {
+  name: Orders
+  seq: 16
+}
+
+docs {
+  # Online orders (GC-05, GC-06, GC-07)
+
+  - `placeOrder(input)`: an order from `lines` (priced now with the customer's list and the official rate) or from a quotation in force (`quotePublicId`, keeps its prices, rate, publicId and number). The client never sends prices. The order is a sale `CONFIRMED` with `fulfillmentStatus: RECEIVED`.
+  - Its units are reserved in the same transaction for `RESERVATION_TTL_MINUTES` (custody and damaged stock is never sold). A line above the free stock answers CONFLICT on `lines.<i>.qty` and nothing is kept. Two orders for the last unit: only one gets it.
+  - `deliveryType: DELIVERY` needs `deliveryAddress` and `authorizedReceiver` (VAL-001 otherwise).
+  - The same `publicId` returns the same order.
+  - `reportPayment(input)`: the payment stays `REPORTED` (pending verification): the order is not paid. Rate and USD equivalent come from the server. Electronic methods need `referenceNumber`; `receiptImageUrl` is required.
+  - Reservations are released when finance rejects the receipt (AF-03), and every minute when their time is over without a verified payment (`EXPIRED`). Once the payment is verified and the order confirmed, the reservation becomes the single stock-out.
+  - Customers see their own (`myOrders`, `order`, `orderPayments`); staff need `orders.order.read` for `orders`.
+
+  ## Building the order (GC-06)
+
+  - `orderDraft(input: { lines })` (06): free sellable units, prices in USD and VES, totals and the rate with its date. Reserves nothing; inactive or unpriced products go to `omittedProductIds`.
+  - `myPurchaseHistory` (07): products bought before. Repeat one through `orderDraft` and `placeOrder`: prices are today's.
+  - `myVehicleParts(clientCarPublicId)` (08): parts for a saved vehicle; someone else's answers NOT_FOUND.
+
+  ## Fulfillment (GC-07), with the Almacenista environment
+
+  - `markOrderSent` (09): RECEIVED to SENT. Needs verified payments covering the total (except credit) and takes the order out of stock.
+  - `markOrderDelivered(receivedAt?)` (10): SENT to DELIVERED, or RECEIVED to DELIVERED for a pickup. A credit order gets its `dueDate`.
+  - Any other change answers CONFLICT with `details { from, to }` (11). Repeating a change returns the order.
+  - `ordersToDispatch(status)` lists the queue. Permissions `orders.dispatch.read` and `orders.dispatch.update`.
+}

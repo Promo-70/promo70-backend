@@ -1,0 +1,44 @@
+meta {
+  name: Report payment
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReportPayment($input: ReportPaymentInput!) {
+    reportPayment(input: $input) { publicId status amountOriginal amountUsdEquivalent exchangeRateVes receiptImageUrl }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{paymentPublicId}}",
+      "orderPublicId": "{{orderPublicId}}",
+      "paymentMethodId": "{{paymentMethodId}}",
+      "referenceNumber": "000123",
+      "amountOriginal": "25.00",
+      "receiptImageUrl": "https://files.example.com/receipt.jpg"
+    }
+  }
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("paymentPublicId")) bru.setEnvVar("paymentPublicId", require("crypto").randomUUID());
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+

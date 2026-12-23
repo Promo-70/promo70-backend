@@ -1147,6 +1147,9 @@ model StockReservation {
   product        Product           @relation("StockReservation_product_id", fields: [productId], references: [id])
   location       StockLocation     @relation("StockReservation_location_id", fields: [locationId], references: [id])
   consumedMove   StockMove?        @relation("StockReservation_consumed_move_id", fields: [consumedMoveId], references: [id])
+
+  @@index([saleId], map: "reserva_venta")
+  @@index([status, expiresAt], map: "reserva_vencimiento")
 }
 
 model RepositionRule {

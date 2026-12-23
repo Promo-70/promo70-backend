@@ -7,7 +7,15 @@ docs {
   # Quotations (GC-04)
 
   - `requestQuote(input)` prices each line with the customer's price list (GC-02) and the official rate in force, freezes USD and VES on the lines and sets `validUntil` = now + `QUOTE_VALIDITY_DAYS`. The client sends no prices. The same `publicId` returns the same quotation. Quoting reserves no stock.
-  - `convertQuoteToOrder(publicId)`: a quotation in force becomes an order (`CONFIRMED`) with the same prices and rate. Expired: CONFLICT on `validUntil` with `requote: true`; then `requote` makes a new one at today's prices. Stock reservation and the payment receipt come with GC-05.
+  - `convertQuoteToOrder(publicId)`: a quotation in force becomes an order (`CONFIRMED`) with the same prices and rate. Expired: CONFLICT on `validUntil` with `requote: true`; then `requote` makes a new one at today's prices. Since GC-05 it also reserves the units (pickup) like `placeOrder` with `quotePublicId`; see the Orders folder.
   - A customer works only with their own quotations (another's answers NOT_FOUND). Staff: `sales.quote.read` to see all, `sales.quote.create` to quote or convert for a customer (VENDEDOR, GERENTE).
   - Taxes and discounts are not applied yet: total = subtotal.
+
+  # Counter sales (GC-03)
+
+  - `createCounterOrder(input)` (06, Vendedor environment): a draft (`QUOTATION` with `posSessionId`) on an OPEN POS session, priced by the server with the customer's list and the official rate. Idempotent by `publicId`. Nothing leaves stock yet.
+  - `registerOrderPayment(input)` (07, Cajero environment): a payment collected at the till, `VERIFIED` by the cashier, at the official rate of the day (no rate in the input). Electronic methods need `referenceNumber`. The payments cannot exceed the total.
+  - `confirmCounterOrder(publicId)` (08, Cajero): the payments must add up to the total to the cent; otherwise VAL-001 on `payments` with `totalUsd`, `paidUsd`, `pendingUsd` (09). Then, in one transaction: single stock-out from the POS warehouse, `CONFIRMED` and handed over (`DELIVERED`), FC receipt. A line without stock in the POS warehouse answers CONFLICT on `lines.<i>.qty`. Confirming again returns the order.
+  - `salesOrder`, `salesOrderPayments`, `salesOrderInvoices`, `salesOrders(status)` (10): `sales.order.read`.
+  - Permissions: VENDEDOR `sales.order.read`, `sales.order.create`; CAJERO `sales.order.read`, `sales.order.confirm`, `sales.payment.create`; GERENTE all (`sales.*`).
 }

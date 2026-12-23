@@ -629,7 +629,8 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
   {
     code: 'partners.credit.update',
     module: 'partners',
-    description: 'Cambiar límite de crédito, condición de pago y lista de precios de un cliente',
+    description:
+      'Cambiar límite de crédito, condición de pago y lista de precios de un cliente',
   },
   {
     code: 'sales.quote.read',
@@ -640,6 +641,41 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     code: 'sales.quote.create',
     module: 'sales',
     description: 'Cotizar y convertir cotizaciones en nombre de un cliente',
+  },
+  {
+    code: 'sales.order.read',
+    module: 'sales',
+    description: 'Ver ventas de mostrador, sus pagos y comprobantes',
+  },
+  {
+    code: 'sales.order.create',
+    module: 'sales',
+    description: 'Armar órdenes de venta de mostrador',
+  },
+  {
+    code: 'sales.order.confirm',
+    module: 'sales',
+    description: 'Confirmar ventas de mostrador: salida de existencias y comprobante',
+  },
+  {
+    code: 'sales.payment.create',
+    module: 'sales',
+    description: 'Registrar pagos en caja de ventas de mostrador',
+  },
+  {
+    code: 'orders.order.read',
+    module: 'orders',
+    description: 'Ver todos los pedidos en línea y sus pagos reportados',
+  },
+  {
+    code: 'orders.dispatch.read',
+    module: 'orders',
+    description: 'Ver la cola de despacho de pedidos',
+  },
+  {
+    code: 'orders.dispatch.update',
+    module: 'orders',
+    description: 'Marcar pedidos como enviados o entregados',
   },
   {
     code: 'imports.batch.read',
@@ -817,6 +853,8 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
+      // Order fulfillment (GC-07)
+      'orders.dispatch.update',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -844,6 +882,11 @@ const BASE_ROLES: ReadonlyArray<{
       // Quotations (GC-04): for any customer
       'sales.quote.read',
       'sales.quote.create',
+      // Counter sales (GC-03): builds the order; the cashier collects and confirms
+      'sales.order.read',
+      'sales.order.create',
+      // Online orders (GC-05)
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.sale.create,
       P.sales.sale.update,
@@ -890,9 +933,14 @@ const BASE_ROLES: ReadonlyArray<{
     permissions: [
       'pos.*',
       'billing.*',
+      // Counter sales (GC-03): collects payments and confirms
+      'sales.order.read',
+      'sales.order.confirm',
+      'sales.payment.create',
       // Catalog lookup at the till (SE-03): reading only
       P.catalog.product.read,
       P.catalog.productCategory.read,
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
       P.partners.partner.read,
@@ -912,6 +960,9 @@ const BASE_ROLES: ReadonlyArray<{
     description: 'Control de inventario, recepciones y despachos',
     permissions: [
       'inventory.*',
+      // Order fulfillment (GC-07)
+      'orders.dispatch.read',
+      'orders.dispatch.update',
       // Imports (PL-19): initial stock only
       'imports.batch.read',
       'imports.batch.create',
@@ -923,6 +974,7 @@ const BASE_ROLES: ReadonlyArray<{
       'purchasing.supplier.read',
       'catalog.*.read',
       'vehicles.*.read',
+      'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
       'procedures.document.read',
@@ -1018,6 +1070,21 @@ async function main() {
     update: {},
     create: { code: 'VES', name: 'Bolívar', symbol: 'Bs.', isBase: false },
   });
+  // Payment methods (RN-06: electronic ones need the reference). GC-05 reports payments with them.
+  for (const [code, name, currencyId, requiresReference] of [
+    ['CASH_USD', 'Efectivo dólares', usd.id, false],
+    ['CASH_VES', 'Efectivo bolívares', ves.id, false],
+    ['ZELLE', 'Zelle', usd.id, true],
+    ['PAGO_MOVIL', 'Pago móvil', ves.id, true],
+    ['TRANSFER_VES', 'Transferencia en bolívares', ves.id, true],
+    ['POS_CARD', 'Punto de venta', ves.id, true],
+  ] as const) {
+    await prisma.paymentMethod.upsert({
+      where: { code },
+      update: {},
+      create: { code, name, currencyId, requiresReference },
+    });
+  }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   await ensure(

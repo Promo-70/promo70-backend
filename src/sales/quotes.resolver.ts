@@ -97,18 +97,6 @@ export class QuotesResolver {
 
   @Mutation(() => Sale, {
     description:
-      'A quotation in force becomes an order (CONFIRMED) with the quoted prices and rate. Expired: CONFLICT on validUntil with requote true',
-  })
-  async convertQuoteToOrder(
-    @Args('publicId', { type: () => String }) publicId: string,
-    @CurrentUser() user: AuthUser,
-    @Context() ctx: GqlContext,
-  ) {
-    return this.service.convert(publicId, await this.caller(user, ctx));
-  }
-
-  @Mutation(() => Sale, {
-    description:
       "A new quotation with the same customer and lines at today's prices and rate",
   })
   async requote(
