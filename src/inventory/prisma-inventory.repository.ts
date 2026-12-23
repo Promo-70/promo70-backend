@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { takeStock } from '../common/stock.js';
 import type { Tx } from '../common/transaction.js';
 import {
   Prisma,
@@ -15,6 +16,7 @@ import type {
 const REASONS = {
   PURCHASE_IN: 'Entrada por compra',
   WARRANTY_CUSTODY: 'Custodia por devolución en garantía',
+  SALE_OUT: 'Salida por venta',
 } as const;
 
 const VIRTUAL = {
@@ -177,6 +179,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
         destLocationId: data.destLocationId,
         purchaseId: data.purchaseId,
         warrantyClaimId: data.warrantyClaimId,
+        saleId: data.saleId ?? null,
         reasonId: data.reasonId,
         createdBy: data.createdBy,
         completedAt: now,
@@ -187,12 +190,19 @@ export class PrismaInventoryRepository implements InventoryRepository {
           })),
         },
       },
-      include: { stockMoves: { select: { id: true, productId: true } } },
+      include: {
+        stockMoves: {
+          select: { id: true, productId: true },
+          orderBy: { id: 'asc' },
+        },
+      },
     });
     const { stockMoves, ...rest } = picking;
+    // Nested creates insert in input order, so ascending ids follow data.moves.
     return {
       picking: rest,
       moveIds: new Map(stockMoves.map((m) => [m.productId, m.id])),
+      moveIdList: stockMoves.map((m) => m.id),
     };
   }
 
@@ -288,5 +298,67 @@ export class PrismaInventoryRepository implements InventoryRepository {
         GROUP BY pr.id
       ) s
       WHERE p.id = s.id`;
+  }
+
+  lockSellableQuants(
+    tx: Tx,
+    productId: bigint,
+    locationId?: bigint,
+    warehouseId?: bigint,
+  ) {
+    const location = Prisma.sql`${
+      locationId == null
+        ? Prisma.empty
+        : Prisma.sql`AND q.location_id = ${locationId}`
+    } ${
+      warehouseId == null
+        ? Prisma.empty
+        : Prisma.sql`AND l.warehouse_id = ${warehouseId}`
+    }`;
+    return tx.$queryRaw<
+      Array<{
+        id: bigint;
+        locationId: bigint;
+        lotId: bigint | null;
+        qtyOnHand: string;
+        qtyReserved: string;
+      }>
+    >`SELECT q.id, q.location_id AS "locationId", q.lot_id AS "lotId",
+             q.qty_on_hand::text AS "qtyOnHand", q.qty_reserved::text AS "qtyReserved"
+        FROM "StockQuant" q
+        JOIN "StockLocation" l ON l.id = q.location_id
+       WHERE q.product_id = ${productId} AND q.condition = 'AVAILABLE'
+         AND l.is_sellable AND l.is_active ${location}
+       ORDER BY q.id
+         FOR UPDATE OF q`;
+  }
+
+  async changeReserved(tx: Tx, quantId: bigint, qty: string) {
+    // The condition travels with the update: free units to reserve, reserved units to release.
+    // quant_cantidades (qty_reserved <= qty_on_hand) is the last defence.
+    const amount = new Prisma.Decimal(qty);
+    const updated = amount.gt(0)
+      ? await tx.$executeRaw`
+          UPDATE "StockQuant" SET qty_reserved = qty_reserved + ${amount}, updated_at = now()
+           WHERE id = ${quantId} AND qty_on_hand - qty_reserved >= ${amount}`
+      : await tx.$executeRaw`
+          UPDATE "StockQuant" SET qty_reserved = qty_reserved - ${amount.neg()}, updated_at = now()
+           WHERE id = ${quantId} AND qty_reserved >= ${amount.neg()}`;
+    return updated === 1;
+  }
+
+  takeReserved(
+    tx: Tx,
+    quant: { quantId: bigint; productId: bigint; qty: string },
+  ) {
+    return takeStock(tx, [{ ...quant, fromReservation: true }]);
+  }
+
+  async locationWarehouses(tx: Tx, ids: bigint[]) {
+    const rows = await tx.stockLocation.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, warehouseId: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.warehouseId]));
   }
 }

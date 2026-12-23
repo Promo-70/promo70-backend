@@ -1,0 +1,37 @@
+meta {
+  name: Counter order
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query CounterOrder($publicId: String!) {
+    salesOrder(publicId: $publicId) {
+      publicId orderNumber status fulfillmentStatus totalUsd totalVes exchangeRateVes confirmedAt
+      saleLines { productId qty unitPriceUsd unitPriceVes }
+    }
+    salesOrderPayments(publicId: $publicId) { publicId status amountOriginal amountUsdEquivalent exchangeRateVes }
+    salesOrderInvoices(publicId: $publicId) { documentNumber type issueDate totalUsd totalVes }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{counterOrderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}

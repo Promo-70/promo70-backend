@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { AuditActor, AuditEntry, AuditRecorder } from '../common/audit.js';
+import type {
+  AuditActor,
+  AuditEntry,
+  AuditRecorder,
+  SystemActor,
+} from '../common/audit.js';
 import { getRequestTraceId, getRequestUserId } from '../common/request-context.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -28,9 +33,13 @@ export class AuditService implements AuditRecorder {
   constructor(private readonly prisma: PrismaService) {}
 
   record(entry: AuditEntry, tx: Tx): Promise<void>;
-  record(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void>;
+  record(
+    actor: AuditActor | SystemActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void>;
   async record(
-    actorOrEntry: AuditActor | AuditEntry,
+    actorOrEntry: AuditActor | SystemActor | AuditEntry,
     entryOrTx: AuditEntry | Tx,
     maybeTx?: Tx,
   ): Promise<void> {
@@ -40,7 +49,7 @@ export class AuditService implements AuditRecorder {
     let tx: Tx | undefined;
 
     if (maybeTx !== undefined) {
-      const actor = actorOrEntry as AuditActor;
+      const actor = actorOrEntry as AuditActor | SystemActor;
       entry = entryOrTx as AuditEntry;
       tx = maybeTx;
       userId = actor.userId;

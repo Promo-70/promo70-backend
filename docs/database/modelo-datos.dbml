@@ -914,6 +914,11 @@ Table StockReservation {
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
+  indexes {
+    sale_id [name: 'reserva_venta']
+    (status, expires_at) [name: 'reserva_vencimiento', note: 'Liberación automática de reservas vencidas (GC-05)']
+  }
+
   checks {
     `qty > 0` [name: 'reserva_qty']
     `(status = 'CONSUMED') = (consumed_move_id IS NOT NULL) AND ((status = 'RELEASED') = (release_reason IS NOT NULL))` [name: 'reserva_estado']

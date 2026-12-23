@@ -48,3 +48,64 @@ export class RequestQuoteInput {
   })
   lines?: QuoteLineInput[] | null;
 }
+
+// ---- Counter sales (GC-03) ----
+
+@InputType({
+  description:
+    'A counter order draft on an open POS session. Prices and rate always come from the server',
+})
+export class CreateCounterOrderInput {
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'UUIDv7 made by the client; the same value returns the same order',
+  })
+  publicId?: string | null;
+
+  @Field(() => BigIntScalar, { nullable: true })
+  customerId?: bigint | null;
+
+  @Field(() => BigIntScalar, {
+    nullable: true,
+    description: 'OPEN POS session; the stock leaves its POS warehouse',
+  })
+  posSessionId?: bigint | null;
+
+  @Field(() => [QuoteLineInput], {
+    nullable: true,
+    description: '1 to 100 lines, each product once',
+  })
+  lines?: QuoteLineInput[] | null;
+}
+
+@InputType({
+  description:
+    'A payment collected at the till for a counter order. The rate is the official one of the day: it is not sent',
+})
+export class RegisterOrderPaymentInput {
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'UUIDv7 made by the client; the same value returns the same payment',
+  })
+  publicId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  orderPublicId?: string | null;
+
+  @Field(() => BigIntScalar, { nullable: true })
+  paymentMethodId?: bigint | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Required for electronic methods (requiresReference)',
+  })
+  referenceNumber?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: "Amount in the method's currency, above 0, up to 2 decimals",
+  })
+  amountOriginal?: string | null;
+}

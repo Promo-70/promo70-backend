@@ -6,7 +6,7 @@ import '../i18n/translations.js';
 import { getRequestTraceId, resolveTraceId } from './request-context.js';
 import type { Tx } from './transaction.js';
 
-/** APPROVE and REJECT record a decision on a document (SE-06); CANCEL cancels a document (GC-10); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19). */
+/** APPROVE and REJECT record a decision on a document (SE-06); CANCEL cancels a document (GC-10); LOGIN records auth security events (PL-14); PUBLISH makes a technical source visible to the assistant (SE-04); IMPORT writes an approved import batch (PL-19); CONFIRM confirms a counter sale (GC-03). */
 export type AuditAction =
   | 'CREATE'
   | 'UPDATE'
@@ -16,11 +16,18 @@ export type AuditAction =
   | 'REJECT'
   | 'LOGIN'
   | 'PUBLISH'
-  | 'IMPORT';
+  | 'IMPORT'
+  | 'CONFIRM';
 
 /** Who made a change, and the request it came in, for the audit log. */
 export interface AuditActor {
   userId: bigint;
+  traceId: string;
+}
+
+/** Actor of automatic system tasks (reservation expiry): the audit row gets a null user. */
+export interface SystemActor {
+  userId: null;
   traceId: string;
 }
 
@@ -44,13 +51,21 @@ export const AUDIT_RECORDER = Symbol('AUDIT_RECORDER');
  * PL-03 replaces the implementation (AuditService); callers keep this contract.
  */
 export interface AuditRecorder {
-  record(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void>;
+  record(
+    actor: AuditActor | SystemActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void>;
 }
 
 /** Inserts into AuditLog (insert only, RNF-02). */
 @Injectable()
 export class PrismaAuditRecorder implements AuditRecorder {
-  async record(actor: AuditActor, entry: AuditEntry, tx: Tx): Promise<void> {
+  async record(
+    actor: AuditActor | SystemActor,
+    entry: AuditEntry,
+    tx: Tx,
+  ): Promise<void> {
     await tx.auditLog.create({
       data: {
         userId: actor.userId,

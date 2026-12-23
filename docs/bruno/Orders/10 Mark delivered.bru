@@ -1,0 +1,35 @@
+meta {
+  name: Mark delivered
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation MarkDelivered($publicId: String!, $receivedAt: DateTime) {
+    markOrderDelivered(publicId: $publicId, receivedAt: $receivedAt) {
+      publicId fulfillmentStatus deliveredAt deliveredBy dueDate
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{orderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.markOrderDelivered.fulfillmentStatus: eq DELIVERED
+}

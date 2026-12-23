@@ -1,0 +1,36 @@
+meta {
+  name: My vehicle parts
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query VehicleParts($car: String!, $categoryId: BigInt) {
+    myVehicleParts(clientCarPublicId: $car, categoryId: $categoryId, take: 20) {
+      __typename
+      ... on ProductSearchResult { total items { id internalSku name } }
+      ... on VariantRequired { field variable options { value label } }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "car": "{{clientCarPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
