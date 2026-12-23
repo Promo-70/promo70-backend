@@ -98,7 +98,8 @@ export type LockableTable =
   | 'Rate'
   | 'TechnicalSource'
   | 'Partner'
-  | 'Sale';
+  | 'Sale'
+  | 'SyncQueueLog';
 
 /**
  * Locks a row until the transaction ends, so the "before" value written to the audit log is the one
@@ -110,4 +111,16 @@ export async function lockRow(
   id: bigint,
 ): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM ${Prisma.raw(`"${table}"`)} WHERE id = ${id} FOR UPDATE`;
+}
+
+/** JSON for a Prisma Json column: BigInt as text, null as DbNull. */
+export function toJson(
+  value: object | null | undefined,
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  if (value == null) return Prisma.DbNull;
+  return JSON.parse(
+    JSON.stringify(value, (_key, v: unknown) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    ),
+  ) as Prisma.InputJsonValue;
 }

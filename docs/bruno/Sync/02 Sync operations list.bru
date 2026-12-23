@@ -1,0 +1,40 @@
+meta {
+  name: 02 Sync operations list
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query SyncOperations($filter: SyncOperationsFilterInput, $skip: Int, $take: Int) {
+    syncOperations(filter: $filter, skip: $skip, take: $take) {
+      publicId
+      deviceId
+      operationType
+      status
+      conflictReason
+      createdOfflineAt
+      syncedAt
+      resolvedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "status": "CONFLICT_DETECTED"
+    },
+    "skip": 0,
+    "take": 20
+  }
+}

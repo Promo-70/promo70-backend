@@ -40,6 +40,7 @@ ALTER TABLE "Invoice" ADD CONSTRAINT "nota_con_original" CHECK (type = 'FC' OR p
 ALTER TABLE "Payment" ADD CONSTRAINT "pago_estado" CHECK ((status <> 'VERIFIED' OR (verified_by IS NOT NULL AND verified_at IS NOT NULL)) AND (status <> 'REJECTED' OR rejection_reason IS NOT NULL));
 ALTER TABLE "POSSessionLine" ADD CONSTRAINT "arqueo_diferencia" CHECK (difference_amount = counted_amount - expected_amount);
 ALTER TABLE "WarrantyClaim" ADD CONSTRAINT "reclamo_qty" CHECK (claimed_qty > 0);
+CREATE UNIQUE INDEX "procedimiento_vigente_unico" ON "ProcedureDocument" ("code") WHERE "is_current";
 CREATE INDEX "product_embedding_hnsw_idx" ON "Product" USING hnsw ("embedding" vector_cosine_ops) WHERE "is_active" AND "embedding" IS NOT NULL;
 CREATE INDEX "knowledge_embedding_hnsw_idx" ON "KnowledgeChunk" USING hnsw ("embedding" vector_cosine_ops) WHERE "is_active";
 CREATE INDEX "knowledge_search_gin_idx" ON "KnowledgeChunk" USING gin ("content_tsv") WHERE "is_active";

@@ -1,0 +1,61 @@
+meta {
+  name: 01 Sync operations
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SyncOperations($input: SyncBatchInput!) {
+    syncOperations(input: $input) {
+      publicId
+      status
+      conflictReason
+      error {
+        code
+        message
+        field
+        reason
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "deviceId": "android-device-01",
+      "operations": [
+        {
+          "publicId": "0195a000-0000-7000-8000-000000000001",
+          "operationType": "RECEIPT",
+          "payload": {
+            "purchaseId": "0195a000-0000-7000-8000-0000000000aa",
+            "destLocationId": "1",
+            "lines": [
+              {
+                "productId": "1",
+                "qty": "2"
+              }
+            ]
+          },
+          "createdOfflineAt": "2026-12-22T12:00:00.000Z"
+        }
+      ]
+    }
+  }
+}
+
+docs {
+  Necesita `sync.operation.submit` y, por ser RECEIPT, `inventory.receipt.create` (si no, la operación vuelve REJECTED con FORBIDDEN).
+  QUICK_ORDER (sales.order.create) e INVENTORY_COUNT (inventory.stockInventoryCount.create) se validan y quedan PENDING sin aplicar. Ver docs/sincronizacion-offline.md.
+}

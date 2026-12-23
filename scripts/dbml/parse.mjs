@@ -37,6 +37,7 @@ export const RAW_INDEXES = {
   picking_salida_unica: { where: `"picking_type" = 'OUTGOING_SALE' AND "status" <> 'CANCELLED'` },
   regla_producto_unica: { where: '"product_id" IS NOT NULL' },
   regla_categoria_unica: { where: '"product_category_id" IS NOT NULL' },
+  procedimiento_vigente_unico: { where: '"is_current"' },
 };
 
 /** Indexes that are not in the DBML but are in modelo-postgresql.sql (v2.2). */

@@ -1,0 +1,59 @@
+meta {
+  name: Publish
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation PublishProcedureDocument($input: PublishProcedureDocumentInput!) {
+    publishProcedureDocument(input: $input) {
+      id
+      publicId
+      code
+      title
+      docType
+      version
+      isCurrent
+      replacesDocumentId
+      roleCodes
+      publishedByName
+      publishedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "code": "PROC-VENTAS-01",
+      "title": "Procedimiento de cotización y ventas",
+      "docType": "OPERATIONAL_PROCEDURE",
+      "contentMarkdown": "# Cotización\n1. Verificar compatibilidad del vehículo.",
+      "version": "1.0",
+      "roleCodes": ["VENDEDOR", "CAJERO"]
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.publishProcedureDocument.isCurrent: eq true
+}
+
+docs {
+  # publishProcedureDocument
+
+  Publishes a new procedure document version or replaces an existing one (`replacesDocumentId`).
+  Requires `procedures.document.publish` (`GERENTE` or `ADMIN`).
+}
