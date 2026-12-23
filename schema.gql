@@ -513,6 +513,36 @@ type CashClosingReportLine {
   paymentMethodName: String!
 }
 
+type CashReport {
+  details: [CashReportItem!]!
+
+  """
+  Net differences (counted - expected) across closed sessions, separated by currency
+  """
+  differenceTotals: [CurrencyTotal!]!
+
+  """
+  Total expected amounts across closed sessions in the period, separated by currency
+  """
+  expectedTotals: [CurrencyTotal!]!
+  totalCount: Int!
+
+  """
+  Total counted amounts across closed sessions in the period, separated by currency
+  """
+  totals: [CurrencyTotal!]!
+}
+
+type CashReportItem {
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  lines: [CashClosingReportLine!]!
+  posCode: String!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
 type CategoryUnitMeasure {
   createdAt: DateTime!
   id: BigInt!
@@ -840,6 +870,14 @@ input CurrencyCreateInput {
   """UUIDv7"""
   publicId: String
   symbol: String!
+}
+
+"""
+Aggregated amount for a single currency; USD and VES are never summed together (AF-06)
+"""
+type CurrencyTotal {
+  amount: Decimal!
+  currencyCode: String!
 }
 
 input CurrencyUpdateInput {
@@ -2366,6 +2404,12 @@ input PaymentsFilterInput {
   status: PaymentStatus
 }
 
+"""Inclusive date range for administrative period reports (AF-06)"""
+input PeriodInput {
+  from: DateTime!
+  to: DateTime!
+}
+
 type Permission {
   """Ej: purchase.approve, stock.adjust, credit.override"""
   code: String!
@@ -3378,6 +3422,16 @@ type PurchaseReceipt {
   picking: StockPicking!
 }
 
+type PurchaseReportItem {
+  createdAt: DateTime!
+  currencyCode: String!
+  orderNumber: String!
+  publicId: String!
+  status: PurchaseStatus!
+  supplierName: String!
+  totalUsd: Decimal
+}
+
 enum PurchaseStatus {
   APPROVED
   CANCELLED
@@ -3403,6 +3457,12 @@ type PurchasedProduct {
   """Orders that included it"""
   timesPurchased: Int!
   totalQty: Decimal!
+}
+
+type PurchasesReport {
+  details: [PurchaseReportItem!]!
+  totalCount: Int!
+  totals: [CurrencyTotal!]!
 }
 
 type Query {
@@ -3476,6 +3536,17 @@ type Query {
   Returns the cash closing report per currency and payment method with authorization details (AF-05)
   """
   cashClosingReport(posSessionPublicId: String!): CashClosingReport!
+
+  """
+  Closed POS sessions in the period with expected, counted, and difference totals separated by currency (AF-06)
+  """
+  cashReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): CashReport!
   categoryUnitMeasure(id: BigInt!): CategoryUnitMeasure
   categoryUnitMeasures(
     skip: Int
@@ -3626,6 +3697,11 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): [Sale!]!
+
+  """
+  Returns the customer own FC receipt (Invoice) for a sale; foreign sales answer FORBIDDEN (AF-06)
+  """
+  myReceipt(salePublicId: String!): Invoice!
 
   """
   Parts that fit one of the customer's saved vehicles. Someone else's vehicle answers NOT_FOUND
@@ -3850,6 +3926,17 @@ type Query {
   """What is still to be received on a purchase order"""
   purchaseReceiptPreview(purchasePublicId: ID!): [ReceiptPreviewLine!]!
 
+  """
+  Received/partially received purchases in the period with per-currency totals and paginated details (AF-06)
+  """
+  purchasesReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): PurchasesReport!
+
   """A quotation (or the order it became). Someone else's answers NOT_FOUND"""
   quote(publicId: String!): Sale!
 
@@ -3917,6 +4004,17 @@ type Query {
     take: Int
   ): [Sale!]!
 
+  """
+  Confirmed sales in the period separated by currency using frozen operation rates, with cancelled sales kept separate (AF-06)
+  """
+  salesReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): SalesReport!
+
   """Searches by OEM or alternate code; ignores hyphens and spaces"""
   searchByCode(code: String): ProductSearchResult!
 
@@ -3954,6 +4052,17 @@ type Query {
 
   """Stock documents, newest first"""
   stockPickings(skip: Int, status: PickingStatus, take: Int, type: PickingType): [StockPicking!]!
+
+  """
+  Inventory status as of a date with per-product quantities and optional cost valuation (requires pricing.cost.read, AF-06)
+  """
+  stockReport(
+    asOf: DateTime!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): StockReport!
 
   """
   Lists supervised practices. Workers see only their own; supervisors/GERENTE see all (TH-02).
@@ -4635,6 +4744,21 @@ type SaleLine {
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
+type SaleReportItem {
+  cancelledAt: DateTime
+  channel: SalesChannel!
+  confirmedAt: DateTime
+  creditNoteCount: Int!
+
+  """Frozen exchange rate from the operation itself (RF-04)"""
+  exchangeRateVes: Decimal!
+  orderNumber: String!
+  publicId: String!
+  status: SaleStatus!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+}
+
 enum SaleStatus {
   CANCELLED
   CONFIRMED
@@ -4645,6 +4769,18 @@ enum SalesChannel {
   COUNTER
   MOBILE
   WEB
+}
+
+type SalesReport {
+  """
+  Totals of CANCELLED sales in the period, kept separate from confirmed totals (RF-03)
+  """
+  cancelledTotals: [CurrencyTotal!]!
+  details: [SaleReportItem!]!
+  totalCount: Int!
+
+  """Totals of CONFIRMED sales in the period, separated by currency"""
+  totals: [CurrencyTotal!]!
 }
 
 """Empty state message (search.empty)"""
@@ -5026,6 +5162,35 @@ type StockQuant {
   qtyOnHand: Decimal!
   qtyReserved: Decimal!
   updatedAt: DateTime!
+}
+
+type StockReport {
+  asOf: DateTime!
+  details: [StockReportItem!]!
+  totalCount: Int!
+
+  """
+  USD inventory valuation (only populated when caller has pricing.cost.read)
+  """
+  totals: [CurrencyTotal!]!
+}
+
+type StockReportItem {
+  internalSku: String!
+  name: String!
+  productPublicId: String!
+  qtyAvailable: Decimal!
+  qtyDamaged: Decimal!
+  qtyInCustody: Decimal!
+  qtyReserved: Decimal!
+
+  """Populated only when caller has pricing.cost.read (RN-19)"""
+  unitCostUsd: Decimal
+
+  """
+  qtyAvailable * unitCostUsd; populated only with pricing.cost.read (RN-19)
+  """
+  valuationUsd: Decimal
 }
 
 type StockReservation {

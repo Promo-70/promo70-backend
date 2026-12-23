@@ -1,0 +1,52 @@
+meta {
+  name: 04 Cash report
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query CashReport($period: PeriodInput!, $skip: Int, $take: Int) {
+    cashReport(period: $period, skip: $skip, take: $take) {
+      totals { currencyCode amount }
+      expectedTotals { currencyCode amount }
+      differenceTotals { currencyCode amount }
+      totalCount
+      details {
+        posSessionPublicId
+        posCode
+        status
+        closedAt
+        differenceAuthorizedBy
+        differenceAuthorizationReason
+        lines {
+          paymentMethodCode
+          currencyCode
+          expectedAmount
+          countedAmount
+          differenceAmount
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "period": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to": "2026-12-31T23:59:59.000Z"
+    },
+    "skip": 0,
+    "take": 20
+  }
+}

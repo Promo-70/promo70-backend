@@ -74,6 +74,11 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'cashclosing.session.close',
   'cashclosing.difference.authorize',
   'cashclosing.report.read',
+  'reports.purchases.read',
+  'reports.stock.read',
+  'reports.sales.read',
+  'reports.cash.read',
+  'receipt.read.own',
 ] as const;
 
 @Injectable()

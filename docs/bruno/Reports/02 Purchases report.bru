@@ -1,0 +1,44 @@
+meta {
+  name: 02 Purchases report
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query PurchasesReport($period: PeriodInput!, $skip: Int, $take: Int) {
+    purchasesReport(period: $period, skip: $skip, take: $take) {
+      totals { currencyCode amount }
+      totalCount
+      details {
+        publicId
+        orderNumber
+        supplierName
+        currencyCode
+        status
+        totalUsd
+        createdAt
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "period": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to": "2026-12-31T23:59:59.000Z"
+    },
+    "skip": 0,
+    "take": 20
+  }
+}

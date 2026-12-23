@@ -297,4 +297,11 @@ export const MANUAL_RULES: RuleMap = {
     'cashclosing.report.read',
     'cashclosing.session.close',
   ],
+
+  // Period reports & customer receipt (AF-06)
+  'Query.purchasesReport': ['reports.purchases.read'],
+  'Query.stockReport': ['reports.stock.read'],
+  'Query.salesReport': ['reports.sales.read'],
+  'Query.cashReport': ['reports.cash.read'],
+  'Query.myReceipt': ANY_AUTHENTICATED,
 };

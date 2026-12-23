@@ -193,5 +193,8 @@
     "authorizationRequired": "Existen diferencias que superan la tolerancia permitida y requieren autorización de gerencia con motivo.",
     "toleranceMissing": "No están configurados los parámetros de tolerancia de cierre de caja (CASH_DIFF_TOLERANCE_USD / CASH_DIFF_TOLERANCE_VES).",
     "sameCashier": "El cajero de la sesión no puede autorizar su propia diferencia de cierre."
+  },
+  "reports": {
+    "invalidPeriod": "El período indicado no es válido: la fecha inicial debe ser menor o igual a la final y no superar el rango permitido."
   }
 }

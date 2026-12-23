@@ -941,6 +941,37 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'cashclosing',
     description: 'Acceso total al módulo de cierre de caja',
   },
+  // Period reports & customer receipt (AF-06)
+  {
+    code: 'reports.purchases.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de compras',
+  },
+  {
+    code: 'reports.stock.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de existencias',
+  },
+  {
+    code: 'reports.sales.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de ventas',
+  },
+  {
+    code: 'reports.cash.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de caja',
+  },
+  {
+    code: 'reports.*',
+    module: 'reports',
+    description: 'Acceso total al módulo de reportes administrativos',
+  },
+  {
+    code: 'receipt.read.own',
+    module: 'sales',
+    description: 'Consultar el comprobante propio de una compra',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -994,6 +1025,8 @@ const BASE_ROLES: ReadonlyArray<{
       'payments.*',
       // Cash closing (AF-05)
       'cashclosing.*',
+      // Reports (AF-06)
+      'reports.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
