@@ -1,0 +1,58 @@
+meta {
+  name: Active promotions
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query ActivePromotions($skip: Int, $take: Int) {
+    activePromotions(skip: $skip, take: $take) {
+      publicId
+      name
+      description
+      startDate
+      endDate
+      lines {
+        publicId
+        originalPriceUsd
+        promotionalPriceUsd
+        promotionalPriceVes
+        discountPercentage
+        rateValue
+        rateDate
+        product {
+          publicId
+          name
+          oemCode
+          manufacturerName
+          categoryName
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "skip": 0,
+    "take": 20
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # activePromotions
+
+  Public query returning currently active promotions (`isActive = true` and `startDate <= now <= endDate`)
+  with active product lines and USD/VES prices.
+}

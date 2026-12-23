@@ -515,6 +515,31 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar roles y permisos',
   },
   {
+    code: 'promotions.promotion.read',
+    module: 'promotions',
+    description: 'Consultar promociones en administración',
+  },
+  {
+    code: 'promotions.promotion.create',
+    module: 'promotions',
+    description: 'Crear promociones',
+  },
+  {
+    code: 'promotions.promotion.update',
+    module: 'promotions',
+    description: 'Editar, retirar y gestionar líneas de promociones',
+  },
+  {
+    code: 'promotions.promotion.delete',
+    module: 'promotions',
+    description: 'Eliminar líneas de promociones',
+  },
+  {
+    code: 'promotions.*',
+    module: 'promotions',
+    description: 'Administración completa de promociones',
+  },
+  {
     code: 'pricing.cost.read',
     module: 'pricing',
     description: 'Ver costos de productos',
@@ -828,6 +853,7 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
+      'promotions.*',
       // Order fulfillment (GC-07)
       'orders.dispatch.update',
     ],
@@ -863,8 +889,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.saleLine.create,
       P.sales.saleLine.update,
       P.sales.saleLine.delete,
-      P.sales.promotion.read,
-      P.sales.promotionLine.read,
+      'promotions.promotion.read',
       P.warranty.warrantyClaim.read,
       P.warranty.warrantyClaim.create,
       P.assistant.assistantQuery.read,
@@ -891,6 +916,9 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.cars.create',
       'imports.compatibilities.create',
       'imports.prices.create',
+      'promotions.promotion.read',
+      'promotions.promotion.create',
+      'promotions.promotion.update',
     ],
   },
   {

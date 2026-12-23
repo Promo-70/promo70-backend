@@ -1,0 +1,33 @@
+meta {
+  name: Business contact
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query BusinessContact {
+    businessContact {
+      phone
+      email
+      address
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # businessContact
+
+  Public query returning the business contact details configured in `SystemParameter` (`BUSINESS_CONTACT_INFO`),
+  or `null` if not configured.
+}

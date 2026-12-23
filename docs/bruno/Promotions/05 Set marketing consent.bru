@@ -1,0 +1,41 @@
+meta {
+  name: Set marketing consent
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SetMarketingConsent($accepts: Boolean!) {
+    setMarketingConsent(accepts: $accepts) {
+      acceptsMarketingContact
+      updatedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "accepts": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # setMarketingConsent
+
+  Accepts or withdraws commercial contact consent for the authenticated user's `Partner`, recording a timestamp and audit entry.
+}

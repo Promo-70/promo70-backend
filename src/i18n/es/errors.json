@@ -85,6 +85,14 @@
     "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
     "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
   },
+  "promotions": {
+    "noPartner": "Completa tu ficha de cliente antes de actualizar tus preferencias de contacto.",
+    "endDateBeforeStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
+    "priceNotLower": "El precio promocional debe ser menor al precio actual en USD del repuesto.",
+    "duplicateProduct": "Ese repuesto ya está incluido en esta promoción.",
+    "inactiveProduct": "Solo se pueden agregar repuestos activos con precio publicado en USD.",
+    "lineInUse": "Esta línea de promoción ya se usó en ventas y no se puede eliminar; retira la promoción en su lugar."
+  },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",
     "unsupportedFormat": "Formato no admitido: solo se aceptan documentos PDF.",
