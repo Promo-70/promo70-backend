@@ -4,6 +4,11 @@ CREATE INDEX "audit_log_user_created_at_idx" ON "AuditLog"("user_id", "created_a
 CREATE INDEX "audit_log_entity_idx" ON "AuditLog"("entity_name", "entity_public_id");
 CREATE INDEX "audit_log_action_created_at_idx" ON "AuditLog"("action", "created_at");
 
+-- A user with audit rows cannot be deleted: ON DELETE SET NULL would UPDATE AuditLog, which the
+-- append-only triggers below reject. Deactivate the user instead (RNF-02).
+ALTER TABLE "AuditLog" DROP CONSTRAINT "AuditLog_user_id_fkey";
+ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
 -- Enforce append-only immutability on AuditLog at the PostgreSQL level (PL-03 RT-04, RNF-02)
 CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger AS $$
 BEGIN

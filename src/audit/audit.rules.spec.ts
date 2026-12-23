@@ -1,8 +1,11 @@
+import { GraphQLError } from 'graphql';
 import { Prisma } from '../generated/prisma/client.js';
 import type { I18nContext } from '@nestjs/i18n';
 import { createI18nContext } from '../i18n/testing/i18n-context.js';
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
+import type { AuditAction } from '../common/audit.js';
 import {
+  AUDIT_ACTIONS,
   auditPage,
   normalizeAuditPayload,
   validateAuditEntry,
@@ -62,7 +65,7 @@ describe('audit.rules', () => {
   });
 
   describe('validateAuditEntry', () => {
-    it('requires a non-empty reason for CANCEL, APPROVE, and REJECT (RN-18)', async () => {
+    it('requires a non-empty reason for CANCEL, APPROVE and REJECT (RN-18)', async () => {
       for (const action of ['CANCEL', 'APPROVE', 'REJECT'] as const) {
         await expectValidationError(
           Promise.resolve().then(() =>
@@ -81,7 +84,20 @@ describe('audit.rules', () => {
             action,
             entityName: 'Sale',
             entityPublicId: VALID_UUID,
-            reason: 'Aprobado por gerencia',
+            reason: 'Decidido por gerencia',
+          }),
+        ).not.toThrow();
+      }
+    });
+
+    it('records CONFIRM without a reason', () => {
+      for (const action of ['CONFIRM'] as const) {
+        expect(() =>
+          validateAuditEntry({
+            action,
+            entityName: 'Purchase',
+            entityPublicId: VALID_UUID,
+            reason: null,
           }),
         ).not.toThrow();
       }
@@ -96,17 +112,37 @@ describe('audit.rules', () => {
         }),
       ).not.toThrow();
 
-      await expectValidationError(
-        Promise.resolve().then(() =>
-          validateAuditEntry({
-            action: 'UPDATE',
-            entityName: 'Product',
-            entityPublicId: 'not-a-uuid',
-          }),
-        ),
-        'entityPublicId',
-        'INVALID',
-      );
+      // A malformed public id is a caller bug: internal error, not VAL-001 for the user.
+      let thrown: unknown;
+      try {
+        validateAuditEntry({
+          action: 'UPDATE',
+          entityName: 'Product',
+          entityPublicId: 'not-a-uuid',
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown).not.toBeInstanceOf(GraphQLError);
+    });
+  });
+
+  describe('AUDIT_ACTIONS', () => {
+    it('lists every AuditAction, CONFIRM included', () => {
+      const expected: AuditAction[] = [
+        'CREATE',
+        'UPDATE',
+        'DELETE',
+        'CANCEL',
+        'APPROVE',
+        'REJECT',
+        'LOGIN',
+        'PUBLISH',
+        'IMPORT',
+        'CONFIRM',
+      ];
+      expect([...AUDIT_ACTIONS].sort()).toEqual([...expected].sort());
     });
   });
 
@@ -136,8 +172,14 @@ describe('audit.rules', () => {
     it('rejects inverted date ranges and ranges exceeding 31 days with localized VAL-001 errors', async () => {
       const inverted = await i18n.run('es', () =>
         Promise.resolve()
-          .then(() => validateAuditFilter({ from: to, to: from }))
-          .catch((e: unknown) => e as { message: string; extensions: Record<string, unknown> }),
+          .then((): never => {
+            validateAuditFilter({ from: to, to: from });
+            throw new Error('expected a validation error');
+          })
+          .catch(
+            (e: unknown) =>
+              e as { message: string; extensions: Record<string, unknown> },
+          ),
       );
       expect(inverted.extensions).toEqual({
         code: 'VAL-001',
@@ -148,8 +190,14 @@ describe('audit.rules', () => {
       const tooLong = new Date(from.getTime() + 32 * 86_400_000);
       const rangeErr = await i18n.run('es', () =>
         Promise.resolve()
-          .then(() => validateAuditFilter({ from, to: tooLong }))
-          .catch((e: unknown) => e as { message: string; extensions: Record<string, unknown> }),
+          .then((): never => {
+            validateAuditFilter({ from, to: tooLong });
+            throw new Error('expected a validation error');
+          })
+          .catch(
+            (e: unknown) =>
+              e as { message: string; extensions: Record<string, unknown> },
+          ),
       );
       expect(rangeErr.extensions).toEqual({
         code: 'VAL-001',
@@ -160,12 +208,16 @@ describe('audit.rules', () => {
 
     it('rejects non-UUID entityPublicId, invalid action, and out-of-bounds pagination', async () => {
       await expectValidationError(
-        Promise.resolve().then(() => validateAuditFilter({ from, to, entityPublicId: 'bad' })),
+        Promise.resolve().then(() =>
+          validateAuditFilter({ from, to, entityPublicId: 'bad' }),
+        ),
         'entityPublicId',
         'INVALID',
       );
       await expectValidationError(
-        Promise.resolve().then(() => validateAuditFilter({ from, to, action: 'BOGUS' })),
+        Promise.resolve().then(() =>
+          validateAuditFilter({ from, to, action: 'BOGUS' }),
+        ),
         'action',
         'INVALID',
       );

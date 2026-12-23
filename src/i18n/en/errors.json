@@ -33,7 +33,9 @@
   },
   "audit": {
     "invalidDateRange": "The start date must be earlier than or equal to the end date.",
-    "dateRangeTooLarge": "The date range cannot exceed 31 days."
+    "dateRangeTooLarge": "The date range cannot exceed 31 days.",
+    "userHasAuditLog": "This user has audit log entries and cannot be deleted; deactivate it instead.",
+    "appendOnly": "The audit log is append-only: its entries cannot be changed or deleted."
   },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",

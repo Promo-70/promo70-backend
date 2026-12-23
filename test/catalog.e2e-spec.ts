@@ -102,7 +102,6 @@ describe('Catalog and price lists (e2e)', { timeout: 120_000 }, () => {
     for (const id of [...created.categories].reverse()) await prisma.productCategory.deleteMany({ where: { id: BigInt(id) } });
     const user = await prisma.user.findUnique({ where: { username: `cat-${s}` }, select: { id: true } });
     if (user) {
-      await prisma.auditLog.deleteMany({ where: { userId: user.id } });
       await prisma.userRole.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
       await deleteUsersWithPartners(prisma, [user.id]);
@@ -340,7 +339,6 @@ describe('Catalog permissions, audit and public search (e2e, SE-03)', { timeout:
       if (fx.inactiveSourceId) await prisma.technicalSource.deleteMany({ where: { id: BigInt(fx.inactiveSourceId) } });
       const users = await prisma.user.findMany({ where: { username: { startsWith: `${s}-` } }, select: { id: true } });
       const userIds = users.map((u) => u.id);
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({ where: { userId: { in: userIds } } });
       await deleteUsersWithPartners(prisma, userIds);

@@ -5,26 +5,27 @@ import type { AuditAction, AuditEntry } from '../common/audit.js';
 import { validationError } from '../common/validation-error.js';
 import '../i18n/translations.js';
 
-export const AUDIT_ACTIONS: readonly AuditAction[] = [
-  'CREATE',
-  'UPDATE',
-  'DELETE',
-  'CANCEL',
-  'APPROVE',
-  'REJECT',
-  'LOGIN',
-  'PUBLISH',
-  'IMPORT',
-] as const;
+/** Every audit action; `satisfies` makes the compiler flag one missing from `AuditAction`. */
+const ACTIONS = {
+  CREATE: true,
+  UPDATE: true,
+  DELETE: true,
+  CANCEL: true,
+  APPROVE: true,
+  REJECT: true,
+  LOGIN: true,
+  PUBLISH: true,
+  IMPORT: true,
+  CONFIRM: true,
+} as const satisfies Record<AuditAction, true>;
+
+export const AUDIT_ACTIONS = Object.keys(ACTIONS) as readonly AuditAction[];
 
 const AUDIT_ACTION_SET = new Set<string>(AUDIT_ACTIONS);
 
-/** Actions that require a non-empty `reason` under RN-18 (PL-03 RT-02). */
-export const REASON_REQUIRED_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
-  'CANCEL',
-  'APPROVE',
-  'REJECT',
-]);
+/** Actions that require a non-empty `reason` under RN-18 (PL-03 RT-02): cancellations, approvals and rejections. */
+export const REASON_REQUIRED_ACTIONS: ReadonlySet<AuditAction> =
+  new Set<AuditAction>(['CANCEL', 'APPROVE', 'REJECT']);
 
 /** Maximum date range allowed in a single audit query (31 days, PL-03 RT-05). */
 export const MAX_AUDIT_RANGE_DAYS = 31;
@@ -33,7 +34,8 @@ export const MAX_AUDIT_RANGE_MS = MAX_AUDIT_RANGE_DAYS * 86_400_000;
 export const DEFAULT_AUDIT_TAKE = 50;
 export const MAX_AUDIT_TAKE = 500;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Secret field names that must NEVER be persisted in `AuditLog.old_values` or `new_values` (PL-03 RT-02).
@@ -75,7 +77,8 @@ function sanitizeValue(value: unknown): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map((item: unknown) => sanitizeValue(item));
+  if (Array.isArray(value))
+    return value.map((item: unknown) => sanitizeValue(item));
   if (isDecimalLike(value)) return value.toString();
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
@@ -110,8 +113,11 @@ export function validateAuditEntry(entry: AuditEntry): void {
   if (!entry.entityName?.trim()) {
     throw validationError('entityName', 'REQUIRED');
   }
+  // A bad public id is a bug in the caller, not something the user sent: fail as an internal error.
   if (!entry.entityPublicId || !UUID_RE.test(entry.entityPublicId)) {
-    throw validationError('entityPublicId', 'INVALID');
+    throw new Error(
+      `Audit entry for ${entry.entityName} has an invalid entityPublicId.`,
+    );
   }
   if (REASON_REQUIRED_ACTIONS.has(entry.action) && !entry.reason?.trim()) {
     throw validationError('reason', 'REQUIRED');
@@ -137,23 +143,32 @@ export interface ValidatedAuditFilter {
 }
 
 /** Validates `auditLogs` / `auditLogsCount` query filters (PL-03 RT-05 & RT-08). */
-export function validateAuditFilter(filter: AuditLogFilterInput | null | undefined): ValidatedAuditFilter {
+export function validateAuditFilter(
+  filter: AuditLogFilterInput | null | undefined,
+): ValidatedAuditFilter {
   if (!filter?.from) throw validationError('from', 'REQUIRED');
   if (!filter?.to) throw validationError('to', 'REQUIRED');
 
-  const from = filter.from instanceof Date ? filter.from : new Date(filter.from);
+  const from =
+    filter.from instanceof Date ? filter.from : new Date(filter.from);
   const to = filter.to instanceof Date ? filter.to : new Date(filter.to);
   if (Number.isNaN(from.getTime())) throw validationError('from', 'INVALID');
   if (Number.isNaN(to.getTime())) throw validationError('to', 'INVALID');
 
   if (from.getTime() > to.getTime()) {
     throw new GraphQLError(t('errors.audit.invalidDateRange'), {
-      extensions: { code: 'VAL-001', details: { field: 'to', reason: 'INVALID' } },
+      extensions: {
+        code: 'VAL-001',
+        details: { field: 'to', reason: 'INVALID' },
+      },
     });
   }
   if (to.getTime() - from.getTime() > MAX_AUDIT_RANGE_MS) {
     throw new GraphQLError(t('errors.audit.dateRangeTooLarge'), {
-      extensions: { code: 'VAL-001', details: { field: 'to', reason: 'INVALID' } },
+      extensions: {
+        code: 'VAL-001',
+        details: { field: 'to', reason: 'INVALID' },
+      },
     });
   }
 
@@ -198,7 +213,11 @@ export function auditPage(
   if (!Number.isInteger(resolvedSkip) || resolvedSkip < 0) {
     throw validationError('skip', 'INVALID');
   }
-  if (!Number.isInteger(resolvedTake) || resolvedTake <= 0 || resolvedTake > MAX_AUDIT_TAKE) {
+  if (
+    !Number.isInteger(resolvedTake) ||
+    resolvedTake <= 0 ||
+    resolvedTake > MAX_AUDIT_TAKE
+  ) {
     throw validationError('take', 'INVALID');
   }
   return { skip: resolvedSkip, take: resolvedTake };

@@ -304,13 +304,13 @@ Table SystemParameter {
 Table AuditLog {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  user_id bigint [ref: > User.id, null, note: 'Nulo solo en tareas automáticas del sistema']
+  user_id bigint [null, note: 'Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)']
   action varchar(50) [not null, note: 'CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…']
   entity_name varchar(80) [not null, note: 'Tabla afectada, ej: Sale, Rate, StockPicking']
   entity_public_id uuid [not null]
   old_values jsonb
   new_values jsonb
-  reason text [note: 'Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)']
+  reason text [note: 'Motivo exigido en anulaciones, ajustes y rechazos (RN-18)']
   trace_id varchar(64) [not null, note: 'Identificador de traza de la solicitud']
   created_at timestamptz [not null, default: `now()`]
   indexes {
@@ -321,6 +321,9 @@ Table AuditLog {
   }
   note: 'Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at'
 }
+
+// La bitácora es de solo inserción: un usuario con registros de auditoría no se borra, se desactiva
+Ref: AuditLog.user_id > User.id [delete: restrict]
 
 Table ImportBatch {
   id bigint [pk, increment]

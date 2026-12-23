@@ -23,6 +23,8 @@ export const MANUAL_RULES: RuleMap = {
   'Query.auditLogsCount': ['audit.log.read'],
   'AuditLog.oldValues': ['audit.log.read'],
   'AuditLog.newValues': ['audit.log.read'],
+  // Relation fields that reach AuditLog rows: without a rule a non-root field is open to any user
+  'User.auditLogs': ['audit.log.read'],
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],

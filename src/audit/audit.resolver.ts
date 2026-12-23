@@ -20,7 +20,11 @@ export class AuditResolver {
   auditLogs(
     @Args('filter', { type: () => AuditLogFilter }) filter: AuditLogFilter,
     @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
-    @Args('take', { type: () => Int, nullable: true, description: 'Default 50, maximum 500' })
+    @Args('take', {
+      type: () => Int,
+      nullable: true,
+      description: 'Default 50, maximum 500',
+    })
     take?: number | null,
   ) {
     return this.audit.findMany(filter, skip, take);
@@ -28,9 +32,12 @@ export class AuditResolver {
 
   @Query(() => Int, {
     name: 'auditLogsCount',
-    description: 'Counts audit log entries matching the given filter (max 31-day date range).',
+    description:
+      'Counts audit log entries matching the given filter (max 31-day date range).',
   })
-  auditLogsCount(@Args('filter', { type: () => AuditLogFilter }) filter: AuditLogFilter) {
+  auditLogsCount(
+    @Args('filter', { type: () => AuditLogFilter }) filter: AuditLogFilter,
+  ) {
     return this.audit.count(filter);
   }
 }

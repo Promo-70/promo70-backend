@@ -7,7 +7,10 @@ import type {
   AuditRecorder,
   SystemActor,
 } from '../common/audit.js';
-import { getRequestTraceId, getRequestUserId } from '../common/request-context.js';
+import {
+  getRequestTraceId,
+  getRequestUserId,
+} from '../common/request-context.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -61,8 +64,14 @@ export class AuditService implements AuditRecorder {
       traceId = getRequestTraceId() || randomUUID();
     }
 
-    if (!tx || typeof (tx as { auditLog?: { create?: unknown } }).auditLog?.create !== 'function') {
-      throw new Error('AuditService.record() requires an active transaction client (tx).');
+    if (
+      !tx ||
+      typeof (tx as { auditLog?: { create?: unknown } }).auditLog?.create !==
+        'function'
+    ) {
+      throw new Error(
+        'AuditService.record() requires an active transaction client (tx).',
+      );
     }
 
     validateAuditEntry(entry);
@@ -109,6 +118,8 @@ function toWhere(filter: AuditLogFilterInput): Prisma.AuditLogWhereInput {
     ...(valid.userId !== undefined ? { userId: valid.userId } : {}),
     ...(valid.action !== undefined ? { action: valid.action } : {}),
     ...(valid.entityName !== undefined ? { entityName: valid.entityName } : {}),
-    ...(valid.entityPublicId !== undefined ? { entityPublicId: valid.entityPublicId } : {}),
+    ...(valid.entityPublicId !== undefined
+      ? { entityPublicId: valid.entityPublicId }
+      : {}),
   };
 }

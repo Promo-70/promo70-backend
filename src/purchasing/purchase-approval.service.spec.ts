@@ -63,11 +63,16 @@ const extensionsOf = async (promise: Promise<unknown>) =>
 describe('PurchaseApprovalService', () => {
   it('approving: APPROVED with reviewer and time, audited as APPROVE, the issuer is told', async () => {
     const { service, audit, notifier } = await setup();
-    const approved = await service.approve('po-1', REVIEWER, LIMITED);
+    const approved = await service.approve(
+      'po-1',
+      'Precio acordado',
+      REVIEWER,
+      LIMITED,
+    );
     expect(approved).toMatchObject({
       status: 'APPROVED',
       reviewedBy: 8n,
-      reviewReason: null,
+      reviewReason: 'Precio acordado',
     });
     expect(approved.reviewedAt).toBeInstanceOf(Date);
     expect(audit.record).toHaveBeenCalledWith(
@@ -77,13 +82,27 @@ describe('PurchaseApprovalService', () => {
         entityName: 'Purchase',
         entityPublicId: 'po-1',
         oldValues: { status: 'PENDING_APPROVAL' },
-        reason: null,
+        reason: 'Precio acordado',
       }),
       expect.anything(),
     );
     expect(notifier.decided).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'APPROVED', createdBy: 7n }),
     );
+  });
+
+  it('approving needs the reason (RN-18); nothing changes without it', async () => {
+    const { service, repo, audit } = await setup();
+    for (const reason of [null, '   ']) {
+      expect(
+        await extensionsOf(service.approve('po-1', reason, REVIEWER, LIMITED)),
+      ).toMatchObject({
+        code: 'VAL-001',
+        details: { field: 'reason', reason: 'REQUIRED' },
+      });
+    }
+    expect(repo.purchases[0].status).toBe('PENDING_APPROVAL');
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('rejecting needs the reason, which is stored and audited', async () => {
@@ -116,15 +135,23 @@ describe('PurchaseApprovalService', () => {
 
   it('an order already decided cannot be decided again; unknown order is NOT_FOUND', async () => {
     const { service, audit } = await setup();
-    await service.approve('po-1', REVIEWER, LIMITED);
+    await service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED);
     expect(
-      (await extensionsOf(service.approve('po-1', REVIEWER, LIMITED))).code,
+      (
+        await extensionsOf(
+          service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED),
+        )
+      ).code,
     ).toBe('CONFLICT');
     expect(
       (await extensionsOf(service.reject('po-1', 'tarde', REVIEWER))).code,
     ).toBe('CONFLICT');
     expect(
-      (await extensionsOf(service.approve('nope', REVIEWER, LIMITED))).code,
+      (
+        await extensionsOf(
+          service.approve('nope', 'Precio acordado', REVIEWER, LIMITED),
+        )
+      ).code,
     ).toBe('NOT_FOUND');
     expect(audit.record).toHaveBeenCalledTimes(1);
   });
@@ -132,7 +159,7 @@ describe('PurchaseApprovalService', () => {
   it('two reviewers at the same time: one decision, the other gets CONFLICT', async () => {
     const { service, audit } = await setup();
     const results = await Promise.allSettled([
-      service.approve('po-1', REVIEWER, LIMITED),
+      service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED),
       service.reject('po-1', 'no', ISSUER),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -146,24 +173,26 @@ describe('PurchaseApprovalService', () => {
   it('above the approval limit only the unlimited authority approves; rejecting is not limited', async () => {
     const { service } = await setup('500.00');
     expect(
-      await extensionsOf(service.approve('po-1', REVIEWER, LIMITED)),
+      await extensionsOf(
+        service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED),
+      ),
     ).toMatchObject({ code: 'FORBIDDEN', field: 'totalUsd' });
     await expect(
-      service.approve('po-1', REVIEWER, { unlimited: true }),
+      service.approve('po-1', 'Precio acordado', REVIEWER, { unlimited: true }),
     ).resolves.toMatchObject({ status: 'APPROVED' });
   });
 
   it('within the limit a limited reviewer approves', async () => {
     const { service } = await setup('750.00');
     await expect(
-      service.approve('po-1', REVIEWER, LIMITED),
+      service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED),
     ).resolves.toMatchObject({ status: 'APPROVED' });
   });
 
   it('pending lists only PENDING_APPROVAL orders', async () => {
     const { service } = await setup();
     expect((await service.pending()).map((p) => p.publicId)).toEqual(['po-1']);
-    await service.approve('po-1', REVIEWER, LIMITED);
+    await service.approve('po-1', 'Precio acordado', REVIEWER, LIMITED);
     expect(await service.pending()).toEqual([]);
   });
 });

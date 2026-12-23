@@ -40,10 +40,12 @@ export class PurchaseApprovalResolver {
 
   @Mutation(() => Purchase, {
     description:
-      'PENDING_APPROVAL to APPROVED; records reviewer and time. Audited',
+      'PENDING_APPROVAL to APPROVED; records reviewer, time and the reason (required, RN-18). Audited',
   })
   async approvePurchaseOrder(
     @Args('publicId', { type: () => ID }) publicId: string,
+    @Args('reason', { type: () => String, nullable: true })
+    reason: string | null,
     @CurrentUser() user: AuthUser | null,
     @Context() ctx: GqlContext,
   ) {
@@ -51,7 +53,7 @@ export class PurchaseApprovalResolver {
       ctx as object,
       user!,
     );
-    return this.approvals.approve(publicId, auditActor(user, ctx), {
+    return this.approvals.approve(publicId, reason, auditActor(user, ctx), {
       unlimited: hasAnyPermission(granted, [
         'purchasing.order.approve.unlimited',
       ]),

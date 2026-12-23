@@ -45,7 +45,7 @@ Por confirmar con negocio: si ALMACENISTA puede emitir órdenes.
 ## Aprobación de órdenes (SE-06)
 
 - `pendingPurchaseOrders` lista las órdenes PENDING_APPROVAL. `purchaseOrder(publicId)` trae el campo `history`: creación y decisiones, tomadas del AuditLog, de la más antigua a la más reciente.
-- `approvePurchaseOrder(publicId)` pasa la orden a APPROVED y guarda revisor y fecha.
+- `approvePurchaseOrder(publicId, reason)` pasa la orden a APPROVED y guarda revisor, fecha y motivo. El motivo es obligatorio (RN-18): sin él, `VAL-001` en `reason`.
 - `rejectPurchaseOrder(publicId, reason)` la pasa a REJECTED. El motivo es obligatorio: sin él, `VAL-001` en `reason`.
 - **Solo se decide una vez.** El cambio se hace con `updateMany ... WHERE status = 'PENDING_APPROVAL'`. Si dos personas deciden al mismo tiempo, la segunda recibe `CONFLICT`, igual que cuando la orden ya no está pendiente.
 - **Auditoría:** se registra APPROVE o REJECT, con el estado anterior y el nuevo y el motivo, en la misma transacción.

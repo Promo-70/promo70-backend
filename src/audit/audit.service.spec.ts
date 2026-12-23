@@ -26,8 +26,14 @@ describe('AuditService', () => {
           action: 'UPDATE',
           entityName: 'Product',
           entityPublicId: VALID_UUID,
-          oldValues: { priceUsd: new Prisma.Decimal('10.00'), passwordHash: 'secret' },
-          newValues: { priceUsd: new Prisma.Decimal('12.50'), token: 'secret-tok' },
+          oldValues: {
+            priceUsd: new Prisma.Decimal('10.00'),
+            passwordHash: 'secret',
+          },
+          newValues: {
+            priceUsd: new Prisma.Decimal('12.50'),
+            token: 'secret-tok',
+          },
           reason: 'Actualización de precio',
         },
         tx,
@@ -50,7 +56,9 @@ describe('AuditService', () => {
   });
 
   it('record(entry, tx) stores null userId for system tasks outside user auth', async () => {
-    const service = new AuditService(createPrismaMock() as unknown as PrismaService);
+    const service = new AuditService(
+      createPrismaMock() as unknown as PrismaService,
+    );
     const txCreate = vi.fn().mockResolvedValue({ id: 2n });
     const tx = { auditLog: { create: txCreate } } as unknown as Tx;
 
@@ -75,7 +83,9 @@ describe('AuditService', () => {
   });
 
   it('record(actor, entry, tx) supports the AuditRecorder contract', async () => {
-    const service = new AuditService(createPrismaMock() as unknown as PrismaService);
+    const service = new AuditService(
+      createPrismaMock() as unknown as PrismaService,
+    );
     const txCreate = vi.fn().mockResolvedValue({ id: 3n });
     const tx = { auditLog: { create: txCreate } } as unknown as Tx;
 
@@ -101,7 +111,9 @@ describe('AuditService', () => {
   });
 
   it('throws if record() is called without an active transaction client (tx)', async () => {
-    const service = new AuditService(createPrismaMock() as unknown as PrismaService);
+    const service = new AuditService(
+      createPrismaMock() as unknown as PrismaService,
+    );
     await expect(
       service.record(
         { action: 'CREATE', entityName: 'Sale', entityPublicId: VALID_UUID },
@@ -117,7 +129,11 @@ describe('AuditService', () => {
     const from = new Date('2026-12-01T00:00:00Z');
     const to = new Date('2026-12-20T00:00:00Z');
 
-    await service.findMany({ from, to, entityName: 'Rate', action: 'CREATE' }, 10, 25);
+    await service.findMany(
+      { from, to, entityName: 'Rate', action: 'CREATE' },
+      10,
+      25,
+    );
     expect(prisma.auditLog.findMany).toHaveBeenCalledWith({
       where: {
         createdAt: { gte: from, lte: to },

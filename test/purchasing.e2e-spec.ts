@@ -195,7 +195,6 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
         await prisma.warehouse.deleteMany({ where: { id: ids.warehouse } });
       if (ids.supplier)
         await prisma.partner.deleteMany({ where: { id: ids.supplier } });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },
@@ -331,7 +330,8 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
   });
 
   it('approval (SE-06): roles, approve with history, reject needs a reason, no second decision', async () => {
-    const APPROVE = `mutation($p: ID!) { approvePurchaseOrder(publicId: $p) { status reviewedBy reviewedAt } }`;
+    const APPROVE = `mutation($p: ID!, $r: String) { approvePurchaseOrder(publicId: $p, reason: $r) { status reviewedBy reviewedAt reviewReason } }`;
+    const REASON = 'Precio acordado con el proveedor';
     const REJECT = `mutation($p: ID!, $r: String) { rejectPurchaseOrder(publicId: $p, reason: $r) { status reviewReason } }`;
     const pending = await ok(
       `{ pendingPurchaseOrders(take: 500) { publicId } }`,
@@ -340,16 +340,26 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
     );
     expect(pending.pendingPurchaseOrders).toContainEqual({ publicId });
 
-    expect((await errorOf(APPROVE, { p: publicId }, false)).code).toBe(
-      'UNAUTHENTICATED',
-    );
     expect(
-      (await errorOf(APPROVE, { p: publicId }, tokens.almacenista)).code,
+      (await errorOf(APPROVE, { p: publicId, r: REASON }, false)).code,
+    ).toBe('UNAUTHENTICATED');
+    expect(
+      (await errorOf(APPROVE, { p: publicId, r: REASON }, tokens.almacenista))
+        .code,
     ).toBe('FORBIDDEN');
-    const { approvePurchaseOrder } = await ok(APPROVE, { p: publicId });
+    // Approving needs a reason (RN-18).
+    expect(await errorOf(APPROVE, { p: publicId })).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'reason', reason: 'REQUIRED' },
+    });
+    const { approvePurchaseOrder } = await ok(APPROVE, {
+      p: publicId,
+      r: REASON,
+    });
     expect(approvePurchaseOrder.status).toBe('APPROVED');
     expect(approvePurchaseOrder.reviewedBy).not.toBeNull();
     expect(approvePurchaseOrder.reviewedAt).not.toBeNull();
+    expect(approvePurchaseOrder.reviewReason).toBe(REASON);
     expect((await errorOf(REJECT, { p: publicId, r: 'tarde' })).code).toBe(
       'CONFLICT',
     );

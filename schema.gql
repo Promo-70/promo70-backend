@@ -130,14 +130,16 @@ type AuditLog {
   """UUIDv7"""
   publicId: String!
 
-  """Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)"""
+  """Motivo exigido en anulaciones, ajustes y rechazos (RN-18)"""
   reason: String
 
   """Identificador de traza de la solicitud"""
   traceId: String!
   user: User
 
-  """Nulo solo en tareas automáticas del sistema"""
+  """
+  Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)
+  """
   userId: BigInt
 }
 
@@ -1186,12 +1188,14 @@ type Me {
 
 type Mutation {
   """
-  READY to IMPORTED in one transaction, after checking the rows again. Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
+  READY to IMPORTED in one transaction, after checking the rows again. The reason is required (RN-18). Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors
   """
-  approveImportBatch(id: BigInt!): ImportBatch!
+  approveImportBatch(id: BigInt!, reason: String): ImportBatch!
 
-  """PENDING_APPROVAL to APPROVED; records reviewer and time. Audited"""
-  approvePurchaseOrder(publicId: ID!): Purchase!
+  """
+  PENDING_APPROVAL to APPROVED; records reviewer, time and the reason (required, RN-18). Audited
+  """
+  approvePurchaseOrder(publicId: ID!, reason: String): Purchase!
 
   """
   Assigns a role to a user and invalidates that user cache. Requires rbac.manage

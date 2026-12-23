@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { AuditActor, AuditEntry, AuditRecorder } from '../../common/audit.js';
-import { getRequestTraceId, getRequestUserId } from '../../common/request-context.js';
+import type {
+  AuditActor,
+  AuditEntry,
+  AuditRecorder,
+} from '../../common/audit.js';
+import {
+  getRequestTraceId,
+  getRequestUserId,
+} from '../../common/request-context.js';
 import type { Tx } from '../../common/transaction.js';
 import { normalizeAuditPayload, validateAuditEntry } from '../audit.rules.js';
 

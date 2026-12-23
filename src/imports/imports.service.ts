@@ -207,7 +207,13 @@ export class ImportsService {
    * READY to APPROVED to IMPORTED in one transaction (RF-03, RT-03). The rows are validated again
    * against the current data: if any fails, nothing is written and the batch goes back to REJECTED.
    */
-  async approve(id: bigint, actor: AuditActor, can: Can): Promise<ImportBatch> {
+  async approve(
+    id: bigint,
+    reason: string | null | undefined,
+    actor: AuditActor,
+    can: Can,
+  ): Promise<ImportBatch> {
+    const text = decisionReason(reason);
     const batch = await this.repo.findById(id);
     if (!batch) throw notFoundError();
     if (!canApprove(batch.status as ImportStatus)) throw notReady();
@@ -251,6 +257,7 @@ export class ImportsService {
                 status: approved.status,
                 approvedBy: approved.approvedBy,
               },
+              reason: text,
             },
             tx,
           );
@@ -294,9 +301,7 @@ export class ImportsService {
     reason: string | null | undefined,
     actor: AuditActor,
   ): Promise<ImportBatch> {
-    const text = reason?.trim();
-    if (!text) throw validationError('reason', 'REQUIRED');
-    if (text.length > 500) throw validationError('reason', 'INVALID');
+    const text = decisionReason(reason);
     return this.transactions.run(async (tx) => {
       await this.repo.lock(tx, id);
       const current = await this.repo.findById(id, tx);
@@ -433,4 +438,12 @@ function fileError(key: ErrorKey, field = 'file'): GraphQLError {
   return new GraphQLError(t(key), {
     extensions: { code: 'VAL-001', details: { field, reason: 'INVALID' } },
   });
+}
+
+/** Reason of an approval or rejection: required (RN-18), up to 500 characters. */
+function decisionReason(raw: string | null | undefined): string {
+  const text = raw?.trim();
+  if (!text) throw validationError('reason', 'REQUIRED');
+  if (text.length > 500) throw validationError('reason', 'INVALID');
+  return text;
 }

@@ -23,7 +23,7 @@ import {
 import {
   canTransition,
   exceedsApprovalLimit,
-  rejectionReason,
+  decisionReason,
 } from './purchasing.rules.js';
 
 /** What the reviewer may do, from their permissions (computed by the resolver). */
@@ -59,9 +59,11 @@ export class PurchaseApprovalService {
 
   async approve(
     publicId: string,
+    reason: string | null | undefined,
     actor: AuditActor,
     authority: ApprovalAuthority,
   ): Promise<Purchase> {
+    const text = decisionReason(reason);
     const order = await this.pendingOrder(publicId, 'APPROVED');
     if (
       !authority.unlimited &&
@@ -74,7 +76,7 @@ export class PurchaseApprovalService {
         extensions: { code: 'FORBIDDEN', field: 'totalUsd' },
       });
     }
-    return this.decide(order, 'APPROVED', null, actor);
+    return this.decide(order, 'APPROVED', text, actor);
   }
 
   async reject(
@@ -82,7 +84,7 @@ export class PurchaseApprovalService {
     reason: string | null | undefined,
     actor: AuditActor,
   ): Promise<Purchase> {
-    const text = rejectionReason(reason);
+    const text = decisionReason(reason);
     const order = await this.pendingOrder(publicId, 'REJECTED');
     return this.decide(order, 'REJECTED', text, actor);
   }
@@ -98,7 +100,7 @@ export class PurchaseApprovalService {
   private async decide(
     order: Purchase,
     status: 'APPROVED' | 'REJECTED',
-    reason: string | null,
+    reason: string,
     actor: AuditActor,
   ) {
     const from = order.status;

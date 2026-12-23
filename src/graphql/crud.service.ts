@@ -3,6 +3,7 @@ import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import { Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
+import { conflictError } from '../common/errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const DEFAULT_TAKE = 50;
@@ -101,8 +102,11 @@ export function toGraphQLError(error: unknown): unknown {
     };
     const meta = (error.meta ?? {}) as Record<string, unknown>;
     // With the pg adapter, CHECK violations arrive as P2039 carrying the original Postgres code.
-    const cause = (meta.driverAdapterError as { cause?: { originalCode?: string; originalMessage?: string } } | undefined)
-      ?.cause;
+    const cause = (
+      meta.driverAdapterError as { cause?: DriverErrorCause } | undefined
+    )?.cause;
+    const auditError = auditLogError(error.code, cause);
+    if (auditError) return auditError;
     if (cause?.originalCode === '23514') {
       const constraint = /check constraint "([^"]+)"/.exec(cause.originalMessage ?? '')?.[1];
       const message = constraint
@@ -121,4 +125,37 @@ export function toGraphQLError(error: unknown): unknown {
     return new GraphQLError(t('errors.database.invalidData'), { extensions: { code: 'BAD_USER_INPUT' } });
   }
   return error;
+}
+
+interface DriverErrorCause {
+  originalCode?: string;
+  originalMessage?: string;
+  constraint?: { index?: string; fields?: string[] };
+}
+
+/** FK from AuditLog to the user who made the change (ON DELETE RESTRICT). */
+const AUDIT_LOG_USER_FK = 'AuditLog_user_id_fkey';
+
+/**
+ * AuditLog is append-only (RNF-02): a user with audit rows cannot be deleted (the FK restricts it),
+ * and the triggers reject any UPDATE or DELETE on the log itself (SQLSTATE 55000).
+ */
+function auditLogError(
+  prismaCode: string,
+  cause?: DriverErrorCause,
+): GraphQLError | undefined {
+  const message = cause?.originalMessage ?? '';
+  if (
+    (prismaCode === 'P2003' ||
+      cause?.originalCode === '23503' ||
+      cause?.originalCode === '23001') &&
+    (cause?.constraint?.index === AUDIT_LOG_USER_FK ||
+      message.includes(AUDIT_LOG_USER_FK))
+  ) {
+    return conflictError('id', t('errors.audit.userHasAuditLog'));
+  }
+  if (cause?.originalCode === '55000' && /append-only/i.test(message)) {
+    return conflictError('id', t('errors.audit.appendOnly'));
+  }
+  return undefined;
 }

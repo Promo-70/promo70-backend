@@ -9,10 +9,10 @@ El módulo `src/imports/` carga datos masivos desde plantillas CSV. Ningún dato
 3. **Validación y simulación:** `createImportBatch({ importType, fileKey })` registra el lote en `VALIDATING` y valida todas las filas sin escribir nada:
    - Con errores, el lote queda `REJECTED` con el reporte por fila y columna en `error_report` (`row`, `field`, `reason`). El campo `errors` lo devuelve paginado y con el mensaje en el idioma de la petición.
    - Sin errores, queda `READY` con la simulación en `summary`: registros a crear y a actualizar, por ejemplo `{ "Product": { "create": 3, "update": 1 } }`.
-4. **Aprobación:** `approveImportBatch(id)` solo desde `READY`. En una sola transacción (`IMPORT_TRANSACTION_TIMEOUT_MS`):
+4. **Aprobación:** `approveImportBatch(id, reason)` solo desde `READY`. El motivo es obligatorio (RN-18): sin él, `VAL-001` en `reason`. En una sola transacción (`IMPORT_TRANSACTION_TIMEOUT_MS`):
    - vuelve a validar las filas contra los datos actuales;
    - pasa el lote a `APPROVED` con `approved_by`, escribe todas las filas y lo pasa a `IMPORTED` con `imported_at`;
-   - registra en `AuditLog` la aprobación (`APPROVE`) y la importación (`IMPORT`).
+   - registra en `AuditLog` la aprobación (`APPROVE`, con el motivo) y la importación (`IMPORT`).
    Si una fila falla al escribir, no se escribe nada. Si los datos cambiaron y una fila ya no pasa, el lote vuelve a `REJECTED` con el reporte nuevo.
 5. **Rechazo:** `rejectImportBatch(id, reason)` desde `READY`, con motivo obligatorio y auditado.
 

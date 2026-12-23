@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { t } from '@nestjs/i18n';
 import { Prisma } from '../generated/prisma/client.js';
@@ -40,7 +39,7 @@ export interface AuditEntry {
   oldValues?: object | null;
   /** Full row after the change; omitted on DELETE. */
   newValues?: object | null;
-  /** Reason required on cancellations, adjustments and approvals (RN-18). */
+  /** Reason required on cancellations, adjustments and rejections (RN-18). */
   reason?: string | null;
 }
 
@@ -48,7 +47,7 @@ export const AUDIT_RECORDER = Symbol('AUDIT_RECORDER');
 
 /**
  * Writes the audit log inside the caller's transaction: when recording fails, the change rolls back.
- * PL-03 replaces the implementation (AuditService); callers keep this contract.
+ * AuditService (src/audit) implements it; AuditModule binds this token globally.
  */
 export interface AuditRecorder {
   record(
@@ -57,44 +56,6 @@ export interface AuditRecorder {
     tx: Tx,
   ): Promise<void>;
 }
-
-/** Inserts into AuditLog (insert only, RNF-02). */
-@Injectable()
-export class PrismaAuditRecorder implements AuditRecorder {
-  async record(
-    actor: AuditActor | SystemActor,
-    entry: AuditEntry,
-    tx: Tx,
-  ): Promise<void> {
-    await tx.auditLog.create({
-      data: {
-        userId: actor.userId,
-        action: entry.action,
-        entityName: entry.entityName,
-        entityPublicId: entry.entityPublicId,
-        oldValues: toJson(entry.oldValues),
-        newValues: toJson(entry.newValues),
-        reason: entry.reason ?? null,
-        traceId: actor.traceId,
-      },
-    });
-  }
-}
-
-/** Rows as JSON: bigint and Decimal as text, dates as ISO 8601. Missing values become SQL NULL. */
-export function toJson(
-  value: object | null | undefined,
-): Prisma.InputJsonValue | typeof Prisma.DbNull {
-  if (value == null) return Prisma.DbNull;
-  return JSON.parse(
-    JSON.stringify(value, (_key, v: unknown) =>
-      typeof v === 'bigint' ? v.toString() : v,
-    ),
-  ) as Prisma.InputJsonValue;
-}
-
-/** Longest trace id the audit log keeps (trace_id varchar(64)). */
-const MAX_TRACE_ID = 64;
 
 /**
  * The signed-in user plus a trace id for the request: the client's `x-request-id`, the trace id of a
