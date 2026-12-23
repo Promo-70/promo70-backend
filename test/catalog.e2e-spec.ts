@@ -424,11 +424,15 @@ describe('Catalog audit failure (e2e, SE-03)', { timeout: 120_000 }, () => {
   it('rolls back the catalog change when the audit entry cannot be written', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule],
-      providers: [ProductService],
-    })
-      .overrideProvider(AUDIT_RECORDER)
-      .useValue({ record: () => Promise.reject(new Error('audit log unavailable')) })
-      .compile();
+      providers: [
+        ProductService,
+        // AuditModule is not imported: the failing recorder is the only one.
+        {
+          provide: AUDIT_RECORDER,
+          useValue: { record: () => Promise.reject(new Error('audit log unavailable')) },
+        },
+      ],
+    }).compile();
     const app = moduleRef.createNestApplication({ logger: false });
     await app.init();
     try {
