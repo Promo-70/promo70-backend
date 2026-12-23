@@ -1420,7 +1420,6 @@ type Mutation {
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
-  createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
   deleteCar(id: BigInt!): Car!
   deleteCarBrand(id: BigInt!): CarBrand!
   deleteCarModel(id: BigInt!): CarModel!
@@ -1474,7 +1473,6 @@ type Mutation {
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
   deleteUserDevice(id: BigInt!): UserDevice!
   deleteWarehouse(id: BigInt!): Warehouse!
-  deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
 
   """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
@@ -1517,6 +1515,11 @@ type Mutation {
   RECEIVED to SENT. The payment must be verified (except credit) and the order leaves stock. Repeating it returns the order
   """
   markOrderSent(publicId: String!): Sale!
+
+  """
+  Opens a post-sale warranty/return claim in UNDER_REVIEW linked to a confirmed sale line. Idempotent by publicId (SC-01)
+  """
+  openWarrantyClaim(input: OpenWarrantyClaimInput!): WarrantyClaim!
 
   """
   Places an order and reserves its units for RESERVATION_TTL_MINUTES. Not enough stock: CONFLICT on lines.<i>.qty. Idempotent by publicId
@@ -1739,7 +1742,6 @@ type Mutation {
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
   updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
-  updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
 
   """
   Step 2 of the upload: checks the PDF and creates the source, inactive until published. Records who uploaded it. Audited
@@ -1838,6 +1840,26 @@ input NotificationLogWhereInput {
 enum NotificationType {
   APPROVAL_PENDING
   STOCK_ALERT
+}
+
+"""
+Opens a post-sale warranty/return claim linked to a confirmed sale line (SC-01)
+"""
+input OpenWarrantyClaimInput {
+  """
+  Claimed quantity (> 0, up to 3 decimals; cannot exceed available line qty)
+  """
+  claimedQty: String
+
+  """Optional list of http/https evidence photo URLs (max 10)"""
+  evidenceUrls: [String!]
+
+  """Client-generated UUIDv7 idempotency key"""
+  publicId: String
+
+  """Mandatory customer-declared reason for the claim (RF-06)"""
+  reason: String
+  saleLinePublicId: String
 }
 
 """
@@ -3751,6 +3773,14 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): VehicleSearchResult!
+
+  """Post-sale warranty claims of the signed-in customer (SC-01)"""
+  myWarrantyClaims(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [WarrantyClaim!]!
   notificationLog(id: BigInt!): NotificationLog
   notificationLogs(
     skip: Int
@@ -4147,15 +4177,20 @@ type Query {
     where: WarehouseWhereInput
   ): [Warehouse!]!
   warehousesCount(where: WarehouseWhereInput): Int!
-  warrantyClaim(id: BigInt!): WarrantyClaim
+
+  """
+  Returns a single warranty claim (own claim for customer, or any with aftersales.claim.read, SC-01)
+  """
+  warrantyClaim(publicId: String!): WarrantyClaim!
+
+  """Staff listing of warranty claims filtered by status (SC-01)"""
   warrantyClaims(
     skip: Int
+    status: WarrantyStatus
 
     """Maximum 500; default 50"""
     take: Int
-    where: WarrantyClaimWhereInput
   ): [WarrantyClaim!]!
-  warrantyClaimsCount(where: WarrantyClaimWhereInput): Int!
 }
 
 input QuoteLineInput {
@@ -5748,82 +5783,13 @@ type WarrantyClaim {
   saleLine: SaleLine!
   saleLineId: BigInt!
   status: WarrantyStatus!
+
+  """Spanish label for the current warranty claim stage (RF-07)"""
+  statusLabel: String!
   stockPickings(skip: Int, take: Int): [StockPicking!]!
   updatedAt: DateTime!
 
   """Causa comprobada por el encargado de postventa (RN-12)"""
-  verifiedTechnicalCause: String
-}
-
-input WarrantyClaimCreateInput {
-  claimNumber: String!
-
-  """No mayor a la cantidad comprada (RN-11)"""
-  claimedQty: Decimal!
-
-  """Motivo declarado por el cliente al abrir el reclamo"""
-  customerDeclaredReason: String!
-  customerId: BigInt!
-  evaluatedBy: BigInt
-
-  """Fotos/evidencias subidas por el cliente (SC-01)"""
-  evidenceUrls: JSON
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Fundamento de la decisión visible al cliente (SC-02)"""
-  resolutionNotes: String
-
-  """CREDIT_NOTE, REPLACEMENT, REJECTED"""
-  resolutionType: String
-  resolvedAt: DateTime
-
-  """Vínculo obligatorio a la venta original (RN-11)"""
-  saleId: BigInt!
-  saleLineId: BigInt!
-  status: WarrantyStatus
-
-  """Causa comprobada por el encargado de postventa (RN-12)"""
-  verifiedTechnicalCause: String
-}
-
-input WarrantyClaimUpdateInput {
-  claimNumber: String
-  claimedQty: Decimal
-  customerDeclaredReason: String
-  customerId: BigInt
-  evaluatedBy: BigInt
-  evidenceUrls: JSON
-  productId: BigInt
-  resolutionNotes: String
-  resolutionType: String
-  resolvedAt: DateTime
-  saleId: BigInt
-  saleLineId: BigInt
-  status: WarrantyStatus
-  verifiedTechnicalCause: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input WarrantyClaimWhereInput {
-  claimNumber: String
-  claimedQty: Decimal
-  createdAt: DateTime
-  customerDeclaredReason: String
-  customerId: BigInt
-  evaluatedBy: BigInt
-  id: BigInt
-  productId: BigInt
-  publicId: String
-  resolutionNotes: String
-  resolutionType: String
-  resolvedAt: DateTime
-  saleId: BigInt
-  saleLineId: BigInt
-  status: WarrantyStatus
-  updatedAt: DateTime
   verifiedTechnicalCause: String
 }
 

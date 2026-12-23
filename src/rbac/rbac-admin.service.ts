@@ -69,6 +69,9 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'promotions.promotion.create',
   'promotions.promotion.update',
   'promotions.promotion.delete',
+  'aftersales.claim.create',
+  'aftersales.claim.read.own',
+  'aftersales.claim.read',
 ] as const;
 
 /** Optional reason of a permission change, up to 500 characters. */

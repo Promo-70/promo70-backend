@@ -895,6 +895,27 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'sync',
     description: 'Acceso total al módulo de sincronización offline',
   },
+  // After-sales / warranty claims (SC-01)
+  {
+    code: 'aftersales.claim.create',
+    module: 'aftersales',
+    description: 'Abrir expedientes de garantía o devolución en nombre de clientes',
+  },
+  {
+    code: 'aftersales.claim.read.own',
+    module: 'aftersales',
+    description: 'Consultar los expedientes de garantía propios',
+  },
+  {
+    code: 'aftersales.claim.read',
+    module: 'aftersales',
+    description: 'Consultar todos los expedientes de garantía y postventa',
+  },
+  {
+    code: 'aftersales.*',
+    module: 'aftersales',
+    description: 'Acceso total al módulo de postventa y garantías',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -943,6 +964,8 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.cancel',
       // Offline sync queue (PL-01)
       'sync.*',
+      // After-sales (SC-01)
+      'aftersales.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -983,8 +1006,8 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.saleLine.update,
       P.sales.saleLine.delete,
       'promotions.promotion.read',
-      P.warranty.warrantyClaim.read,
-      P.warranty.warrantyClaim.create,
+      'aftersales.claim.read',
+      'aftersales.claim.create',
       P.assistant.assistantQuery.read,
       P.assistant.assistantQuery.create,
       P.finance.currency.read,

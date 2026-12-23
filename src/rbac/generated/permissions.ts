@@ -411,14 +411,6 @@ export const P = {
       delete: "vehicles.engine.delete",
     },
   },
-  warranty: {
-    warrantyClaim: {
-      read: "warranty.warrantyClaim.read",
-      create: "warranty.warrantyClaim.create",
-      update: "warranty.warrantyClaim.update",
-      delete: "warranty.warrantyClaim.delete",
-    },
-  },
 } as const;
 
 export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
@@ -674,8 +666,4 @@ export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: "vehicles.engine.delete", module: "vehicles", description: "Eliminar Engine" },
   { code: "vehicles.engine.read", module: "vehicles", description: "Leer Engine" },
   { code: "vehicles.engine.update", module: "vehicles", description: "Actualizar Engine" },
-  { code: "warranty.warrantyClaim.create", module: "warranty", description: "Crear WarrantyClaim" },
-  { code: "warranty.warrantyClaim.delete", module: "warranty", description: "Eliminar WarrantyClaim" },
-  { code: "warranty.warrantyClaim.read", module: "warranty", description: "Leer WarrantyClaim" },
-  { code: "warranty.warrantyClaim.update", module: "warranty", description: "Actualizar WarrantyClaim" },
 ];

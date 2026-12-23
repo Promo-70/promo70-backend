@@ -185,5 +185,10 @@
     "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
     "notApplicable": "Este tipo de operación todavía no se puede aplicar: solo se puede descartar.",
     "operationForbidden": "No tienes permiso para realizar esta operación offline."
+  },
+  "afterSales": {
+    "outOfCoverage": "La compra está fuera del plazo de cobertura ({days} días; venció el {deadline}).",
+    "qtyExceeded": "La cantidad reclamada supera el máximo disponible para esta línea ({available}).",
+    "saleNotClaimable": "Solo se pueden abrir expedientes sobre ventas confirmadas y no anuladas."
   }
 }

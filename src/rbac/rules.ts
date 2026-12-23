@@ -258,4 +258,10 @@ export const MANUAL_RULES: RuleMap = {
   'Query.syncOperations': ['sync.operation.read', 'sync.operation.submit'],
   'Query.syncOperation': ['sync.operation.read', 'sync.operation.submit'],
   'Mutation.resolveSyncOperation': ['sync.operation.review'],
+
+  // After-sales / warranty claims (SC-01)
+  'Mutation.openWarrantyClaim': ANY_AUTHENTICATED,
+  'Query.myWarrantyClaims': ANY_AUTHENTICATED,
+  'Query.warrantyClaim': ANY_AUTHENTICATED,
+  'Query.warrantyClaims': ['aftersales.claim.read'],
 };

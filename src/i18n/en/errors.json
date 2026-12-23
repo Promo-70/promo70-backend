@@ -185,5 +185,10 @@
     "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
     "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
     "operationForbidden": "You do not have permission to perform this offline operation."
+  },
+  "afterSales": {
+    "outOfCoverage": "The purchase is outside the warranty coverage window ({days} days; expired on {deadline}).",
+    "qtyExceeded": "The claimed quantity exceeds the available quantity for this sale line ({available}).",
+    "saleNotClaimable": "Warranty claims can only be opened on confirmed, non-cancelled sales."
   }
 }
