@@ -50,6 +50,7 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'orders.dispatch.read',
   'orders.dispatch.update',
   'orders.order.cancel',
+  'sales.order.cancel',
   'audit.log.read',
   'sync.operation.submit',
   'sync.operation.read',

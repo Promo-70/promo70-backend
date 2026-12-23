@@ -17,6 +17,7 @@ const REASONS = {
   PURCHASE_IN: 'Entrada por compra',
   WARRANTY_CUSTODY: 'Custodia por devolución en garantía',
   SALE_OUT: 'Salida por venta',
+  SALE_CANCEL_RETURN: 'Reintegro por anulación de venta',
 } as const;
 
 const VIRTUAL = {
@@ -158,6 +159,49 @@ export class PrismaInventoryRepository implements InventoryRepository {
       select: { id: true },
     });
     return reason.id;
+  }
+
+  async saleOutgoingMoves(tx: Tx, saleId: bigint) {
+    const moves = await tx.stockMove.findMany({
+      where: {
+        picking: {
+          saleId,
+          pickingType: 'OUTGOING_SALE',
+          status: { not: 'CANCELLED' },
+        },
+        stockMoveAsReversesMove: { is: null },
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        productId: true,
+        sourceLocationId: true,
+        destLocationId: true,
+        doneQty: true,
+        unitCostUsd: true,
+        saleLineId: true,
+        stockMoveLines: {
+          orderBy: { id: 'asc' },
+          select: {
+            lotId: true,
+            sourceLocationId: true,
+            destLocationId: true,
+            condition: true,
+            qty: true,
+            scannedByCamera: true,
+          },
+        },
+      },
+    });
+    return moves.map(({ stockMoveLines, ...move }) => ({
+      ...move,
+      doneQty: move.doneQty.toString(),
+      unitCostUsd: move.unitCostUsd.toString(),
+      lines: stockMoveLines.map((line) => ({
+        ...line,
+        qty: line.qty.toString(),
+      })),
+    }));
   }
 
   async nextPickingSequence(tx: Tx): Promise<bigint> {

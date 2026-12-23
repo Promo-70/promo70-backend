@@ -194,3 +194,79 @@ export function caracasDay(at: Date): Date {
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()),
   );
 }
+
+/** Credit note number (NC), from the same sequence as the receipts. */
+export function creditNoteNumber(sequence: bigint): string {
+  return `NC-${sequence.toString().padStart(6, '0')}`;
+}
+
+export type AnnulDecision = 'ANNUL' | 'ALREADY_CANCELLED' | 'NOT_CONFIRMED';
+
+/**
+ * Whether a sale can be annulled (GC-10): only a CONFIRMED one. A cancelled one is returned as it
+ * is; a QUOTATION is cancelled with cancelQuote, not annulled.
+ */
+export function canAnnul(sale: { status: string }): AnnulDecision {
+  if (sale.status === 'CANCELLED') return 'ALREADY_CANCELLED';
+  return sale.status === 'CONFIRMED' ? 'ANNUL' : 'NOT_CONFIRMED';
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Input of an annulment: a reason (up to 500 characters) and the credit note's UUID. */
+export function annulmentInput(input: {
+  reason?: string | null;
+  creditNotePublicId?: string | null;
+}): { reason: string; creditNotePublicId: string } {
+  const reason = input.reason?.trim() ?? '';
+  if (!reason) throw validationError('reason', 'REQUIRED');
+  if (reason.length > 500) throw validationError('reason', 'INVALID');
+  const id = input.creditNotePublicId?.trim() ?? '';
+  if (!id) throw validationError('creditNotePublicId', 'REQUIRED');
+  if (!UUID.test(id)) throw validationError('creditNotePublicId', 'INVALID');
+  return { reason, creditNotePublicId: id.toLowerCase() };
+}
+
+export interface CreditLine {
+  productId: bigint;
+  qty: string;
+  unitPriceUsd: string;
+  subtotalUsd: string;
+  taxAmountUsd: string;
+  totalUsd: string;
+}
+
+/**
+ * Lines of a credit note for `amountUsd` of a receipt: the receipt's lines when it covers all of
+ * it, or each line's amounts in proportion (same quantity and unit price, the last line takes the
+ * rounding) when only part was collected. Never more than the receipt.
+ */
+export function creditNoteLines(
+  receipt: readonly CreditLine[],
+  receiptTotalUsd: string,
+  amountUsd: string,
+): { lines: CreditLine[]; totalUsd: string } {
+  const total = new Prisma.Decimal(receiptTotalUsd);
+  const amount = Prisma.Decimal.min(new Prisma.Decimal(amountUsd), total);
+  if (amount.gte(total) || total.lte(0))
+    return { lines: receipt.map((l) => ({ ...l })), totalUsd: total.toFixed(2) };
+  const factor = amount.div(total);
+  let left = amount;
+  const lines = receipt.map((line, index) => {
+    const last = index === receipt.length - 1;
+    const lineTotal = last
+      ? left
+      : new Prisma.Decimal(line.totalUsd).mul(factor).toDecimalPlaces(2);
+    left = left.minus(lineTotal);
+    const tax = new Prisma.Decimal(line.taxAmountUsd)
+      .mul(factor)
+      .toDecimalPlaces(2);
+    return {
+      ...line,
+      subtotalUsd: lineTotal.minus(tax).toFixed(2),
+      taxAmountUsd: tax.toFixed(2),
+      totalUsd: lineTotal.toFixed(2),
+    };
+  });
+  return { lines, totalUsd: amount.toFixed(2) };
+}

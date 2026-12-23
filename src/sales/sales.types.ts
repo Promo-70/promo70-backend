@@ -1,4 +1,5 @@
-import { Field, InputType } from '@nestjs/graphql';
+import { Field, InputType, ObjectType } from '@nestjs/graphql';
+import { Invoice, Sale } from '../graphql/generated/models.js';
 import { BigIntScalar } from '../graphql/scalars.js';
 
 // Fields are nullable in the schema and checked in the service, so a missing value
@@ -108,4 +109,39 @@ export class RegisterOrderPaymentInput {
     description: "Amount in the method's currency, above 0, up to 2 decimals",
   })
   amountOriginal?: string | null;
+}
+
+@InputType({
+  description:
+    'Annulment of a confirmed sale (GC-10). Fields are nullable here and checked in the service, so a missing one answers VAL-001 with its name',
+})
+export class CancelSaleInput {
+  @Field(() => String, { nullable: true })
+  salePublicId?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Required, up to 500 characters; kept on the sale and in the audit log',
+  })
+  reason?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'UUIDv7 made by the client for the credit note: repeating the call with it returns the same result',
+  })
+  creditNotePublicId?: string | null;
+}
+
+@ObjectType({ description: 'The annulled sale and the credit note issued for it' })
+export class CancelSalePayload {
+  @Field(() => Sale)
+  sale!: Sale;
+
+  @Field(() => Invoice, {
+    nullable: true,
+    description:
+      'NC for what was collected, at the rate of the receipt. Null when nothing was collected or the sale has no receipt (FC)',
+  })
+  creditNote!: Invoice | null;
 }

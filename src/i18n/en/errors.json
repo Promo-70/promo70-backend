@@ -159,7 +159,9 @@
     "notDraft": "The order is no longer a counter draft.",
     "insufficientStock": "Not enough stock in the till's warehouse for line {line}.",
     "sessionClosed": "The POS session is not open.",
-    "paymentMismatch": "The payments add up to {paid} USD and the total is {total} USD: they must be equal."
+    "paymentMismatch": "The payments add up to {paid} USD and the total is {total} USD: they must be equal.",
+    "notCancellable": "The sale cannot be annulled: it is {status}. A quotation is cancelled with cancelQuote.",
+    "creditNoteInUse": "That credit note identifier already belongs to another sale."
   },
   "orders": {
     "insufficientStock": "Not enough stock for line {line}.",

@@ -166,6 +166,8 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.createCounterOrder': ['sales.order.create'],
   'Mutation.registerOrderPayment': ['sales.payment.create'],
   'Mutation.confirmCounterOrder': ['sales.order.confirm'],
+  // Annulment of a confirmed sale (GC-10): supervisor only (RN-22)
+  'Mutation.cancelSale': ['sales.order.cancel'],
 
   // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
   // staff need orders.order.read to see all

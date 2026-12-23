@@ -5,6 +5,7 @@ import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
   type NewMove,
+  type OutgoingMove,
 } from './inventory.repository.js';
 
 /** Units reserved at one location. */
@@ -217,6 +218,63 @@ export class InventoryService {
       tx,
       items.map((i) => i.productId),
     );
+    return moveIdList;
+  }
+
+  /**
+   * Gives back the stock-out of an annulled sale (GC-10): one INCOMING_CANCELLATION picking with a
+   * move per outgoing move, each reversing it (reverses_move_id is unique, so a move is never
+   * reversed twice), and the units back on their original shelf, lot and condition. Returns the
+   * reversing move ids; empty when nothing left stock or it was already given back.
+   */
+  async returnSale(
+    tx: Tx,
+    sale: { saleId: bigint; orderNumber: string; userId: bigint },
+  ): Promise<bigint[]> {
+    const moves = await this.repo.saleOutgoingMoves(tx, sale.saleId);
+    if (!moves.length) return [];
+    const back = (line: OutgoingMove['lines'][number]) => ({
+      ...line,
+      sourceLocationId: line.destLocationId,
+      destLocationId: line.sourceLocationId,
+      scannedByCamera: false,
+    });
+    await this.receive(
+      tx,
+      moves.flatMap((move) =>
+        move.lines.map((line) => ({
+          productId: move.productId,
+          locationId: line.sourceLocationId,
+          lotId: line.lotId,
+          condition: line.condition,
+          qty: new Prisma.Decimal(line.qty),
+        })),
+      ),
+    );
+    const first = moves[0];
+    const { moveIdList } = await this.repo.createPicking(tx, {
+      pickingNumber: `ANU-${sale.orderNumber}`,
+      pickingType: 'INCOMING_CANCELLATION',
+      sourceLocationId: first.destLocationId,
+      destLocationId: first.sourceLocationId,
+      purchaseId: null,
+      warrantyClaimId: null,
+      saleId: sale.saleId,
+      reasonId: await this.repo.reasonId(tx, 'SALE_CANCEL_RETURN'),
+      createdBy: sale.userId,
+      moves: moves.map((move) => ({
+        productId: move.productId,
+        sourceLocationId: move.destLocationId,
+        destLocationId: move.sourceLocationId,
+        expectedQty: move.doneQty,
+        doneQty: move.doneQty,
+        unitCostUsd: move.unitCostUsd,
+        purchaseLineId: null,
+        saleLineId: move.saleLineId,
+        reversesMoveId: move.id,
+        lines: move.lines.map(back),
+      })),
+    });
     return moveIdList;
   }
 

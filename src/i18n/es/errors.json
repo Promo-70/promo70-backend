@@ -159,7 +159,9 @@
     "notDraft": "La orden ya no es un borrador de mostrador.",
     "insufficientStock": "No hay existencias suficientes en el almacén de la caja para la línea {line}.",
     "sessionClosed": "La sesión de caja no está abierta.",
-    "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales."
+    "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales.",
+    "notCancellable": "La venta no se puede anular: está {status}. Una cotización se cancela con cancelQuote.",
+    "creditNoteInUse": "Ese identificador de nota de crédito ya pertenece a otra venta."
   },
   "orders": {
     "insufficientStock": "No hay existencias suficientes para la línea {line}.",

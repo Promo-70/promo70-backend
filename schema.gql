@@ -267,6 +267,29 @@ type BusinessContact {
 }
 
 """
+Annulment of a confirmed sale (GC-10). Fields are nullable here and checked in the service, so a missing one answers VAL-001 with its name
+"""
+input CancelSaleInput {
+  """
+  UUIDv7 made by the client for the credit note: repeating the call with it returns the same result
+  """
+  creditNotePublicId: String
+
+  """Required, up to 500 characters; kept on the sale and in the audit log"""
+  reason: String
+  salePublicId: String
+}
+
+"""The annulled sale and the credit note issued for it"""
+type CancelSalePayload {
+  """
+  NC for what was collected, at the rate of the receipt. Null when nothing was collected or the sale has no receipt (FC)
+  """
+  creditNote: Invoice
+  sale: Sale!
+}
+
+"""
 Aplicación vehicular: cada combinación modelo + años + motor + transmisión + tracción + versión es un vehículo independiente (criterio de RockAuto y de la compatibilidad por pieza). No hay vehículo padre con variantes
 """
 type Car {
@@ -1274,6 +1297,11 @@ type Mutation {
   The business cancels an order not yet sent and without a verified payment, with a reason the customer sees in myOrder. Repeating it returns the cancelled order
   """
   cancelOrderByBusiness(publicId: String!, reason: String): Sale!
+
+  """
+  Annuls a confirmed sale with a reason: stock back through the inventory, reservations released, credit note for what was collected at the original rate, credit balance written off. All or nothing; repeating it returns the same result
+  """
+  cancelSale(input: CancelSaleInput!): CancelSalePayload!
 
   """The customer's explicit choice of a suggested part"""
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!

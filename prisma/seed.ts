@@ -683,6 +683,12 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Armar órdenes de venta de mostrador',
   },
   {
+    code: 'sales.order.cancel',
+    module: 'sales',
+    description:
+      'Anular ventas confirmadas: reintegro de existencias y nota de crédito (supervisor)',
+  },
+  {
     code: 'sales.order.confirm',
     module: 'sales',
     description: 'Confirmar ventas de mostrador: salida de existencias y comprobante',

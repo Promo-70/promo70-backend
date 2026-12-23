@@ -166,6 +166,31 @@ export class FakeInventoryRepository implements InventoryRepository {
     return Promise.resolve(code === 'PURCHASE_IN' ? 1n : 2n);
   }
 
+  saleOutgoingMoves(_tx: Tx, saleId: bigint) {
+    const reversed = new Set(
+      this.pickings.flatMap((p) =>
+        p.moves.flatMap((m) => (m.reversesMoveId ? [m.reversesMoveId] : [])),
+      ),
+    );
+    return Promise.resolve(
+      this.pickings
+        .filter((p) => p.pickingType === 'OUTGOING_SALE' && p.saleId === saleId)
+        .flatMap((p) =>
+          p.moves.map((m, i) => ({
+            id: p.id * 100n + BigInt(i),
+            productId: m.productId,
+            sourceLocationId: m.sourceLocationId,
+            destLocationId: m.destLocationId,
+            doneQty: m.doneQty,
+            unitCostUsd: m.unitCostUsd,
+            saleLineId: m.saleLineId ?? null,
+            lines: m.lines,
+          })),
+        )
+        .filter((m) => !reversed.has(m.id)),
+    );
+  }
+
   nextPickingSequence() {
     return Promise.resolve(++this.sequence);
   }
