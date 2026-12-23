@@ -675,6 +675,37 @@ input CreatePromotionInput {
   startDate: String!
 }
 
+"""
+Decision taken when a credit sale exceeds the customer credit limit (AF-01)
+"""
+enum CreditOverrideDecision {
+  EXTEND
+  REJECT
+}
+
+"""
+Explicit override decision when confirming a credit sale above the limit (AF-01)
+"""
+input CreditOverrideInput {
+  decision: CreditOverrideDecision!
+
+  """
+  Optional new credit limit in USD when decision = EXTEND (must cover balance + sale total; defaults to projected total)
+  """
+  newLimitUsd: String
+
+  """Mandatory reason recorded on Sale and AuditLog (RN-18)"""
+  reason: String
+}
+
+"""Summary of the customer active payment term (AF-01)"""
+type CreditPaymentTermSummary {
+  """Maximum daysDue across the term lines (determines dueDate)"""
+  maxDaysDue: Int!
+  name: String!
+  publicId: String!
+}
+
 type Currency {
   """USD (Principal), VES"""
   code: String!
@@ -747,6 +778,17 @@ enum CustomerCategory {
   FLEET
   PARTICULAR
   WORKSHOP_MECHANIC
+}
+
+"""
+Current credit limit, open balance, available credit, and payment term of a customer (AF-01)
+"""
+type CustomerCreditStatus {
+  availableCreditUsd: Decimal!
+  creditLimitUsd: Decimal!
+  currentBalanceUsd: Decimal!
+  partnerPublicId: String!
+  paymentTerm: CreditPaymentTermSummary
 }
 
 """
@@ -1269,9 +1311,9 @@ type Mutation {
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
   """
-  Confirms a counter order whose payments match its total: one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
+  Confirms a counter order (paid in full, or on credit when isCredit = true with optional creditOverride): one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
   """
-  confirmCounterOrder(publicId: String!): Sale!
+  confirmCounterOrder(creditOverride: CreditOverrideInput, isCredit: Boolean, publicId: String!): Sale!
 
   """
   A quotation in force becomes an order (pickup) with the quoted prices and rate, and its units are reserved. Expired: CONFLICT on validUntil with requote true
@@ -1548,6 +1590,11 @@ type Mutation {
   Runs the 20 control queries of the source and stores every result (RN-25)
   """
   runControlQueries(technicalSourceId: BigInt!): ControlRunResult!
+
+  """
+  Assigns or updates a customer credit limit and payment term, recording old/new values and reason in AuditLog (AF-01)
+  """
+  setCustomerCredit(input: SetCustomerCreditInput!): Partner!
 
   """
   Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
@@ -3424,6 +3471,11 @@ type Query {
 
   """Every control query run of the source, newest first"""
   controlQueryRuns(technicalSourceId: BigInt!): [ControlQueryRun!]!
+
+  """
+  Returns the customer credit limit, current balance, available credit, and active payment term (AF-01)
+  """
+  creditStatus(partnerPublicId: String!): CustomerCreditStatus!
   currencies(
     skip: Int
 
@@ -4494,6 +4546,23 @@ enum SalesChannel {
 type SearchMessage {
   code: String!
   text: String!
+}
+
+"""
+Assigns or updates a customer credit limit and payment term with audit reason (AF-01)
+"""
+input SetCustomerCreditInput {
+  """Non-negative USD amount (0 = no credit), up to 2 decimals"""
+  creditLimitUsd: String
+  partnerPublicId: String
+
+  """
+  Public UUID of the active PaymentTerm to assign; omit to keep current or null to clear
+  """
+  paymentTermPublicId: String
+
+  """Mandatory reason recorded in AuditLog (RN-18)"""
+  reason: String
 }
 
 type StockInventoryCount {

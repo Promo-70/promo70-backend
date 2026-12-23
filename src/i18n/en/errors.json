@@ -174,5 +174,10 @@
     "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
     "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
     "operationForbidden": "You do not have permission to perform this offline operation."
+  },
+  "credit": {
+    "limitExceeded": "The sale exceeds the customer's credit limit ({limitUsd} USD; current balance {balanceUsd} USD; excess {excessUsd} USD).",
+    "notACustomer": "Only customer partners can have credit settings.",
+    "noTerm": "The customer has no active payment term assigned for credit sales."
   }
 }

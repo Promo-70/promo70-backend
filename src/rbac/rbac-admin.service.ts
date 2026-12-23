@@ -62,6 +62,9 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'promotions.promotion.create',
   'promotions.promotion.update',
   'promotions.promotion.delete',
+  'credit.limit.update',
+  'credit.limit.override',
+  'credit.status.read',
 ] as const;
 
 @Injectable()

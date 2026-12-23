@@ -863,6 +863,27 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'sync',
     description: 'Acceso total al módulo de sincronización offline',
   },
+  // Credit rules (AF-01)
+  {
+    code: 'credit.limit.update',
+    module: 'credit',
+    description: 'Asignar y modificar límite de crédito y términos de pago de clientes',
+  },
+  {
+    code: 'credit.limit.override',
+    module: 'credit',
+    description: 'Autorizar ampliación o rechazo de crédito al superar el límite',
+  },
+  {
+    code: 'credit.status.read',
+    module: 'credit',
+    description: 'Consultar el estado de crédito de clientes',
+  },
+  {
+    code: 'credit.*',
+    module: 'credit',
+    description: 'Acceso total al módulo de crédito',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -910,6 +931,8 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.dispatch.update',
       // Offline sync queue (PL-01)
       'sync.*',
+      // Credit rules (AF-01)
+      'credit.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -962,6 +985,7 @@ const BASE_ROLES: ReadonlyArray<{
       // Offline sync queue (PL-01)
       'sync.operation.submit',
       'procedures.document.read',
+      'credit.status.read',
     ],
   },
   {
@@ -1011,6 +1035,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.pricing.priceList.read,
       P.pricing.priceListRule.read,
       'procedures.document.read',
+      'credit.status.read',
     ],
   },
   {

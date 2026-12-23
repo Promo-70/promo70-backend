@@ -1,0 +1,37 @@
+meta {
+  name: 02 Credit status
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query CreditStatus($partnerPublicId: String!) {
+    creditStatus(partnerPublicId: $partnerPublicId) {
+      partnerPublicId
+      creditLimitUsd
+      currentBalanceUsd
+      availableCreditUsd
+      paymentTerm {
+        publicId
+        name
+        maxDaysDue
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "partnerPublicId": "00000000-0000-0000-0000-000000000000"
+  }
+}

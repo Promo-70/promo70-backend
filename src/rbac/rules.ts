@@ -239,4 +239,8 @@ export const MANUAL_RULES: RuleMap = {
   'Query.syncOperations': ['sync.operation.read', 'sync.operation.submit'],
   'Query.syncOperation': ['sync.operation.read', 'sync.operation.submit'],
   'Mutation.resolveSyncOperation': ['sync.operation.review'],
+
+  // Credit rules (AF-01)
+  'Mutation.setCustomerCredit': ['credit.limit.update'],
+  'Query.creditStatus': ['credit.status.read'],
 };

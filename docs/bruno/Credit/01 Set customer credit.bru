@@ -1,0 +1,38 @@
+meta {
+  name: 01 Set customer credit
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SetCustomerCredit($input: SetCustomerCreditInput!) {
+    setCustomerCredit(input: $input) {
+      publicId
+      name
+      creditLimitUsd
+      currentBalanceUsd
+      paymentTermId
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "partnerPublicId": "00000000-0000-0000-0000-000000000000",
+      "creditLimitUsd": "500.00",
+      "paymentTermPublicId": null,
+      "reason": "Asignación inicial de límite de crédito"
+    }
+  }
+}

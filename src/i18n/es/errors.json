@@ -174,5 +174,10 @@
     "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
     "notApplicable": "Este tipo de operación todavía no se puede aplicar: solo se puede descartar.",
     "operationForbidden": "No tienes permiso para realizar esta operación offline."
+  },
+  "credit": {
+    "limitExceeded": "La venta supera el límite de crédito del cliente ({limitUsd} USD; saldo actual {balanceUsd} USD; exceso {excessUsd} USD).",
+    "notACustomer": "Solo los partners de tipo cliente admiten configuración de crédito.",
+    "noTerm": "El cliente no tiene una condición de pago activa asignada para ventas a crédito."
   }
 }
