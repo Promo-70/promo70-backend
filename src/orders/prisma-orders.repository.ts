@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { lockRow } from '../common/audit.js';
 import type { Tx } from '../common/transaction.js';
-import type { FulfillmentStatus, Prisma } from '../generated/prisma/client.js';
+import type {
+  FulfillmentStatus,
+  PaymentStatus,
+  Prisma,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   FulfillmentChange,
@@ -9,6 +13,7 @@ import type {
   PurchasedProduct,
   NewPayment,
   NewReservation,
+  OrderCancellation,
   OrderFilter,
   OrdersRepository,
   OrderWithLines,
@@ -161,6 +166,41 @@ export class PrismaOrdersRepository implements OrdersRepository {
        ORDER BY min(r.expires_at)
        LIMIT ${limit}`;
     return rows.map((r) => r.id);
+  }
+
+  lockPayments(tx: Tx, saleId: bigint) {
+    return tx.$queryRaw<Array<{ id: bigint; status: PaymentStatus }>>`
+      SELECT p.id, p.status FROM "Payment" p
+      JOIN "PaymentPartial" pp ON pp.payment_id = p.id
+      WHERE pp.sale_id = ${saleId}
+      ORDER BY p.id
+      FOR UPDATE OF p`;
+  }
+
+  async rejectReportedPayments(
+    tx: Tx,
+    saleId: bigint,
+    reason: string,
+    now: Date,
+  ) {
+    const { count } = await tx.payment.updateMany({
+      where: { status: 'REPORTED', paymentPartials: { some: { saleId } } },
+      data: { status: 'REJECTED', rejectionReason: reason, updatedAt: now },
+    });
+    return count;
+  }
+
+  async cancel(tx: Tx, id: bigint, data: OrderCancellation) {
+    const { count } = await tx.sale.updateMany({
+      where: { id, status: 'CONFIRMED', fulfillmentStatus: 'RECEIVED' },
+      data: {
+        ...data,
+        status: 'CANCELLED',
+        fulfillmentStatus: 'CANCELLED',
+        updatedAt: data.cancelledAt,
+      },
+    });
+    return count === 1;
   }
 
   async hasVerifiedPayment(tx: Tx, saleId: bigint) {

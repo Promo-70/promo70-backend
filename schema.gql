@@ -1265,6 +1265,16 @@ type Mutation {
   """
   assignRole(roleCode: String!, userId: BigInt!): UserRole!
 
+  """
+  The customer cancels their own order while no payment is verified: reservation released, reported payment rejected. A verified payment answers CONFLICT (ask the business to void it). Repeating it returns the cancelled order
+  """
+  cancelMyOrder(publicId: String!): OrderStatusView!
+
+  """
+  The business cancels an order not yet sent and without a verified payment, with a reason the customer sees in myOrder. Repeating it returns the cancelled order
+  """
+  cancelOrderByBusiness(publicId: String!, reason: String): Sale!
+
   """The customer's explicit choice of a suggested part"""
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
@@ -2387,6 +2397,7 @@ enum PickingStatus {
 }
 
 enum PickingType {
+  INCOMING_CANCELLATION
   INCOMING_PURCHASE
   INCOMING_RETURN
   INTERNAL_TRANSFER

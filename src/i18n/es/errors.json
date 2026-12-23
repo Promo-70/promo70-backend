@@ -167,7 +167,11 @@
     "reservationReleased": "La reserva del pedido se liberó (venció o se rechazó el pago): haz un pedido nuevo.",
     "nothingReserved": "El pedido no tiene reservas activas para despachar.",
     "invalidTransition": "El pedido no puede pasar de {from} a {to}.",
-    "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar."
+    "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar.",
+    "notCancellable": "El pedido ya no se puede cancelar: está {status}.",
+    "paymentVerifiedRequestVoid": "Tu pedido tiene un pago verificado: solicita la anulación al negocio.{contact}",
+    "paymentVerified": "El pedido tiene un pago verificado: anúlalo como venta (cancelSale).",
+    "contact": "Contacto: {contact}."
   },
   "sync": {
     "foreignPublicId": "Ese identificador de operación pertenece a otro usuario.",

@@ -708,6 +708,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Marcar pedidos como enviados o entregados',
   },
   {
+    code: 'orders.order.cancel',
+    module: 'orders',
+    description: 'Cancelar pedidos en línea sin pago verificado, con motivo',
+  },
+  {
     code: 'imports.batch.read',
     module: 'imports',
     description: 'Ver cargas de importación y sus errores',
@@ -906,8 +911,9 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.approve',
       'imports.partners.create',
       'promotions.*',
-      // Order fulfillment (GC-07)
+      // Order fulfillment (GC-07) and cancellation (GC-09)
       'orders.dispatch.update',
+      'orders.order.cancel',
       // Offline sync queue (PL-01)
       'sync.*',
       // Procedures & training (TH-01 / TH-02)

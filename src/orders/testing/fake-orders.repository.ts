@@ -12,6 +12,7 @@ import type {
   PurchasedProduct,
   NewPayment,
   NewReservation,
+  OrderCancellation,
   OrderFilter,
   OrdersRepository,
   OrderWithLines,
@@ -236,6 +237,39 @@ export class FakeOrdersRepository implements OrdersRepository {
         .map((r) => r.saleId),
     );
     return Promise.resolve([...ids].slice(0, limit));
+  }
+
+  lockPayments(_tx: Tx, saleId: bigint) {
+    return Promise.resolve(
+      this.paid
+        .filter((p) => p.saleIds.includes(saleId))
+        .map((p) => ({ id: p.id, status: p.status })),
+    );
+  }
+
+  rejectReportedPayments(_tx: Tx, saleId: bigint, reason: string) {
+    let changed = 0;
+    for (const p of this.paid)
+      if (p.status === 'REPORTED' && p.saleIds.includes(saleId)) {
+        Object.assign(p, { status: 'REJECTED', rejectionReason: reason });
+        changed++;
+      }
+    return Promise.resolve(changed);
+  }
+
+  cancel(_tx: Tx, id: bigint, data: OrderCancellation) {
+    const sale = this.sales.find((x) => x.id === id);
+    if (
+      !sale ||
+      sale.status !== 'CONFIRMED' ||
+      sale.fulfillmentStatus !== 'RECEIVED'
+    )
+      return Promise.resolve(false);
+    Object.assign(sale, data, {
+      status: 'CANCELLED',
+      fulfillmentStatus: 'CANCELLED',
+    });
+    return Promise.resolve(true);
   }
 
   hasVerifiedPayment(_tx: Tx, saleId: bigint) {

@@ -187,6 +187,9 @@ export const MANUAL_RULES: RuleMap = {
   'Query.ordersToDispatch': ['orders.dispatch.read'],
   'Mutation.markOrderSent': ['orders.dispatch.update'],
   'Mutation.markOrderDelivered': ['orders.dispatch.update'],
+  // Order cancellation (GC-09): the customer their own order, the business any with a reason
+  'Mutation.cancelMyOrder': ANY_AUTHENTICATED,
+  'Mutation.cancelOrderByBusiness': ['orders.order.cancel'],
 
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
