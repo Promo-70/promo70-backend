@@ -11,5 +11,10 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Agent worktrees carry copies of the specs.
+    exclude: ['**/node_modules/**', '**/.claude/**'],
+    // Every spec boots AppModule and seeds rows on the shared Dev database, which can take longer
+    // than the 10 s default; specs that need more pass their own timeout.
+    hookTimeout: 120_000,
   },
 });
