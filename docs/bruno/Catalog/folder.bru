@@ -14,7 +14,8 @@ docs {
 
   - Reads (`productCategories`, `products`, links): `catalog.<entity>.read`. VENDEDOR and ALMACENISTA read the whole catalog; CAJERO reads products and categories.
   - Writes: `catalog.<entity>.create|update|delete` (role CATALOGO, GERENTE or ADMIN). Without the permission: `FORBIDDEN`; without a token: `UNAUTHENTICATED`.
-  - `Product.costUsd` needs `pricing.cost.read` (null otherwise).
+  - `Product.costUsd` and `Product.costVes` need `pricing.cost.read` (null otherwise).
+  - `Product.priceVes` and `Product.costVes` are the bolívar amounts: the USD value × the rate in force when the query runs, 2 decimals. They are not stored, so a new rate changes them at once. Null while no rate is registered.
 
   ## Change history
 

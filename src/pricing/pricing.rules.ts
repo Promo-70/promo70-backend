@@ -128,8 +128,16 @@ export function listPriceDetail(input: ListPriceInput): { price: Prisma.Decimal;
   return { price: adjust(base, input.list.defaultAdjustmentPct), rule: null };
 }
 
+/** The only USD to VES conversion (GC-02): ves = usd × rate, 2 decimals, ROUND_HALF_UP. */
+export function usdToVes(
+  usd: Prisma.Decimal | string,
+  rate: Prisma.Decimal | string,
+): string {
+  return money(new Prisma.Decimal(usd).mul(rate)).toFixed(2);
+}
+
 /**
- * The only USD to VES conversion (GC-02): ves = usd × rate, 2 decimals, ROUND_HALF_UP.
+ * Price shown to customers in both currencies, converted with usdToVes.
  * No price (0 or less): no amounts and quoteRequired. No rate: USD only; no rate is made up.
  */
 export function toQuote(
@@ -149,7 +157,7 @@ export function toQuote(
   }
   return {
     usd: money(price).toFixed(2),
-    ves: rate ? money(price.mul(rate.value)).toFixed(2) : null,
+    ves: rate ? usdToVes(price, rate.value) : null,
     rateValue: rate ? new Prisma.Decimal(rate.value).toFixed(6) : null,
     rateDate: rate?.effectiveDate ?? null,
     quoteRequired: false,

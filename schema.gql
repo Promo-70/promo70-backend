@@ -2855,6 +2855,11 @@ type Product {
 
   """Oculto al público (RN-19)"""
   costUsd: Decimal
+
+  """
+  Cost in VES: costUsd × the rate in force now, 2 decimals. Needs pricing.cost.read; null without a rate
+  """
+  costVes: Decimal
   createdAt: DateTime!
   description: String
 
@@ -2881,6 +2886,11 @@ type Product {
 
   """Precio de lista en USD"""
   priceUsd: Decimal!
+
+  """
+  List price in VES: priceUsd × the rate in force now, 2 decimals. Null without a rate
+  """
+  priceVes: Decimal
   productAlternateCodes(skip: Int, take: Int): [ProductAlternateCode!]!
   productCompatibilities(skip: Int, take: Int): [ProductCompatibility!]!
   productEquivalencesAsEquivalentProduct(skip: Int, take: Int): [ProductEquivalence!]!

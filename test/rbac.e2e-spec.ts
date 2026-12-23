@@ -5,6 +5,7 @@ import { GraphQLSchemaHost } from '@nestjs/graphql';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { usdToVes } from './../src/pricing/pricing.rules.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { findUncoveredRootCoordinates } from './../src/rbac/rbac.audit.js';
 import { isPublicCoordinate } from './../src/rbac/public-routes.js';
@@ -242,23 +243,32 @@ describe('RBAC seeded base roles (e2e, real DB)', { timeout: 120_000 }, () => {
     }
   });
 
-  it('masks Product.costUsd for VENDEDOR and shows it to ADMIN, reusing cache once per request', async () => {
+  it('masks Product.costUsd and costVes for VENDEDOR and shows them to ADMIN, reusing cache once per request', async () => {
     const rbac = app.get(RbacService);
     const loadSpy = vi.spyOn(rbac, 'loadUserPermissions');
 
-    const vendorRes = await gql(`{ products(take: 3) { id name costUsd } }`, vendedorToken);
+    const vendorRes = await gql(`{ products(take: 3) { id name costUsd costVes } }`, vendedorToken);
     expect(vendorRes.errors).toBeUndefined();
     expect(vendorRes.data!.products.length).toBeGreaterThan(0);
     for (const p of vendorRes.data!.products) {
       expect(p.name).toBeTruthy();
       expect(p.costUsd).toBeNull();
+      expect(p.costVes).toBeNull();
     }
     expect(loadSpy).toHaveBeenCalledTimes(1);
     loadSpy.mockRestore();
 
-    const adminRes = await gql(`{ products(take: 1) { id name costUsd } }`, adminToken);
+    const adminRes = await gql(
+      `{ currentRate { rateValue } products(take: 1) { id name priceUsd costUsd priceVes costVes } }`,
+      adminToken,
+    );
     expect(adminRes.errors).toBeUndefined();
-    expect(adminRes.data!.products[0].costUsd).not.toBeNull();
+    const product = adminRes.data!.products[0];
+    expect(product.costUsd).not.toBeNull();
+    // Bolivar amounts: USD × the rate in force, 2 decimals; null while no rate exists
+    const rate = adminRes.data!.currentRate?.rateValue;
+    expect(product.priceVes).toBe(rate ? usdToVes(product.priceUsd, rate) : null);
+    expect(product.costVes).toBe(rate ? usdToVes(product.costUsd, rate) : null);
   });
 
   it('rejects assigning an inactive role, which would grant nothing', async () => {

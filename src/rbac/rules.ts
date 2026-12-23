@@ -69,6 +69,7 @@ export const MANUAL_RULES: RuleMap = {
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
+  'Product.costVes': ['pricing.cost.read'],
   'StockMove.unitCostUsd': ['pricing.cost.read'],
   'StockLayer.unitCostUsd': ['pricing.cost.read'],
   'PurchaseLine.unitCostUsd': ['pricing.cost.read'],
