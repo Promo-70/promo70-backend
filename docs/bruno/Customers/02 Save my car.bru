@@ -1,0 +1,39 @@
+meta {
+  name: Save my car
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SaveMyCar($input: SaveMyCarInput!) {
+    saveMyCar(input: $input) {
+      publicId
+      carId
+      licensePlate
+      vin
+      alias
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "carId": "1",
+      "licensePlate": "AB123CD",
+      "vin": "1HGCM82633A004352",
+      "alias": "Corolla Blanco"
+    }
+  }
+}

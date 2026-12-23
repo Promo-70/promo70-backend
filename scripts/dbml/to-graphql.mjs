@@ -34,6 +34,7 @@ const MODULE_OWNED = new Set([
   'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
   'Promotion', 'PromotionLine', // src/promotions (SC-03)
   'WarrantyClaim', // src/after-sales (SC-01 / SC-02)
+  'ClientCar', // src/customers (SC-04)
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
@@ -45,6 +46,7 @@ const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
   'WarrantyClaim', // aftersales.claim.* (SC-01 / SC-02)
+  'ClientCar', // customers.profile.read / customers.car.manage.own (SC-04)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
@@ -57,6 +59,7 @@ const OWN_READ_PERMISSION = {
   StockInventoryCount: 'inventory.count.read',
   StockInventoryCountLine: 'inventory.count.read',
   WarrantyClaim: 'aftersales.claim.read',
+  ClientCar: 'customers.profile.read',
 };
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.

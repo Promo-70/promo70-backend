@@ -152,9 +152,45 @@ describe(
       });
       custodyLocationId = custodyLoc.id;
 
-      const product = await prisma.product.findFirstOrThrow({
+      const baseProduct = await prisma.product.findFirstOrThrow({
         where: { isActive: true },
-        select: { id: true },
+        select: {
+          categoryId: true,
+          unitMeasureId: true,
+          manufacturerId: true,
+        },
+      });
+      const sellableLoc = await prisma.stockLocation.create({
+        data: {
+          warehouseId: warehouse.id,
+          code: `SELL-AS2-${s}`,
+          name: 'Estante Vendible Test',
+          locationType: 'INTERNAL',
+          isSellable: true,
+        },
+      });
+      const product = await prisma.product.create({
+        data: {
+          categoryId: baseProduct.categoryId,
+          unitMeasureId: baseProduct.unitMeasureId,
+          manufacturerId: baseProduct.manufacturerId,
+          oemCode: `OEM-AS2-${s}`,
+          internalSku: `SKU-AS2-${s}`,
+          name: `Producto SC-02 ${s}`,
+          priceUsd: '50.00',
+          costUsd: '25.00',
+          qtyAvailable: '5.000',
+          qtyInCustody: '0.000',
+        },
+      });
+      await prisma.stockQuant.create({
+        data: {
+          productId: product.id,
+          locationId: sellableLoc.id,
+          condition: 'AVAILABLE',
+          qtyOnHand: '5.000',
+          qtyReserved: '0.000',
+        },
       });
       productId = product.id;
 

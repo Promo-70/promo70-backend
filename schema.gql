@@ -523,45 +523,6 @@ type ClientCar {
   vin: String
 }
 
-input ClientCarCreateInput {
-  """Ej: Camioneta del taller, Corolla Blanco"""
-  alias: String
-  carId: BigInt!
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  vin: String
-}
-
-input ClientCarUpdateInput {
-  alias: String
-  carId: BigInt
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt
-  vin: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input ClientCarWhereInput {
-  alias: String
-  carId: BigInt
-  createdAt: DateTime
-  id: BigInt
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt
-  publicId: String
-  updatedAt: DateTime
-  vin: String
-}
-
 """
 VEHICLE: fits that variant; ENGINE: fits its engine; UNIVERSAL: fits any vehicle
 """
@@ -803,6 +764,31 @@ enum CustomerCategory {
   FLEET
   PARTICULAR
   WORKSHOP_MECHANIC
+}
+
+"""
+Consolidated customer profile with vehicles, paginated purchase history, and warranty claims (SC-04)
+"""
+type CustomerProfile {
+  """Active vehicles saved by the customer"""
+  cars: [ClientCar!]!
+
+  """Paginated warranty claims of the customer (SC-04 RF-01)"""
+  claims(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [WarrantyClaim!]!
+  partner: Partner!
+
+  """Paginated purchase history of the customer (SC-04 RF-01)"""
+  purchases(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
 }
 
 """
@@ -1373,7 +1359,6 @@ type Mutation {
   createCarBrand(data: CarBrandCreateInput!): CarBrand!
   createCarModel(data: CarModelCreateInput!): CarModel!
   createCategoryUnitMeasure(data: CategoryUnitMeasureCreateInput!): CategoryUnitMeasure!
-  createClientCar(data: ClientCarCreateInput!): ClientCar!
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
 
   """
@@ -1431,11 +1416,15 @@ type Mutation {
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
   createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
+
+  """
+  Deactivates (isActive = false) a vehicle owned by the signed-in customer without deleting it (SC-04 RF-02)
+  """
+  deactivateMyCar(publicId: String!): ClientCar!
   deleteCar(id: BigInt!): Car!
   deleteCarBrand(id: BigInt!): CarBrand!
   deleteCarModel(id: BigInt!): CarModel!
   deleteCategoryUnitMeasure(id: BigInt!): CategoryUnitMeasure!
-  deleteClientCar(id: BigInt!): ClientCar!
   deleteControlQuery(id: BigInt!): ControlQuery!
   deleteCurrency(id: BigInt!): Currency!
   deleteEngine(id: BigInt!): Engine!
@@ -1679,6 +1668,11 @@ type Mutation {
   runControlQueries(technicalSourceId: BigInt!): ControlRunResult!
 
   """
+  Saves a vehicle for the signed-in customer; usable as filter in searchByVehicle (SC-04 RF-02)
+  """
+  saveMyCar(input: SaveMyCarInput!): ClientCar!
+
+  """
   Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
   """
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
@@ -1706,12 +1700,14 @@ type Mutation {
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
   updateCarModel(data: CarModelUpdateInput!, id: BigInt!): CarModel!
   updateCategoryUnitMeasure(data: CategoryUnitMeasureUpdateInput!, id: BigInt!): CategoryUnitMeasure!
-  updateClientCar(data: ClientCarUpdateInput!, id: BigInt!): ClientCar!
   updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
   updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
   updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
   updateManufacturer(data: ManufacturerUpdateInput!, id: BigInt!): Manufacturer!
+
+  """Updates a vehicle owned by the signed-in customer (SC-04 RF-02)"""
+  updateMyCar(input: UpdateMyCarInput!, publicId: String!): ClientCar!
 
   """
   The signed-in user edits their own contact data, tax id and marketing consent. Audited
@@ -3646,15 +3642,6 @@ type Query {
     where: CategoryUnitMeasureWhereInput
   ): [CategoryUnitMeasure!]!
   categoryUnitMeasuresCount(where: CategoryUnitMeasureWhereInput): Int!
-  clientCar(id: BigInt!): ClientCar
-  clientCars(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: ClientCarWhereInput
-  ): [ClientCar!]!
-  clientCarsCount(where: ClientCarWhereInput): Int!
   controlQueries(
     skip: Int
 
@@ -3679,6 +3666,11 @@ type Query {
 
   """Public. Rate in force now; null until one is registered"""
   currentRate: CurrentRate
+
+  """
+  Consolidated profile of a customer by publicId (staff with customers.profile.read, or the customer themselves, SC-04)
+  """
+  customerProfile(publicId: String!): CustomerProfile!
   engine(id: BigInt!): Engine
   engines(
     skip: Int
@@ -3764,6 +3756,11 @@ type Query {
 
   """Effective permissions of the signed-in user with wildcards expanded"""
   myPermissions: [String!]!
+
+  """
+  Consolidated profile of the signed-in customer: data, active vehicles, purchases, and claims (SC-04)
+  """
+  myProfile: CustomerProfile!
 
   """
   Products the signed-in customer bought before, most recent first. Prices are not kept: price them again with orderDraft
@@ -4793,6 +4790,24 @@ enum SalesChannel {
   WEB
 }
 
+"""Registers a new vehicle for the signed-in customer (SC-04 RF-02)"""
+input SaveMyCarInput {
+  """
+  Optional friendly alias, e.g. "Corolla Blanco"
+  """
+  alias: String
+
+  """Catalog Car.id (used directly as filter in searchByVehicle)"""
+  carId: BigInt
+
+  """Optional license plate (normalized to uppercase without spaces)"""
+  licensePlate: String
+  notes: String
+
+  """Optional VIN (normalized to uppercase without spaces)"""
+  vin: String
+}
+
 """Empty state message (search.empty)"""
 type SearchMessage {
   code: String!
@@ -5484,6 +5499,15 @@ input UnitMeasureWhereInput {
   name: String
   publicId: String
   type: UnitMeasureType
+}
+
+"""Updates a vehicle owned by the signed-in customer (SC-04 RF-02)"""
+input UpdateMyCarInput {
+  alias: String
+  carId: BigInt
+  licensePlate: String
+  notes: String
+  vin: String
 }
 
 input UpdatePromotionInput {

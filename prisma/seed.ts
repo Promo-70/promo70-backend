@@ -931,6 +931,22 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'aftersales',
     description: 'Acceso total al módulo de postventa y garantías',
   },
+  // Customer profile & vehicles (SC-04)
+  {
+    code: 'customers.profile.read',
+    module: 'customers',
+    description: 'Consultar la ficha consolidada, vehículos e historial de clientes',
+  },
+  {
+    code: 'customers.car.manage.own',
+    module: 'customers',
+    description: 'Gestionar los vehículos propios del cliente',
+  },
+  {
+    code: 'customers.*',
+    module: 'customers',
+    description: 'Acceso total al módulo de ficha de clientes',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -979,8 +995,10 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.cancel',
       // Offline sync queue (PL-01)
       'sync.*',
-      // After-sales (SC-01)
+      // After-sales (SC-01, SC-02)
       'aftersales.*',
+      // Customer profiles (SC-04)
+      'customers.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -1023,6 +1041,7 @@ const BASE_ROLES: ReadonlyArray<{
       'promotions.promotion.read',
       'aftersales.claim.read',
       'aftersales.claim.create',
+      'customers.profile.read',
       P.assistant.assistantQuery.read,
       P.assistant.assistantQuery.create,
       P.finance.currency.read,
@@ -1074,6 +1093,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.sale.read,
       P.sales.saleLine.read,
       P.partners.partner.read,
+      'customers.profile.read',
       P.finance.currency.read,
       P.finance.rate.read,
       P.finance.paymentMethod.read,

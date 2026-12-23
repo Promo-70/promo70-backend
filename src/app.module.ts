@@ -8,6 +8,7 @@ import { I18nModule } from '@nestjs/i18n';
 import { StorageModule } from '@nestjs/storage';
 import { join } from 'node:path';
 import { AfterSalesModule } from './after-sales/after-sales.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
@@ -90,6 +91,7 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     ProceduresModule,
     PromotionsModule,
     AfterSalesModule,
+    CustomersModule,
     HealthModule,
   ],
   controllers: [AppController],

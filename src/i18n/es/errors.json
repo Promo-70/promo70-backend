@@ -193,5 +193,9 @@
     "invalidTransition": "El expediente no puede pasar de {from} a {to}.",
     "alreadyResolved": "El expediente ya fue cerrado y no admite cambios.",
     "missingOriginalReceipt": "La venta original no tiene comprobante (FC) emitido para generar la nota de crédito."
+  },
+  "customers": {
+    "plateTaken": "Ya tienes un vehículo activo registrado con esa placa.",
+    "profileForbidden": "No tienes permiso para consultar la ficha de este cliente."
   }
 }

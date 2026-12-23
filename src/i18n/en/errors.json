@@ -193,5 +193,9 @@
     "invalidTransition": "The warranty claim cannot transition from {from} to {to}.",
     "alreadyResolved": "The warranty claim is already closed and cannot be modified.",
     "missingOriginalReceipt": "The original sale has no receipt (FC) issued to generate a credit note."
+  },
+  "customers": {
+    "plateTaken": "You already have an active vehicle registered with that license plate.",
+    "profileForbidden": "You do not have permission to view this customer's profile."
   }
 }

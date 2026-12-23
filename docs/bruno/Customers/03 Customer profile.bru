@@ -1,0 +1,55 @@
+meta {
+  name: Customer profile
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query CustomerProfile($publicId: String!) {
+    customerProfile(publicId: $publicId) {
+      partner {
+        publicId
+        name
+        taxId
+        customerCategory
+        creditLimitUsd
+        currentBalanceUsd
+      }
+      cars {
+        publicId
+        carId
+        licensePlate
+        alias
+      }
+      purchases(skip: 0, take: 20) {
+        publicId
+        orderNumber
+        status
+        totalUsd
+        createdAt
+      }
+      claims(skip: 0, take: 20) {
+        publicId
+        claimNumber
+        status
+        statusLabel
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "01950000-0000-7000-8000-000000000011"
+  }
+}

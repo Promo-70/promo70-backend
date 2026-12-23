@@ -1,0 +1,49 @@
+meta {
+  name: My profile
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyProfile {
+    myProfile {
+      partner {
+        publicId
+        name
+        email
+        customerCategory
+      }
+      cars {
+        publicId
+        carId
+        licensePlate
+        vin
+        alias
+        isActive
+      }
+      purchases(skip: 0, take: 20) {
+        publicId
+        orderNumber
+        status
+        totalUsd
+        createdAt
+      }
+      claims(skip: 0, take: 20) {
+        publicId
+        claimNumber
+        status
+        statusLabel
+      }
+    }
+  }
+}

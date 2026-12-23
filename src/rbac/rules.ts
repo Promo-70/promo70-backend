@@ -267,4 +267,11 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.receiveWarrantyItem': ['aftersales.claim.receive'],
   'Mutation.evaluateWarrantyClaim': ['aftersales.claim.evaluate'],
   'Mutation.resolveWarrantyClaim': ['aftersales.claim.resolve'],
+
+  // Customer profile & vehicles (SC-04)
+  'Query.myProfile': ANY_AUTHENTICATED,
+  'Query.customerProfile': ANY_AUTHENTICATED,
+  'Mutation.saveMyCar': ANY_AUTHENTICATED,
+  'Mutation.updateMyCar': ANY_AUTHENTICATED,
+  'Mutation.deactivateMyCar': ANY_AUTHENTICATED,
 };
