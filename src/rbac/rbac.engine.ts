@@ -4,7 +4,7 @@ import type { FieldMiddleware, MiddlewareContext, NextFn } from '@nestjs/graphql
 import { t } from '@nestjs/i18n';
 import { GraphQLError, isNonNullType, type GraphQLOutputType } from 'graphql';
 import '../i18n/translations.js';
-import { GENERATED_RULES } from './generated/rules.js';
+import { GENERATED_FIELD_RULES, GENERATED_RULES } from './generated/rules.js';
 import { isPublicCoordinate, PUBLIC_COORDINATES } from './public-routes.js';
 import { RbacService } from './rbac.service.js';
 import { ANY_AUTHENTICATED, mergeRules, type RbacContext, type RuleTarget } from './rbac.types.js';
@@ -20,7 +20,7 @@ export class RbacEngine {
     private readonly rbac: RbacService,
     config: ConfigService,
   ) {
-    this.rules = mergeRules(GENERATED_RULES, MANUAL_RULES, PUBLIC_COORDINATES);
+    this.rules = mergeRules(GENERATED_RULES, MANUAL_RULES, PUBLIC_COORDINATES, GENERATED_FIELD_RULES);
     this.isProduction = config.get<string>('NODE_ENV') === 'production';
   }
 
