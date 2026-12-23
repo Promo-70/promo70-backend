@@ -18,6 +18,45 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.grantPermission': ['rbac.manage'],
   'Mutation.revokePermission': ['rbac.manage'],
 
+  // Procedures & internal cases (TH-01 / TH-02)
+  'Query.procedureDocuments': ['procedures.document.read'],
+  'Query.procedureDocument': ['procedures.document.read'],
+  'Query.askProcedureAssistant': ['procedures.document.read'],
+  'Query.procedureDocumentHistory': ['procedures.document.manage'],
+  'Mutation.publishProcedureDocument': ['procedures.document.publish'],
+  'Mutation.recordSupervisedPractice': ['procedures.practice.record'],
+  'Query.supervisedPractices': [
+    'procedures.document.read',
+    'procedures.practice.read',
+  ],
+  // Generated relation fields that reach procedure data bypass the role filter of the module's
+  // queries, so they are limited to the roles that already see every document/practice.
+  'User.procedureDocuments': ['procedures.document.manage'],
+  'Role.procedureRoleAccesses': ['procedures.document.manage'],
+  'KnowledgeChunk.procedureDocument': ['procedures.document.manage'],
+  'ProcedureRoleAccess.procedureDocument': ['procedures.document.manage'],
+  'SupervisedPractice.procedureDocument': ['procedures.document.manage'],
+  'ProcedureDocument.replacesDocument': ['procedures.document.manage'],
+  'ProcedureDocument.procedureDocumentsAsReplacesDocument': [
+    'procedures.document.manage',
+  ],
+  'ProcedureDocument.procedureRoleAccesses': ['procedures.document.manage'],
+  'ProcedureDocument.knowledgeChunks': ['procedures.document.manage'],
+  'ProcedureDocument.supervisedPractices': ['procedures.practice.read'],
+  'User.supervisedPracticesAsTraineeUser': ['procedures.practice.read'],
+  'User.supervisedPracticesAsSupervisorUser': ['procedures.practice.read'],
+  // Promotions & marketing contact consent (SC-03)
+  'Query.myMarketingConsent': ANY_AUTHENTICATED,
+  'Mutation.setMarketingConsent': ANY_AUTHENTICATED,
+  'Query.promotions': ['promotions.promotion.read'],
+  'Query.promotion': ['promotions.promotion.read'],
+  'Mutation.createPromotion': ['promotions.promotion.create'],
+  'Mutation.updatePromotion': ['promotions.promotion.update'],
+  'Mutation.withdrawPromotion': ['promotions.promotion.update'],
+  'Mutation.addPromotionLine': ['promotions.promotion.update'],
+  'Mutation.updatePromotionLine': ['promotions.promotion.update'],
+  'Mutation.removePromotionLine': ['promotions.promotion.delete'],
+
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
   'StockMove.unitCostUsd': ['pricing.cost.read'],

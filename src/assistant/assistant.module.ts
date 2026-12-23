@@ -18,5 +18,6 @@ import { PrismaAssistantRepository } from './prisma-assistant.repository.js';
     { provide: ASSISTANT_GATEWAY, useClass: NullAssistantGateway },
     { provide: ASSISTANT_REPOSITORY, useClass: PrismaAssistantRepository },
   ],
+  exports: [ASSISTANT_GATEWAY],
 })
 export class AssistantModule {}

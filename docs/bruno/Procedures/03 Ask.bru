@@ -1,0 +1,53 @@
+meta {
+  name: Ask
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query AskProcedureAssistant($text: String!) {
+    askProcedureAssistant(text: $text) {
+      queryPublicId
+      status
+      answer
+      message
+      citations {
+        documentId
+        documentPublicId
+        code
+        title
+        version
+        section
+        page
+        knowledgeChunkPublicId
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "text": "¿Cuál es el procedimiento para emitir una cotización?"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # askProcedureAssistant
+
+  Queries the internal assistant limited strictly to documents authorized for the signed-in user's roles, returning cited sources or `ABSTAIN`.
+}

@@ -52,6 +52,15 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'sync.operation.submit',
   'sync.operation.read',
   'sync.operation.review',
+  'procedures.document.read',
+  'procedures.document.manage',
+  'procedures.document.publish',
+  'procedures.practice.record',
+  'procedures.practice.read',
+  'promotions.promotion.read',
+  'promotions.promotion.create',
+  'promotions.promotion.update',
+  'promotions.promotion.delete',
 ] as const;
 
 @Injectable()

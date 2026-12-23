@@ -28,6 +28,10 @@ export const PUBLIC_COORDINATES: ReadonlySet<string> = new Set([
   // Parts assistant, for visitors and customers (SE-02)
   'Query.askAssistant',
   'Mutation.confirmAssistantCandidate',
+
+  // Public promotions and business contact (SC-03)
+  'Query.activePromotions',
+  'Query.businessContact',
 ]);
 
 /**

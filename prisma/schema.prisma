@@ -1477,6 +1477,8 @@ model PromotionLine {
   promotion           Promotion  @relation("PromotionLine_promotion_id", fields: [promotionId], references: [id])
   product             Product    @relation("PromotionLine_product_id", fields: [productId], references: [id])
   saleLines           SaleLine[] @relation("SaleLine_promotion_line_id")
+
+  @@unique([promotionId, productId], map: "promocion_producto_unico")
 }
 
 model Sale {
@@ -1797,6 +1799,8 @@ model ProcedureDocument {
   procedureDocumentsAsReplacesDocument ProcedureDocument[]   @relation("ProcedureDocument_replaces_document_id")
   procedureRoleAccesses                ProcedureRoleAccess[] @relation("ProcedureRoleAccess_procedure_document_id")
   supervisedPractices                  SupervisedPractice[]  @relation("SupervisedPractice_procedure_document_id")
+
+  @@unique([code, version], map: "procedimiento_version_unica")
 }
 
 model ProcedureRoleAccess {

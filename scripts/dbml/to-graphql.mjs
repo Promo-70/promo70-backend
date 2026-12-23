@@ -20,6 +20,7 @@ const MODULE_OWNED = new Set([
   'Purchase', 'PurchaseLine', // src/purchasing (orders only through issuePurchaseOrder)
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
   'TechnicalSource', 'ControlQueryRun', // src/technical-sources (upload, control runs and publication only through SE-04)
+  'KnowledgeChunk', // written by SE-04 ingestion and TH-02 indexing; no generic CRUD so procedure chunks stay behind the role filter
   'ImportBatch', // src/imports (validated, approved and imported only through PL-19)
   'Partner', // src/partners (validated and audited, GC-04)
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)
@@ -28,6 +29,13 @@ const MODULE_OWNED = new Set([
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
+  'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
+  'Promotion', 'PromotionLine', // src/promotions (SC-03)
+]);
+// Module-owned tables whose permissions are seeded by their module under its own codes, so no
+// generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
+const OWN_PERMISSIONS = new Set([
+  'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
 ]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
@@ -200,13 +208,18 @@ for (const t of model.tables) {
   const canCreate = owned || !notCreatable.has(t.name);
   const actions = canCreate ? ['read', 'create', 'update', 'delete'] : ['read', 'update', 'delete'];
 
-  if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
-  const entityMap = rbacTree.get(mod);
-  if (!entityMap.has(entity)) entityMap.set(entity, {});
-  for (const action of actions) {
-    const code = `${mod}.${entity}.${action}`;
-    entityMap.get(entity)[action] = code;
-    generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+  if (OWN_PERMISSIONS.has(t.name) && !owned) {
+    throw new Error(`${t.name} has its own permissions but is not module-owned`);
+  }
+  if (!OWN_PERMISSIONS.has(t.name)) {
+    if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
+    const entityMap = rbacTree.get(mod);
+    if (!entityMap.has(entity)) entityMap.set(entity, {});
+    for (const action of actions) {
+      const code = `${mod}.${entity}.${action}`;
+      entityMap.get(entity)[action] = code;
+      generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+    }
   }
 
   const one = lcfirst(t.name);
