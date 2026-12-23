@@ -1,7 +1,15 @@
-import { Field, GraphQLISODateTime, InputType, ObjectType } from '@nestjs/graphql';
+import {
+  Field,
+  GraphQLISODateTime,
+  InputType,
+  ObjectType,
+} from '@nestjs/graphql';
 import { BigIntScalar, DecimalScalar } from '../graphql/scalars.js';
 
-@ObjectType({ description: 'Public product summary exposed inside active web promotions (SC-03)' })
+@ObjectType({
+  description:
+    'Public product summary exposed inside active web promotions (SC-03)',
+})
 export class PublicPromotionProduct {
   @Field(() => String)
   publicId!: string;
@@ -19,7 +27,10 @@ export class PublicPromotionProduct {
   categoryName!: string;
 }
 
-@ObjectType({ description: 'Active promotional product line with USD/VES price and discount (SC-03)' })
+@ObjectType({
+  description:
+    'Active promotional product line with USD/VES price and discount (SC-03)',
+})
 export class ActivePromotionLine {
   @Field(() => String)
   publicId!: string;
@@ -33,7 +44,10 @@ export class ActivePromotionLine {
   @Field(() => DecimalScalar)
   promotionalPriceUsd!: string;
 
-  @Field(() => DecimalScalar, { nullable: true, description: 'Promotional price in VES; null if no official rate exists' })
+  @Field(() => DecimalScalar, {
+    nullable: true,
+    description: 'Promotional price in VES; null if no official rate exists',
+  })
   promotionalPriceVes?: string | null;
 
   @Field(() => DecimalScalar)
@@ -46,7 +60,10 @@ export class ActivePromotionLine {
   rateDate?: Date | null;
 }
 
-@ObjectType({ description: 'Currently active promotion shown on the public web catalog (SC-03)' })
+@ObjectType({
+  description:
+    'Currently active promotion shown on the public web catalog (SC-03)',
+})
 export class ActivePromotion {
   @Field(() => String)
   publicId!: string;
@@ -94,7 +111,9 @@ export class AdminPromotionLine {
   discountPercentage?: string | null;
 }
 
-@ObjectType({ description: 'Promotion record for backoffice management (SC-03)' })
+@ObjectType({
+  description: 'Promotion record for backoffice management (SC-03)',
+})
 export class AdminPromotion {
   @Field(() => BigIntScalar)
   id!: bigint;
@@ -124,7 +143,10 @@ export class AdminPromotion {
   lines!: AdminPromotionLine[];
 }
 
-@ObjectType({ description: 'Public business contact details from SystemParameter BUSINESS_CONTACT_INFO (SC-03)' })
+@ObjectType({
+  description:
+    'Public business contact details from SystemParameter BUSINESS_CONTACT_INFO (SC-03)',
+})
 export class BusinessContact {
   @Field(() => String)
   phone!: string;
@@ -136,7 +158,10 @@ export class BusinessContact {
   address!: string;
 }
 
-@ObjectType({ description: 'Authenticated customer marketing contact consent status (SC-03)' })
+@ObjectType({
+  description:
+    'Authenticated customer marketing contact consent status (SC-03)',
+})
 export class MarketingConsentStatus {
   @Field(() => Boolean)
   acceptsMarketingContact!: boolean;
@@ -153,11 +178,17 @@ export class CreatePromotionInput {
   @Field(() => String, { nullable: true })
   description?: string | null;
 
-  @Field(() => GraphQLISODateTime)
-  startDate!: Date;
+  @Field(() => String, {
+    description:
+      'ISO date-time with offset, or YYYY-MM-DD (start of day in Caracas)',
+  })
+  startDate!: string;
 
-  @Field(() => GraphQLISODateTime)
-  endDate!: Date;
+  @Field(() => String, {
+    description:
+      'ISO date-time with offset, or YYYY-MM-DD (end of day in Caracas)',
+  })
+  endDate!: string;
 
   @Field(() => Boolean, { nullable: true, defaultValue: true })
   isActive?: boolean | null;
@@ -171,11 +202,19 @@ export class UpdatePromotionInput {
   @Field(() => String, { nullable: true })
   description?: string | null;
 
-  @Field(() => GraphQLISODateTime, { nullable: true })
-  startDate?: Date | null;
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'ISO date-time with offset, or YYYY-MM-DD (start of day in Caracas)',
+  })
+  startDate?: string | null;
 
-  @Field(() => GraphQLISODateTime, { nullable: true })
-  endDate?: Date | null;
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'ISO date-time with offset, or YYYY-MM-DD (end of day in Caracas)',
+  })
+  endDate?: string | null;
 
   @Field(() => Boolean, { nullable: true })
   isActive?: boolean | null;
@@ -186,12 +225,18 @@ export class AddPromotionLineInput {
   @Field(() => BigIntScalar)
   productId!: bigint;
 
-  @Field(() => DecimalScalar, { description: 'Promotional USD price (2 decimals, lower than product priceUsd)' })
+  @Field(() => DecimalScalar, {
+    description:
+      'Promotional USD price (2 decimals, lower than product priceUsd)',
+  })
   promotionalPriceUsd!: string;
 }
 
 @InputType()
 export class UpdatePromotionLineInput {
-  @Field(() => DecimalScalar, { description: 'Updated promotional USD price (2 decimals, lower than product priceUsd)' })
+  @Field(() => DecimalScalar, {
+    description:
+      'Updated promotional USD price (2 decimals, lower than product priceUsd)',
+  })
   promotionalPriceUsd!: string;
 }

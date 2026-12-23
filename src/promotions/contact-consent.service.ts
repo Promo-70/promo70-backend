@@ -1,7 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
-import { AUDIT_RECORDER, type AuditActor, type AuditRecorder } from '../common/audit.js';
+import {
+  AUDIT_RECORDER,
+  type AuditActor,
+  type AuditRecorder,
+  lockRow,
+} from '../common/audit.js';
 import { TransactionService } from '../common/transaction.js';
 import '../i18n/translations.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -54,24 +59,30 @@ export class ContactConsentService {
     return this.transactions.run(async (tx) => {
       const user = await tx.user.findUnique({
         where: { id: actor.userId },
+        select: { partnerId: true },
+      });
+      if (!user?.partnerId) {
+        throw new GraphQLError(t('errors.promotions.noPartner'), {
+          extensions: { code: 'FAILED_PRECONDITION' },
+        });
+      }
+      // Lock first, so the old value audited is the one this change replaces.
+      await lockRow(tx, 'Partner', user.partnerId);
+      const partner = await tx.partner.findUnique({
+        where: { id: user.partnerId },
         select: {
-          partner: {
-            select: {
-              id: true,
-              publicId: true,
-              acceptsMarketingContact: true,
-              marketingConsentUpdatedAt: true,
-            },
-          },
+          id: true,
+          publicId: true,
+          acceptsMarketingContact: true,
+          marketingConsentUpdatedAt: true,
         },
       });
-      if (!user?.partner) {
+      if (!partner) {
         throw new GraphQLError(t('errors.promotions.noPartner'), {
           extensions: { code: 'FAILED_PRECONDITION' },
         });
       }
 
-      const partner = user.partner;
       if (partner.acceptsMarketingContact === accepts) {
         return {
           acceptsMarketingContact: partner.acceptsMarketingContact,
@@ -98,8 +109,12 @@ export class ContactConsentService {
           action: 'UPDATE',
           entityName: 'Partner',
           entityPublicId: partner.publicId,
-          oldValues: { acceptsMarketingContact: partner.acceptsMarketingContact },
-          newValues: { acceptsMarketingContact: updated.acceptsMarketingContact },
+          oldValues: {
+            acceptsMarketingContact: partner.acceptsMarketingContact,
+          },
+          newValues: {
+            acceptsMarketingContact: updated.acceptsMarketingContact,
+          },
         },
         tx,
       );

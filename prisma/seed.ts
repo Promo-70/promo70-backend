@@ -889,8 +889,6 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.saleLine.create,
       P.sales.saleLine.update,
       P.sales.saleLine.delete,
-      P.sales.promotion.read,
-      P.sales.promotionLine.read,
       'promotions.promotion.read',
       P.warranty.warrantyClaim.read,
       P.warranty.warrantyClaim.create,

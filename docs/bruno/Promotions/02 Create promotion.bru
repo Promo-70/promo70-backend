@@ -33,8 +33,8 @@ body:graphql:vars {
     "input": {
       "name": "Especial de Frenos",
       "description": "Descuentos en pastillas y discos durante el mes",
-      "startDate": "2026-12-01T00:00:00.000Z",
-      "endDate": "2026-12-31T23:59:59.000Z",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-31",
       "isActive": true
     }
   }
@@ -49,4 +49,8 @@ docs {
   # createPromotion
 
   Creates a new promotion. Requires `promotions.promotion.create` (`GERENTE`, `CATALOGO`, or `ADMIN`).
+
+  `startDate` and `endDate` accept an ISO date-time with offset (`2026-12-01T08:00:00-04:00`) or a
+  day without time (`YYYY-MM-DD`), read in Caracas (UTC-4): the start is 00:00 and the end 23:59:59.999
+  of that day.
 }

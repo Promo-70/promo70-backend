@@ -30,7 +30,8 @@ export class PromotionResolver {
 
   @Query(() => [ActivePromotion], {
     name: 'activePromotions',
-    description: 'Public list of currently active promotions with USD/VES prices and discounts (SC-03).',
+    description:
+      'Public list of currently active promotions with USD/VES prices and discounts (SC-03).',
   })
   activePromotions(
     @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
@@ -42,7 +43,8 @@ export class PromotionResolver {
   @Query(() => BusinessContact, {
     name: 'businessContact',
     nullable: true,
-    description: 'Public business contact information from SystemParameter BUSINESS_CONTACT_INFO (SC-03).',
+    description:
+      'Public business contact information from SystemParameter BUSINESS_CONTACT_INFO (SC-03).',
   })
   businessContact(): Promise<BusinessContact | null> {
     return this.promotions.businessContact();
@@ -50,15 +52,19 @@ export class PromotionResolver {
 
   @Query(() => MarketingConsentStatus, {
     name: 'myMarketingConsent',
-    description: 'Current marketing contact consent status of the signed-in user (SC-03).',
+    description:
+      'Current marketing contact consent status of the signed-in user (SC-03).',
   })
-  myMarketingConsent(@CurrentUser() user: AuthUser): Promise<MarketingConsentStatus> {
+  myMarketingConsent(
+    @CurrentUser() user: AuthUser,
+  ): Promise<MarketingConsentStatus> {
     return this.consent.myMarketingConsent(user.id);
   }
 
   @Mutation(() => MarketingConsentStatus, {
     name: 'setMarketingConsent',
-    description: 'Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).',
+    description:
+      'Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).',
   })
   setMarketingConsent(
     @Args('accepts', { type: () => Boolean }) accepts: boolean,
@@ -70,7 +76,8 @@ export class PromotionResolver {
 
   @Query(() => [AdminPromotion], {
     name: 'promotions',
-    description: 'Lists all promotions (active, scheduled, expired, withdrawn) for backoffice (SC-03).',
+    description:
+      'Lists all promotions (active, scheduled, expired, withdrawn) for backoffice (SC-03).',
   })
   promotionsList(
     @Args('skip', { type: () => Int, nullable: true }) skip?: number | null,
@@ -81,15 +88,19 @@ export class PromotionResolver {
 
   @Query(() => AdminPromotion, {
     name: 'promotion',
-    description: 'Returns a single promotion and its lines for backoffice (SC-03).',
+    description:
+      'Returns a single promotion and its lines for backoffice (SC-03).',
   })
-  promotion(@Args('id', { type: () => BigIntScalar }) id: bigint): Promise<AdminPromotion> {
+  promotion(
+    @Args('id', { type: () => BigIntScalar }) id: bigint,
+  ): Promise<AdminPromotion> {
     return this.promotions.findById(id);
   }
 
   @Mutation(() => AdminPromotion, { name: 'createPromotion' })
   createPromotion(
-    @Args('input', { type: () => CreatePromotionInput }) input: CreatePromotionInput,
+    @Args('input', { type: () => CreatePromotionInput })
+    input: CreatePromotionInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx?: GraphQLRequestContext,
   ): Promise<AdminPromotion> {
@@ -99,7 +110,8 @@ export class PromotionResolver {
   @Mutation(() => AdminPromotion, { name: 'updatePromotion' })
   updatePromotion(
     @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('input', { type: () => UpdatePromotionInput }) input: UpdatePromotionInput,
+    @Args('input', { type: () => UpdatePromotionInput })
+    input: UpdatePromotionInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx?: GraphQLRequestContext,
   ): Promise<AdminPromotion> {
@@ -118,21 +130,31 @@ export class PromotionResolver {
   @Mutation(() => AdminPromotionLine, { name: 'addPromotionLine' })
   addPromotionLine(
     @Args('promotionId', { type: () => BigIntScalar }) promotionId: bigint,
-    @Args('input', { type: () => AddPromotionLineInput }) input: AddPromotionLineInput,
+    @Args('input', { type: () => AddPromotionLineInput })
+    input: AddPromotionLineInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx?: GraphQLRequestContext,
   ): Promise<AdminPromotionLine> {
-    return this.promotions.addPromotionLine(promotionId, input, auditActor(user, ctx));
+    return this.promotions.addPromotionLine(
+      promotionId,
+      input,
+      auditActor(user, ctx),
+    );
   }
 
   @Mutation(() => AdminPromotionLine, { name: 'updatePromotionLine' })
   updatePromotionLine(
     @Args('lineId', { type: () => BigIntScalar }) lineId: bigint,
-    @Args('input', { type: () => UpdatePromotionLineInput }) input: UpdatePromotionLineInput,
+    @Args('input', { type: () => UpdatePromotionLineInput })
+    input: UpdatePromotionLineInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx?: GraphQLRequestContext,
   ): Promise<AdminPromotionLine> {
-    return this.promotions.updatePromotionLine(lineId, input, auditActor(user, ctx));
+    return this.promotions.updatePromotionLine(
+      lineId,
+      input,
+      auditActor(user, ctx),
+    );
   }
 
   @Mutation(() => Boolean, { name: 'removePromotionLine' })

@@ -14,23 +14,66 @@ describe('ContactConsentService (SC-03)', () => {
     i18n = await createI18nContext();
   });
 
-  function makeService(partner: { id: bigint; publicId: string; acceptsMarketingContact: boolean; marketingConsentUpdatedAt: Date | null } | null) {
-    const partnerUpdate = vi.fn(async ({ data }: { data: { acceptsMarketingContact: boolean; marketingConsentUpdatedAt: Date } }) => {
-      if (partner) {
-        partner.acceptsMarketingContact = data.acceptsMarketingContact;
-        partner.marketingConsentUpdatedAt = data.marketingConsentUpdatedAt;
-      }
-      return data;
-    });
+  function makeService(
+    partner: {
+      id: bigint;
+      publicId: string;
+      acceptsMarketingContact: boolean;
+      marketingConsentUpdatedAt: Date | null;
+    } | null,
+  ) {
+    const partnerUpdate = vi.fn(
+      async ({
+        data,
+      }: {
+        data: {
+          acceptsMarketingContact: boolean;
+          marketingConsentUpdatedAt: Date;
+        };
+      }) => {
+        if (partner) {
+          partner.acceptsMarketingContact = data.acceptsMarketingContact;
+          partner.marketingConsentUpdatedAt = data.marketingConsentUpdatedAt;
+        }
+        return data;
+      },
+    );
+    const calls: string[] = [];
     const tx = {
-      user: { findUnique: vi.fn().mockResolvedValue(partner ? { partner } : { partner: null }) },
-      partner: { update: partnerUpdate },
+      user: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ partnerId: partner?.id ?? null }),
+      },
+      partner: {
+        findUnique: vi.fn(() => {
+          calls.push('read');
+          return Promise.resolve(partner ? { ...partner } : null);
+        }),
+        update: partnerUpdate,
+      },
+      $queryRaw: vi.fn(() => {
+        calls.push('lock');
+        return Promise.resolve([]);
+      }),
     } as unknown as Tx;
-    const prisma = { user: { findUnique: tx.user.findUnique } } as unknown as PrismaService;
-    const transactions = { run: vi.fn((fn: (t: Tx) => Promise<unknown>) => fn(tx)) } as unknown as TransactionService;
-    const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditRecorder;
-    const service = new ContactConsentService(prisma, transactions, audit);
-    return { service, partnerUpdate, audit };
+    const prisma = {
+      user: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue(partner ? { partner } : { partner: null }),
+      },
+    } as unknown as PrismaService;
+    const transactions = {
+      run: vi.fn((fn: (t: Tx) => Promise<unknown>) => fn(tx)),
+    } as unknown as TransactionService;
+    const audit = { record: vi.fn().mockResolvedValue(undefined) };
+    const service = new ContactConsentService(
+      prisma,
+      transactions,
+      audit as unknown as AuditRecorder,
+    );
+    return { service, partnerUpdate, audit, calls };
   }
 
   it('fails with FAILED_PRECONDITION (errors.promotions.noPartner) when the user has no Partner', async () => {
@@ -55,7 +98,7 @@ describe('ContactConsentService (SC-03)', () => {
       acceptsMarketingContact: false,
       marketingConsentUpdatedAt: null as Date | null,
     };
-    const { service, partnerUpdate, audit } = makeService(partner);
+    const { service, partnerUpdate, audit, calls } = makeService(partner);
     const fixedNow = new Date('2026-12-22T15:00:00Z');
     service.now = () => fixedNow;
 
@@ -67,8 +110,13 @@ describe('ContactConsentService (SC-03)', () => {
 
     // Changing to true -> writes timestamp and audits Partner UPDATE
     const accepted = await service.setMarketingConsent(true, actor);
-    expect(accepted).toEqual({ acceptsMarketingContact: true, updatedAt: fixedNow });
+    expect(accepted).toEqual({
+      acceptsMarketingContact: true,
+      updatedAt: fixedNow,
+    });
     expect(partnerUpdate).toHaveBeenCalledTimes(1);
     expect(audit.record).toHaveBeenCalledTimes(1);
+    // The Partner row is locked before its old value is read, on every call.
+    expect(calls).toEqual(['lock', 'read', 'lock', 'read']);
   });
 });

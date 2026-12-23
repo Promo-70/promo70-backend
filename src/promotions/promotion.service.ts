@@ -1,7 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
-import { AUDIT_RECORDER, type AuditActor, type AuditRecorder } from '../common/audit.js';
+import {
+  AUDIT_RECORDER,
+  type AuditActor,
+  type AuditRecorder,
+} from '../common/audit.js';
 import { conflictError, notFoundError, page } from '../common/errors.js';
 import { optionalText, requiredText } from '../common/input.js';
 import { TransactionService } from '../common/transaction.js';
@@ -11,6 +15,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemParameterService } from '../system-parameters/system-parameters.service.js';
 import {
   calculatePromotionalLine,
+  currentDiscount,
+  promotionDate,
   toVesAmount,
   validateCreatePromotion,
   validatePromotionDates,
@@ -67,8 +73,15 @@ export class PromotionService {
     private readonly params: SystemParameterService,
   ) {}
 
-  /** Public active promotions (isActive = true and startDate <= now <= endDate), hiding inactive products. */
-  async activePromotions(skip?: number | null, take?: number | null): Promise<ActivePromotion[]> {
+  /**
+   * Public active promotions (isActive = true and startDate <= now <= endDate), hiding inactive or
+   * unpriced products. The discount is computed against the product's current price; a line whose
+   * promotional price is no longer lower is skipped instead of failing the query.
+   */
+  async activePromotions(
+    skip?: number | null,
+    take?: number | null,
+  ): Promise<ActivePromotion[]> {
     const p = page(skip, take);
     const now = this.now();
     const [promotions, rate] = await Promise.all([
@@ -89,13 +102,12 @@ export class PromotionService {
           endDate: true,
           promotionLines: {
             where: {
-              product: { isActive: true },
+              product: { isActive: true, priceUsd: { gt: 0 } },
             },
             orderBy: { id: 'asc' },
             select: {
               publicId: true,
               promotionalPriceUsd: true,
-              discountPercentage: true,
               product: {
                 select: {
                   publicId: true,
@@ -119,28 +131,29 @@ export class PromotionService {
       description: promo.description,
       startDate: promo.startDate,
       endDate: promo.endDate,
-      lines: promo.promotionLines.map((line) => {
-        const originalUsd = line.product.priceUsd!;
+      lines: promo.promotionLines.flatMap((line) => {
+        const currentUsd = line.product.priceUsd;
         const promoUsd = line.promotionalPriceUsd;
-        const discount =
-          line.discountPercentage ??
-          calculatePromotionalLine(promoUsd.toFixed(2), originalUsd).discountPercentage;
-        return {
-          publicId: line.publicId,
-          product: {
-            publicId: line.product.publicId,
-            name: line.product.name,
-            oemCode: line.product.oemCode,
-            manufacturerName: line.product.manufacturer.name,
-            categoryName: line.product.category.name,
+        const discount = currentDiscount(promoUsd, currentUsd);
+        if (!discount) return [];
+        return [
+          {
+            publicId: line.publicId,
+            product: {
+              publicId: line.product.publicId,
+              name: line.product.name,
+              oemCode: line.product.oemCode,
+              manufacturerName: line.product.manufacturer.name,
+              categoryName: line.product.category.name,
+            },
+            originalPriceUsd: currentUsd.toFixed(2),
+            promotionalPriceUsd: promoUsd.toFixed(2),
+            promotionalPriceVes: toVesAmount(promoUsd, rate?.rateValue),
+            discountPercentage: discount.toFixed(2),
+            rateValue: rate ? rate.rateValue.toString() : null,
+            rateDate: rate ? rate.effectiveDate : null,
           },
-          originalPriceUsd: originalUsd.toFixed(2),
-          promotionalPriceUsd: promoUsd.toFixed(2),
-          promotionalPriceVes: toVesAmount(promoUsd, rate?.rateValue),
-          discountPercentage: discount.toFixed(2),
-          rateValue: rate ? rate.rateValue.toString() : null,
-          rateDate: rate ? rate.effectiveDate : null,
-        };
+        ];
       }),
     }));
   }
@@ -154,12 +167,17 @@ export class PromotionService {
         email: info.email,
         address: info.address,
       };
-    } catch {
-      return null;
+    } catch (error) {
+      // Only a missing parameter means "no contact published"; anything else is a real failure.
+      if (isMissingParameter(error)) return null;
+      throw error;
     }
   }
 
-  async list(skip?: number | null, take?: number | null): Promise<AdminPromotion[]> {
+  async list(
+    skip?: number | null,
+    take?: number | null,
+  ): Promise<AdminPromotion[]> {
     const p = page(skip, take);
     const rows = await this.prisma.promotion.findMany({
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -179,7 +197,10 @@ export class PromotionService {
     return toAdminPromotion(row);
   }
 
-  async createPromotion(input: CreatePromotionInput, actor: AuditActor): Promise<AdminPromotion> {
+  async createPromotion(
+    input: CreatePromotionInput,
+    actor: AuditActor,
+  ): Promise<AdminPromotion> {
     const data = validateCreatePromotion(input);
     return this.transactions.run(async (tx) => {
       const created = await tx.promotion.create({
@@ -225,19 +246,34 @@ export class PromotionService {
       if (!existing) throw notFoundError();
 
       const name =
-        input.name !== undefined ? requiredText('name', input.name, 150) : existing.name;
+        input.name !== undefined
+          ? requiredText('name', input.name, 150)
+          : existing.name;
       const description =
         input.description !== undefined
           ? (optionalText('description', input.description, 2000) ?? null)
           : existing.description;
-      const startDate = input.startDate ?? existing.startDate;
-      const endDate = input.endDate ?? existing.endDate;
+      const startDate =
+        input.startDate != null
+          ? promotionDate('startDate', input.startDate)
+          : existing.startDate;
+      const endDate =
+        input.endDate != null
+          ? promotionDate('endDate', input.endDate)
+          : existing.endDate;
       const isActive = input.isActive ?? existing.isActive;
       validatePromotionDates(startDate, endDate);
 
       const updated = await tx.promotion.update({
         where: { id },
-        data: { name, description, startDate, endDate, isActive, updatedAt: this.now() },
+        data: {
+          name,
+          description,
+          startDate,
+          endDate,
+          isActive,
+          updatedAt: this.now(),
+        },
         select: ADMIN_PROMOTION_SELECT,
       });
 
@@ -266,8 +302,37 @@ export class PromotionService {
     });
   }
 
-  async withdrawPromotion(id: bigint, actor: AuditActor): Promise<AdminPromotion> {
-    return this.updatePromotion(id, { isActive: false }, actor);
+  /** Withdraws a promotion (isActive = false) without revalidating its dates, so stale ones can be withdrawn. */
+  async withdrawPromotion(
+    id: bigint,
+    actor: AuditActor,
+  ): Promise<AdminPromotion> {
+    return this.transactions.run(async (tx) => {
+      const existing = await tx.promotion.findUnique({
+        where: { id },
+        select: { id: true, isActive: true },
+      });
+      if (!existing) throw notFoundError();
+      const updated = await tx.promotion.update({
+        where: { id },
+        data: { isActive: false, updatedAt: this.now() },
+        select: ADMIN_PROMOTION_SELECT,
+      });
+      if (existing.isActive) {
+        await this.audit.record(
+          actor,
+          {
+            action: 'UPDATE',
+            entityName: 'Promotion',
+            entityPublicId: updated.publicId,
+            oldValues: { isActive: true },
+            newValues: { isActive: false },
+          },
+          tx,
+        );
+      }
+      return toAdminPromotion(updated);
+    });
   }
 
   async addPromotionLine(
@@ -286,9 +351,12 @@ export class PromotionService {
         where: { id: input.productId, isActive: true },
         select: { id: true, name: true, oemCode: true, priceUsd: true },
       });
-      if (!product || product.priceUsd == null) {
+      if (!product || product.priceUsd.lte(0)) {
         throw new GraphQLError(t('errors.promotions.inactiveProduct'), {
-          extensions: { code: 'VAL-001', details: { field: 'productId', reason: 'INVALID' } },
+          extensions: {
+            code: 'VAL-001',
+            details: { field: 'productId', reason: 'INVALID' },
+          },
         });
       }
 
@@ -297,13 +365,14 @@ export class PromotionService {
         select: { id: true },
       });
       if (duplicate) {
-        throw conflictError('productId', t('errors.promotions.duplicateProduct'));
+        throw conflictError(
+          'productId',
+          t('errors.promotions.duplicateProduct'),
+        );
       }
 
-      const { promotionalPriceUsd, discountPercentage } = calculatePromotionalLine(
-        input.promotionalPriceUsd,
-        product.priceUsd,
-      );
+      const { promotionalPriceUsd, discountPercentage } =
+        calculatePromotionalLine(input.promotionalPriceUsd, product.priceUsd);
 
       const line = await tx.promotionLine.create({
         data: {
@@ -356,20 +425,31 @@ export class PromotionService {
           productId: true,
           promotionalPriceUsd: true,
           discountPercentage: true,
-          product: { select: { isActive: true, name: true, oemCode: true, priceUsd: true } },
+          product: {
+            select: {
+              isActive: true,
+              name: true,
+              oemCode: true,
+              priceUsd: true,
+            },
+          },
         },
       });
       if (!existing) throw notFoundError();
-      if (!existing.product.isActive || existing.product.priceUsd == null) {
+      if (!existing.product.isActive || existing.product.priceUsd.lte(0)) {
         throw new GraphQLError(t('errors.promotions.inactiveProduct'), {
-          extensions: { code: 'VAL-001', details: { field: 'productId', reason: 'INVALID' } },
+          extensions: {
+            code: 'VAL-001',
+            details: { field: 'productId', reason: 'INVALID' },
+          },
         });
       }
 
-      const { promotionalPriceUsd, discountPercentage } = calculatePromotionalLine(
-        input.promotionalPriceUsd,
-        existing.product.priceUsd,
-      );
+      const { promotionalPriceUsd, discountPercentage } =
+        calculatePromotionalLine(
+          input.promotionalPriceUsd,
+          existing.product.priceUsd,
+        );
 
       const updated = await tx.promotionLine.update({
         where: { id: lineId },
@@ -406,7 +486,10 @@ export class PromotionService {
     });
   }
 
-  async removePromotionLine(lineId: bigint, actor: AuditActor): Promise<boolean> {
+  async removePromotionLine(
+    lineId: bigint,
+    actor: AuditActor,
+  ): Promise<boolean> {
     return this.transactions.run(async (tx) => {
       const existing = await tx.promotionLine.findUnique({
         where: { id: lineId },
@@ -419,6 +502,14 @@ export class PromotionService {
         },
       });
       if (!existing) throw notFoundError();
+
+      // Sale lines keep the promotion they were priced with: such a line cannot be removed.
+      const used = await tx.saleLine.count({
+        where: { promotionLineId: lineId },
+      });
+      if (used > 0) {
+        throw conflictError('lineId', t('errors.promotions.lineInUse'));
+      }
 
       await tx.promotionLine.delete({ where: { id: lineId } });
       await this.audit.record(
@@ -455,20 +546,30 @@ type SelectedAdminPromotion = {
     productId: bigint;
     promotionalPriceUsd: { toFixed(digits?: number): string };
     discountPercentage: { toFixed(digits?: number): string } | null;
-    product: { name: string; oemCode: string; priceUsd: { toFixed(digits?: number): string } | null };
+    product: {
+      name: string;
+      oemCode: string;
+      priceUsd: { toFixed(digits?: number): string } | null;
+    };
   }>;
 };
 
-function toAdminLine(line: SelectedAdminPromotion['promotionLines'][number]): AdminPromotionLine {
+function toAdminLine(
+  line: SelectedAdminPromotion['promotionLines'][number],
+): AdminPromotionLine {
   return {
     id: line.id,
     publicId: line.publicId,
     productId: line.productId,
     productName: line.product.name,
     oemCode: line.product.oemCode,
-    originalPriceUsd: line.product.priceUsd ? line.product.priceUsd.toFixed(2) : null,
+    originalPriceUsd: line.product.priceUsd
+      ? line.product.priceUsd.toFixed(2)
+      : null,
     promotionalPriceUsd: line.promotionalPriceUsd.toFixed(2),
-    discountPercentage: line.discountPercentage ? line.discountPercentage.toFixed(2) : null,
+    discountPercentage: line.discountPercentage
+      ? line.discountPercentage.toFixed(2)
+      : null,
   };
 }
 
@@ -484,4 +585,14 @@ function toAdminPromotion(row: SelectedAdminPromotion): AdminPromotion {
     createdBy: row.createdBy,
     lines: row.promotionLines.map(toAdminLine),
   };
+}
+
+/** The error SystemParameterService.get throws when the parameter row does not exist. */
+function isMissingParameter(error: unknown): boolean {
+  return (
+    error instanceof GraphQLError &&
+    error.extensions?.code === 'NOT_FOUND' &&
+    (error.extensions.details as { field?: string } | undefined)?.field ===
+      'key'
+  );
 }

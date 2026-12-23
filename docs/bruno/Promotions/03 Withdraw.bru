@@ -41,5 +41,6 @@ docs {
   # withdrawPromotion
 
   Marks a promotion inactive (`isActive = false`) so it immediately stops appearing in `activePromotions`.
+  Dates are not revalidated, so a promotion with stale dates can always be withdrawn.
   Requires `promotions.promotion.update`.
 }

@@ -309,18 +309,6 @@ export const P = {
     },
   },
   sales: {
-    promotion: {
-      read: "sales.promotion.read",
-      create: "sales.promotion.create",
-      update: "sales.promotion.update",
-      delete: "sales.promotion.delete",
-    },
-    promotionLine: {
-      read: "sales.promotionLine.read",
-      create: "sales.promotionLine.create",
-      update: "sales.promotionLine.update",
-      delete: "sales.promotionLine.delete",
-    },
     sale: {
       read: "sales.sale.read",
       create: "sales.sale.create",
@@ -632,14 +620,6 @@ export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: "purchasing.purchaseLine.delete", module: "purchasing", description: "Eliminar PurchaseLine" },
   { code: "purchasing.purchaseLine.read", module: "purchasing", description: "Leer PurchaseLine" },
   { code: "purchasing.purchaseLine.update", module: "purchasing", description: "Actualizar PurchaseLine" },
-  { code: "sales.promotion.create", module: "sales", description: "Crear Promotion" },
-  { code: "sales.promotion.delete", module: "sales", description: "Eliminar Promotion" },
-  { code: "sales.promotion.read", module: "sales", description: "Leer Promotion" },
-  { code: "sales.promotion.update", module: "sales", description: "Actualizar Promotion" },
-  { code: "sales.promotionLine.create", module: "sales", description: "Crear PromotionLine" },
-  { code: "sales.promotionLine.delete", module: "sales", description: "Eliminar PromotionLine" },
-  { code: "sales.promotionLine.read", module: "sales", description: "Leer PromotionLine" },
-  { code: "sales.promotionLine.update", module: "sales", description: "Actualizar PromotionLine" },
   { code: "sales.sale.create", module: "sales", description: "Crear Sale" },
   { code: "sales.sale.delete", module: "sales", description: "Eliminar Sale" },
   { code: "sales.sale.read", module: "sales", description: "Leer Sale" },

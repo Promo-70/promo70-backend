@@ -49,6 +49,10 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'orders.order.read',
   'orders.dispatch.read',
   'orders.dispatch.update',
+  'promotions.promotion.read',
+  'promotions.promotion.create',
+  'promotions.promotion.update',
+  'promotions.promotion.delete',
 ] as const;
 
 @Injectable()

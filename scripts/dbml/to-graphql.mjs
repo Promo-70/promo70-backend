@@ -29,6 +29,11 @@ const MODULE_OWNED = new Set([
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
   'Promotion', 'PromotionLine', // src/promotions (SC-03)
 ]);
+// Module-owned tables whose permissions are seeded by their module under its own codes, so no
+// generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
+const OWN_PERMISSIONS = new Set([
+  'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
+]);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([
@@ -200,13 +205,18 @@ for (const t of model.tables) {
   const canCreate = owned || !notCreatable.has(t.name);
   const actions = canCreate ? ['read', 'create', 'update', 'delete'] : ['read', 'update', 'delete'];
 
-  if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
-  const entityMap = rbacTree.get(mod);
-  if (!entityMap.has(entity)) entityMap.set(entity, {});
-  for (const action of actions) {
-    const code = `${mod}.${entity}.${action}`;
-    entityMap.get(entity)[action] = code;
-    generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+  if (OWN_PERMISSIONS.has(t.name) && !owned) {
+    throw new Error(`${t.name} has its own permissions but is not module-owned`);
+  }
+  if (!OWN_PERMISSIONS.has(t.name)) {
+    if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
+    const entityMap = rbacTree.get(mod);
+    if (!entityMap.has(entity)) entityMap.set(entity, {});
+    for (const action of actions) {
+      const code = `${mod}.${entity}.${action}`;
+      entityMap.get(entity)[action] = code;
+      generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+    }
   }
 
   const one = lcfirst(t.name);

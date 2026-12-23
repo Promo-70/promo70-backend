@@ -90,7 +90,8 @@
     "endDateBeforeStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
     "priceNotLower": "El precio promocional debe ser menor al precio actual en USD del repuesto.",
     "duplicateProduct": "Ese repuesto ya está incluido en esta promoción.",
-    "inactiveProduct": "Solo se pueden agregar repuestos activos con precio publicado en USD."
+    "inactiveProduct": "Solo se pueden agregar repuestos activos con precio publicado en USD.",
+    "lineInUse": "Esta línea de promoción ya se usó en ventas y no se puede eliminar; retira la promoción en su lugar."
   },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",
