@@ -17,6 +17,7 @@
     "invalidCredentials": "Incorrect username or password.",
     "accountLocked": "The account is locked after too many failed attempts. Try again later.",
     "emailTaken": "An account with that email already exists.",
+    "selfDeactivation": "You cannot deactivate your own account.",
     "usernameTaken": "That username is already taken.",
     "signInRequired": "Sign in to perform this operation: it records who made the change.",
     "forbidden": "You do not have permission to perform this action.",
@@ -83,7 +84,11 @@
     "exceedsOrdered": "The quantity received is above what is still to be received.",
     "notReceivable": "The order is neither approved nor partially received.",
     "claimClosed": "The warranty claim is already closed.",
-    "returnCondition": "Returned goods can only be in custody or damaged."
+    "returnCondition": "Returned goods can only be in custody or damaged.",
+    "countStale": "Stock of product {productId} changed since the count: count again before adjusting.",
+    "adjustReserved": "The adjustment would leave product {productId} with fewer units than are reserved at the location.",
+    "selfReview": "Whoever counted cannot approve or reject their own adjustment.",
+    "countNotPending": "The count is not pending approval: it is {status}."
   },
   "assistant": {
     "abstain": "There is not enough documented information to suggest a part.",
@@ -159,7 +164,9 @@
     "notDraft": "The order is no longer a counter draft.",
     "insufficientStock": "Not enough stock in the till's warehouse for line {line}.",
     "sessionClosed": "The POS session is not open.",
-    "paymentMismatch": "The payments add up to {paid} USD and the total is {total} USD: they must be equal."
+    "paymentMismatch": "The payments add up to {paid} USD and the total is {total} USD: they must be equal.",
+    "notCancellable": "The sale cannot be annulled: it is {status}. A quotation is cancelled with cancelQuote.",
+    "creditNoteInUse": "That credit note identifier already belongs to another sale."
   },
   "orders": {
     "insufficientStock": "Not enough stock for line {line}.",
@@ -167,7 +174,11 @@
     "reservationReleased": "The order's reservation was released (it expired or the payment was rejected): place a new order.",
     "nothingReserved": "The order has no active reservations to deliver.",
     "invalidTransition": "The order cannot go from {from} to {to}.",
-    "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched."
+    "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched.",
+    "notCancellable": "The order can no longer be cancelled: it is {status}.",
+    "paymentVerifiedRequestVoid": "Your order has a verified payment: ask the business to void it.{contact}",
+    "paymentVerified": "The order has a verified payment: void it as a sale (cancelSale).",
+    "contact": "Contact: {contact}."
   },
   "sync": {
     "foreignPublicId": "That operation identifier belongs to another user.",

@@ -1,0 +1,47 @@
+meta {
+  name: Submit count
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation Submit($input: SubmitInventoryCountInput!) {
+    submitInventoryCount(input: $input) {
+      publicId status countedAt
+      stockInventoryCountLines { productId lotId systemQty countedQty differenceQty }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{$randomUUID}}",
+      "locationId": "{{locationId}}",
+      "lines": [{ "productId": "{{productId}}", "countedQty": "8" }]
+    }
+  }
+}
+
+script:post-response {
+  bru.setVar("countPublicId", res.body.data?.submitInventoryCount?.publicId);
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  SE-08. Conteo físico de una ubicación interna (permiso inventory.count.create: ALMACENISTA, GERENTE). systemQty es lo que tenía el quant AVAILABLE al registrar. Sin diferencias queda APPROVED; con diferencias queda PENDING_APPROVAL y se avisa al supervisor. Reintentar con el mismo publicId devuelve el mismo conteo.
+}

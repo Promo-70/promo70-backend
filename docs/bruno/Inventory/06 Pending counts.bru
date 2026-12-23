@@ -1,0 +1,31 @@
+meta {
+  name: Pending counts
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query Pending {
+    inventoryCounts(status: PENDING_APPROVAL, take: 20) { publicId locationId countedBy countedAt }
+    inventoryCountsCount(status: PENDING_APPROVAL)
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  SE-08. Conteos por revisar (permiso inventory.count.read). inventoryCount(publicId) trae uno con sus líneas.
+}

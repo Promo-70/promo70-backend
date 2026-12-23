@@ -1,0 +1,42 @@
+meta {
+  name: My order
+  type: graphql
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyOrder($publicId: String!) {
+    myOrder(publicId: $publicId) {
+      publicId orderNumber status deliveryType totalUsd totalVes balanceDueUsd dueDate
+      receivedAt sentAt deliveredAt cancelledAt cancelReason paymentStatus
+      timeline { status at }
+      lines { productId internalSku name qty unitPriceUsd subtotalUsd }
+      payments { publicId status amountOriginal paymentDate rejectionReason }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{orderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  GC-08. Estado del pedido propio con la fecha de cada cambio (timeline), sus líneas y pagos. No trae costos ni datos del personal.
+}

@@ -1,9 +1,9 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
-import { UserCreateInput, UserUpdateInput, UserWhereInput } from '../inputs.js';
+import { UserWhereInput } from '../inputs.js';
 import { User, Partner, UserRole, SystemParameter, AuditLog, ImportBatch, UserDevice, NotificationLog, SyncQueueLog, Rate, TechnicalSource, ProductAlternateCode, ProductEquivalence, ProductCompatibility, ControlQuery, AssistantQuery, StockPicking, StockInventoryCount, Purchase, PriceList, PriceListRule, Promotion, Sale, Payment, POSSession, WarrantyClaim, ProcedureDocument, SupervisedPractice } from '../models.js';
 
 // Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
@@ -28,24 +28,6 @@ export class UserResolver {
   @Query(() => User, { name: "user", nullable: true })
   user(@Args('id', { type: () => BigIntScalar }) id: bigint) {
     return this.crud.findById("user", id);
-  }
-
-  @Mutation(() => User, { name: "createUser" })
-  createUser(@Args('data', { type: () => UserCreateInput }) data: UserCreateInput) {
-    return this.crud.create("user", data);
-  }
-
-  @Mutation(() => User, { name: "updateUser" })
-  updateUser(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => UserUpdateInput }) data: UserUpdateInput,
-  ) {
-    return this.crud.update("user", id, data, true);
-  }
-
-  @Mutation(() => User, { name: "deleteUser" })
-  deleteUser(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("user", id);
   }
 
   @ResolveField("partner", () => Partner, { nullable: true })

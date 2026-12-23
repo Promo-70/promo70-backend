@@ -14,6 +14,7 @@ import { AuthResolver } from './auth.resolver.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuth } from './jwt-auth.provider.js';
 import { PrismaAuthRepository } from './prisma-auth.repository.js';
+import { PrismaStaffUsersRepository } from './prisma-staff-users.repository.js';
 import { RefreshTokenReuseListener } from './refresh-token-reuse.listener.js';
 import { RefreshTokenStoreRegistrar } from './refresh-token-store.provider.js';
 import {
@@ -22,6 +23,9 @@ import {
   SESSION_ACTIVITY_STORE,
   SessionActivityService,
 } from './session-activity.service.js';
+import { STAFF_USERS_REPOSITORY } from './staff-users.repository.js';
+import { StaffUsersResolver } from './staff-users.resolver.js';
+import { StaffUsersService } from './staff-users.service.js';
 
 /**
  * Sign-up, sign-in, bearer access tokens, rotating refresh tokens stored in Redis,
@@ -66,6 +70,9 @@ import {
     SessionActivityService,
     { provide: APP_GUARD, useClass: AppAuthenticationGuard },
     { provide: AUTH_REPOSITORY, useClass: PrismaAuthRepository },
+    StaffUsersService,
+    StaffUsersResolver,
+    { provide: STAFF_USERS_REPOSITORY, useClass: PrismaStaffUsersRepository },
   ],
   exports: [AuthService, SessionActivityService],
 })

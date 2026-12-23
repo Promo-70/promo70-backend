@@ -65,12 +65,6 @@ export class OrdersService {
     @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
   ) {}
 
-  mine(caller: QuoteCaller, skip?: number | null, take?: number | null) {
-    if (caller.partnerId == null) return Promise.resolve([]);
-    const p = page(skip, take);
-    return this.repo.list({ customerId: caller.partnerId }, p.skip, p.take);
-  }
-
   list(
     customerId: bigint | null | undefined,
     skip?: number | null,

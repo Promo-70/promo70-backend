@@ -1,0 +1,43 @@
+meta {
+  name: Approve adjustment
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{supervisorToken}}
+}
+
+body:graphql {
+  mutation Approve($input: ApproveInventoryAdjustmentInput!) {
+    approveInventoryAdjustment(input: $input) {
+      publicId status reviewedBy reviewedAt investigationCause
+      stockInventoryCountLines { productId differenceQty reasonId }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{countPublicId}}",
+      "cause": "Dos unidades rotas en el estante",
+      "reason": "SHRINKAGE_DAMAGE"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  SE-08. Aprueba el ajuste (permiso inventory.adjustment.approve: GERENTE, ADMIN; nunca quien contó). En una transacción bloquea los quants, exige que tengan lo mismo que al contar (si no, CONFLICT: repetir el conteo), aplica las diferencias con un picking INVENTORY_ADJUSTMENT contra la ubicación virtual de ajustes y audita APPROVE con la causa. Un faltante no puede tomar unidades reservadas (CONFLICT).
+}

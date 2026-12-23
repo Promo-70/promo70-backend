@@ -348,13 +348,10 @@ describe('ReservationsService', () => {
 });
 
 describe('OrdersService reads', () => {
-  it('shows a customer their orders only; staff with orders.order.read see any', async () => {
+  it('shows a customer their own order only; staff with orders.order.read see any', async () => {
     const { service, repo, customer, other, staff } = setup();
     await service.place({ publicId: ID1, lines: [line(100n, '1')] }, customer);
     repo.addQuote({ publicId: ID2, customerId: 10n, lines: [] });
-    expect((await service.mine(customer)).map((s) => s.publicId)).toEqual([
-      ID1,
-    ]);
     expect(code(await service.find(ID1, other).catch((e) => e))).toBe(
       'NOT_FOUND',
     );

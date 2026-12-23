@@ -105,6 +105,7 @@ Enum PickingType {
   OUTGOING_SALE
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
+  INCOMING_CANCELLATION [note: 'Reintegro de la salida de una venta anulada (GC-10)']
 }
 
 Enum PickingStatus {
@@ -972,7 +973,7 @@ Table StockPicking {
   updated_at timestamptz [not null, default: `now()`]
 
   checks {
-    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL)` [name: 'picking_documento_origen']
+    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL)` [name: 'picking_documento_origen']
   }
 
   indexes {

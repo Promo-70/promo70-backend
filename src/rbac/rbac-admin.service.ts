@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.repository.js';
+import { AUDIT_RECORDER, type AuditActor, type AuditRecorder } from '../common/audit.js';
 import { db, mustExist } from '../common/errors.js';
 import { requiredText } from '../common/input.js';
+import { TransactionService } from '../common/transaction.js';
 import { validationError } from '../common/validation-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GENERATED_PERMISSIONS } from './generated/permissions.js';
@@ -49,6 +51,11 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'orders.order.read',
   'orders.dispatch.read',
   'orders.dispatch.update',
+  'orders.order.cancel',
+  'sales.order.cancel',
+  'inventory.count.read',
+  'inventory.count.create',
+  'inventory.adjustment.approve',
   'audit.log.read',
   'sync.operation.submit',
   'sync.operation.read',
@@ -64,11 +71,21 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'promotions.promotion.delete',
 ] as const;
 
+/** Optional reason of a permission change, up to 500 characters. */
+function optionalReason(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  if (value.length > 500) throw validationError('reason', 'INVALID');
+  return value;
+}
+
 @Injectable()
 export class RbacAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly rbac: RbacService,
+    private readonly transactions: TransactionService,
+    @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
   ) {}
 
   listRoles(isActive?: boolean | null) {
@@ -90,8 +107,15 @@ export class RbacAdminService {
     );
   }
 
-  async assignRole(userId: bigint, roleCodeInput: string, assignedBy: bigint) {
+  /** Assigns a role to a user, audited (PL-16); it applies from the user's next request. */
+  async assignRole(
+    userId: bigint,
+    roleCodeInput: string,
+    actor: AuditActor,
+    reasonInput?: string | null,
+  ) {
     const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const reason = optionalReason(reasonInput);
     const user = await mustExist(
       'userId',
       this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, publicId: true } }),
@@ -103,19 +127,42 @@ export class RbacAdminService {
     // An inactive role grants nothing (permissions load only from active roles).
     if (!role.isActive) throw validationError('roleCode', 'INVALID');
 
-    const assignment = await db(() =>
-      this.prisma.userRole.upsert({
+    const assignment = await this.transactions.run(async (tx) => {
+      const before = await tx.userRole.findUnique({
         where: { userId_roleId: { userId: user.id, roleId: role.id } },
-        update: { assignedBy },
-        create: { userId: user.id, roleId: role.id, assignedBy },
-      }),
-    );
+      });
+      const row = await tx.userRole.upsert({
+        where: { userId_roleId: { userId: user.id, roleId: role.id } },
+        update: { assignedBy: actor.userId },
+        create: { userId: user.id, roleId: role.id, assignedBy: actor.userId },
+      });
+      if (!before)
+        await this.audit.record(
+          actor,
+          {
+            action: 'CREATE',
+            entityName: 'UserRole',
+            entityPublicId: row.publicId,
+            newValues: { user: user.publicId, role: roleCode },
+            reason,
+          },
+          tx,
+        );
+      return row;
+    });
     await this.rbac.invalidateUser(user.publicId);
     return assignment;
   }
 
-  async revokeRole(userId: bigint, roleCodeInput: string): Promise<boolean> {
+  /** Revokes a role from a user, audited (PL-16). */
+  async revokeRole(
+    userId: bigint,
+    roleCodeInput: string,
+    actor: AuditActor,
+    reasonInput?: string | null,
+  ): Promise<boolean> {
     const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
+    const reason = optionalReason(reasonInput);
     const user = await mustExist(
       'userId',
       this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, publicId: true } }),
@@ -125,39 +172,104 @@ export class RbacAdminService {
       this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
     );
 
-    const result = await db(() =>
-      this.prisma.userRole.deleteMany({
-        where: { userId: user.id, roleId: role.id },
-      }),
-    );
+    const removed = await this.transactions.run(async (tx) => {
+      const row = await tx.userRole.findUnique({
+        where: { userId_roleId: { userId: user.id, roleId: role.id } },
+      });
+      if (!row) return false;
+      await tx.userRole.delete({ where: { id: row.id } });
+      await this.audit.record(
+        actor,
+        {
+          action: 'DELETE',
+          entityName: 'UserRole',
+          entityPublicId: row.publicId,
+          oldValues: { user: user.publicId, role: roleCode },
+          reason,
+        },
+        tx,
+      );
+      return true;
+    });
     await this.rbac.invalidateUser(user.publicId);
-    return result.count > 0;
+    return removed;
   }
 
-  async grantPermission(roleCodeInput: string, permissionCodeInput: string) {
-    const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
-    const permissionCode = requiredText('permissionCode', permissionCodeInput, 100);
-    const role = await mustExist(
-      'roleCode',
-      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+  /** Grants a permission to a role, audited (PL-16); every cached permission set is dropped. */
+  async grantPermission(
+    roleCodeInput: string,
+    permissionCodeInput: string,
+    actor: AuditActor,
+    reasonInput?: string | null,
+  ) {
+    const { role, permission, roleCode, permissionCode } = await this.rolePermission(
+      roleCodeInput,
+      permissionCodeInput,
     );
-    const permission = await mustExist(
-      'permissionCode',
-      this.prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } }),
-    );
-
-    const granted = await db(() =>
-      this.prisma.rolePermission.upsert({
+    const reason = optionalReason(reasonInput);
+    const granted = await this.transactions.run(async (tx) => {
+      const before = await tx.rolePermission.findUnique({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+      });
+      const row = await tx.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
         update: {},
         create: { roleId: role.id, permissionId: permission.id },
-      }),
-    );
+      });
+      if (!before)
+        await this.audit.record(
+          actor,
+          {
+            action: 'CREATE',
+            entityName: 'RolePermission',
+            entityPublicId: row.publicId,
+            newValues: { role: roleCode, permission: permissionCode },
+            reason,
+          },
+          tx,
+        );
+      return row;
+    });
     await this.rbac.invalidateAll();
     return granted;
   }
 
-  async revokePermission(roleCodeInput: string, permissionCodeInput: string): Promise<boolean> {
+  /** Revokes a permission from a role, audited (PL-16). */
+  async revokePermission(
+    roleCodeInput: string,
+    permissionCodeInput: string,
+    actor: AuditActor,
+    reasonInput?: string | null,
+  ): Promise<boolean> {
+    const { role, permission, roleCode, permissionCode } = await this.rolePermission(
+      roleCodeInput,
+      permissionCodeInput,
+    );
+    const reason = optionalReason(reasonInput);
+    const removed = await this.transactions.run(async (tx) => {
+      const row = await tx.rolePermission.findUnique({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+      });
+      if (!row) return false;
+      await tx.rolePermission.delete({ where: { id: row.id } });
+      await this.audit.record(
+        actor,
+        {
+          action: 'DELETE',
+          entityName: 'RolePermission',
+          entityPublicId: row.publicId,
+          oldValues: { role: roleCode, permission: permissionCode },
+          reason,
+        },
+        tx,
+      );
+      return true;
+    });
+    await this.rbac.invalidateAll();
+    return removed;
+  }
+
+  private async rolePermission(roleCodeInput: string, permissionCodeInput: string) {
     const roleCode = requiredText('roleCode', roleCodeInput, 50).toUpperCase();
     const permissionCode = requiredText('permissionCode', permissionCodeInput, 100);
     const role = await mustExist(
@@ -168,14 +280,7 @@ export class RbacAdminService {
       'permissionCode',
       this.prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } }),
     );
-
-    const result = await db(() =>
-      this.prisma.rolePermission.deleteMany({
-        where: { roleId: role.id, permissionId: permission.id },
-      }),
-    );
-    await this.rbac.invalidateAll();
-    return result.count > 0;
+    return { role, permission, roleCode, permissionCode };
   }
 
   async expandedPermissionsForUser(ctx: RbacContext, user: AuthUser): Promise<string[]> {

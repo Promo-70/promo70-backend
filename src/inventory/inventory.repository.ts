@@ -41,6 +41,8 @@ export interface NewMove {
   unitCostUsd: string;
   purchaseLineId: bigint | null;
   saleLineId?: bigint | null;
+  /** Move this one reverses (unique: a move is reversed once). */
+  reversesMoveId?: bigint | null;
   lines: Array<{
     lotId: bigint | null;
     sourceLocationId: bigint;
@@ -64,6 +66,18 @@ export interface NewPicking {
   reasonId: bigint;
   createdBy: bigint;
   moves: NewMove[];
+}
+
+/** A move of a sale's stock-out, to reverse when the sale is annulled. */
+export interface OutgoingMove {
+  id: bigint;
+  productId: bigint;
+  sourceLocationId: bigint;
+  destLocationId: bigint;
+  doneQty: string;
+  unitCostUsd: string;
+  saleLineId: bigint | null;
+  lines: NewMove['lines'];
 }
 
 /** A sellable AVAILABLE quant, locked for the transaction. */
@@ -103,12 +117,23 @@ export interface InventoryRepository {
   virtualLocation(
     tx: Tx,
     warehouseId: bigint,
-    type: 'SUPPLIER' | 'CUSTOMER',
+    type: 'SUPPLIER' | 'CUSTOMER' | 'INVENTORY_LOSS',
   ): Promise<bigint>;
   reasonId(
     tx: Tx,
-    code: 'PURCHASE_IN' | 'WARRANTY_CUSTODY' | 'SALE_OUT',
+    code:
+      | 'PURCHASE_IN'
+      | 'WARRANTY_CUSTODY'
+      | 'SALE_OUT'
+      | 'SALE_CANCEL_RETURN'
+      | 'COUNT_DIFF'
+      | 'SHRINKAGE_DAMAGE',
   ): Promise<bigint>;
+  /**
+   * Moves of the sale's stock-out (OUTGOING_SALE, not cancelled) that no move reverses yet, with
+   * their move lines, in id order.
+   */
+  saleOutgoingMoves(tx: Tx, saleId: bigint): Promise<OutgoingMove[]>;
   nextPickingSequence(tx: Tx): Promise<bigint>;
   /** Creates the picking (COMPLETED), its moves and move lines; returns the picking and move ids by product and in input order. */
   createPicking(
@@ -136,6 +161,20 @@ export interface InventoryRepository {
       qty: string;
     },
   ): Promise<void>;
+  /**
+   * Takes free units out of the quant; false when it does not exist or what would stay on hand
+   * would not cover its reserved units. Lot qty too.
+   */
+  removeFromQuant(
+    tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ): Promise<boolean>;
   createLayer(
     tx: Tx,
     row: {

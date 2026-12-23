@@ -370,7 +370,7 @@ describe('Purchasing (e2e, SE-05)', { timeout: 120_000 }, () => {
     );
     expect(purchaseOrder.history).toEqual([
       { action: 'CREATE', username: `${s}-gerente`, reason: null },
-      { action: 'APPROVE', username: `${s}-gerente`, reason: null },
+      { action: 'APPROVE', username: `${s}-gerente`, reason: REASON },
     ]);
 
     const second = await ok(ISSUE, {

@@ -170,8 +170,12 @@ describe(
           where: { userId: { in: userIds } },
         });
         await deleteUsersWithPartners(prisma, userIds);
+        // Users with audit rows are kept (deactivated) with their partner record (PL-03).
         await prisma.partner.deleteMany({
-          where: { OR: [{ taxId: s }, { email: { in: emails } }] },
+          where: {
+            OR: [{ taxId: s }, { email: { in: emails } }],
+            users: { none: {} },
+          },
         });
       }
       await app?.close();
@@ -279,10 +283,12 @@ describe(
         '123.456789',
       );
 
-      const history = await ok(`{ rates(take: 2) { rateValue } }`);
-      expect(
-        history.rates.map((r: { rateValue: string }) => r.rateValue),
-      ).toEqual(['999.123456', '123.456789']);
+      // Newest effective date first. Dev also holds the real BCV rates the scheduler saved (one may
+      // be for tomorrow), so only the order of this spec's two rates is checked.
+      const history = await ok(`{ rates(take: 10) { rateValue } }`);
+      const values = history.rates.map((r: { rateValue: string }) => r.rateValue);
+      expect(values[0]).toBe('999.123456');
+      expect(values).toContain('123.456789');
     });
 
     it('a manager can correct or delete a rate typed by hand; other roles cannot', async () => {

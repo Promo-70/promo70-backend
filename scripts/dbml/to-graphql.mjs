@@ -26,6 +26,7 @@ const MODULE_OWNED = new Set([
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)
   'StockReservation', // src/orders (reserved, released and consumed only through ReservationsService, GC-05)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
+  'StockInventoryCount', 'StockInventoryCountLine', // src/inventory (counts and approved adjustments only through CountingService, SE-08)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
@@ -35,9 +36,25 @@ const MODULE_OWNED = new Set([
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
+// Generic queries kept, generic mutations removed: writes go through a hand-written module.
+const READ_ONLY_CRUD = new Set([
+  'User', // src/users (staff accounts with roles and invitation, activation audited; PL-16)
+]);
 const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
+  'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
 ]);
+// Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
+// another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
+// order and its reservations). Lists between module-owned tables of the same module are exempt too.
+const AGGREGATE_LISTS = new Set(['Sale.stockReservations']);
+// Read permission of tables in OWN_PERMISSIONS (no generic code), for the rules of their inverse lists.
+const OWN_READ_PERMISSION = {
+  Promotion: 'promotions.promotion.read',
+  PromotionLine: 'promotions.promotion.read',
+  StockInventoryCount: 'inventory.count.read',
+  StockInventoryCountLine: 'inventory.count.read',
+};
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([
@@ -201,9 +218,17 @@ const resolverIndex = [];
 const rbacTree = new Map();
 const generatedPermissions = [];
 const generatedRules = [];
+// Default rules for inverse relation fields (Partner.sales, User.auditLogs...): reading a list of rows
+// of a table needs that table's read permission, like its root query. MANUAL_RULES may override them.
+const generatedFieldRules = [];
+const tableModule = new Map(model.tables.map((t) => [t.name, moduleOf(t)]));
+const isAggregateList = (parent, child, field) =>
+  AGGREGATE_LISTS.has(`${parent}.${field}`) ||
+  (MODULE_OWNED.has(parent) && MODULE_OWNED.has(child) && tableModule.get(parent) === tableModule.get(child));
 
 for (const t of model.tables) {
   const owned = MODULE_OWNED.has(t.name);
+  const readOnly = READ_ONLY_CRUD.has(t.name);
   const mod = moduleOf(t);
   const entity = lcfirst(t.name);
   const canCreate = owned || !notCreatable.has(t.name);
@@ -243,10 +268,10 @@ for (const t of model.tables) {
     ? `import { ${incoming.some((r) => !r.oneToOne) ? 'Args, Int, ' : ''}Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 `
-    : `import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+    : `import { Args, Int, ${readOnly ? '' : 'Mutation, '}Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
-`}${owned ? '' : `import { ${t.name}CreateInput, ${t.name}UpdateInput, ${t.name}WhereInput } from '../inputs.js';
+`}${owned ? '' : `import { ${readOnly ? '' : `${t.name}CreateInput, ${t.name}UpdateInput, `}${t.name}WhereInput } from '../inputs.js';
 `}import { ${related.join(', ')} } from '../models.js';
 
 ${owned ? '// Relation fields only: queries and mutations live in a hand-written module.' : '// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).'}
@@ -273,7 +298,7 @@ ${owned ? '' : `
     return this.crud.findById(${str(del)}, id);
   }
 `}`;
-  if (!owned && !notCreatable.has(t.name)) {
+  if (!owned && !readOnly && !notCreatable.has(t.name)) {
     const createOp = claim(`create${t.name}`);
     generatedRules.push([`Mutation.${createOp}`, `P.${mod}.${entity}.create`]);
     ts += `
@@ -283,7 +308,7 @@ ${owned ? '' : `
   }
 `;
   }
-  if (!owned) {
+  if (!owned && !readOnly) {
     const updateOp = claim(`update${t.name}`);
     const deleteOp = claim(`delete${t.name}`);
     generatedRules.push([`Mutation.${updateOp}`, `P.${mod}.${entity}.update`]);
@@ -316,6 +341,11 @@ ${owned ? '' : `
   }
   for (const r of incoming) {
     const fkProp = propOf(r.fromTable, r.fk);
+    if (!isAggregateList(t.name, r.fromTable, r.back)) {
+      const own = OWN_READ_PERMISSION[r.fromTable];
+      if (OWN_PERMISSIONS.has(r.fromTable) && !own) throw new Error(`No read permission for ${r.fromTable} in OWN_READ_PERMISSION`);
+      generatedFieldRules.push([`${t.name}.${r.back}`, own ? str(own) : `P.${tableModule.get(r.fromTable)}.${lcfirst(r.fromTable)}.read`]);
+    }
     if (r.oneToOne) {
       ts += `
   @ResolveField(${str(r.back)}, () => ${r.fromTable}, { nullable: true })
@@ -381,10 +411,15 @@ let rulesTs = HEADER + `import type { RuleMap } from '../rbac.types.js';\nimport
 for (const [coord, ref] of generatedRules) {
   rulesTs += `  ${str(coord)}: [${ref}],\n`;
 }
+rulesTs += `};\n\n/** Inverse relation fields: the child table's read permission unless MANUAL_RULES says otherwise. */\nexport const GENERATED_FIELD_RULES: RuleMap = {\n`;
+for (const [coord, ref] of generatedFieldRules) {
+  rulesTs += `  ${str(coord)}: [${ref}],\n`;
+}
 rulesTs += `};\n`;
 
 writeIfChanged(new URL('permissions.ts', RBAC_OUT), permsTs);
 writeIfChanged(new URL('rules.ts', RBAC_OUT), rulesTs);
 
 console.log(`GraphQL: ${model.tables.length} types, ${resolverIndex.length} resolvers, ${relations.length * 2} relation fields; without create: ${[...notCreatable].join(', ') || 'none'}`);
+console.log(`RBAC field rules: ${generatedFieldRules.length} inverse relation fields`);
 console.log(`RBAC: ${generatedPermissions.length} permissions, ${generatedRules.length} generated rules across ${sortedModules.length} modules`);

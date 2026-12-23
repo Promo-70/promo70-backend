@@ -17,11 +17,17 @@ const REASONS = {
   PURCHASE_IN: 'Entrada por compra',
   WARRANTY_CUSTODY: 'Custodia por devolución en garantía',
   SALE_OUT: 'Salida por venta',
+  SALE_CANCEL_RETURN: 'Reintegro por anulación de venta',
+  COUNT_DIFF: 'Ajuste por diferencia de conteo',
+  SHRINKAGE_DAMAGE: 'Ajuste por merma o daño',
 } as const;
+/** Reasons of adjustments that a supervisor approves (SE-08). */
+const NEEDS_APPROVAL = new Set<string>(['COUNT_DIFF', 'SHRINKAGE_DAMAGE']);
 
 const VIRTUAL = {
   SUPPLIER: { suffix: 'PROV', name: 'Proveedores (virtual)' },
   CUSTOMER: { suffix: 'CLI', name: 'Clientes (virtual)' },
+  INVENTORY_LOSS: { suffix: 'AJU', name: 'Ajustes de inventario (virtual)' },
 } as const;
 
 @Injectable()
@@ -128,7 +134,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   async virtualLocation(
     tx: Tx,
     warehouseId: bigint,
-    type: 'SUPPLIER' | 'CUSTOMER',
+    type: keyof typeof VIRTUAL,
   ) {
     const warehouse = await tx.warehouse.findUniqueOrThrow({
       where: { id: warehouseId },
@@ -153,11 +159,58 @@ export class PrismaInventoryRepository implements InventoryRepository {
   async reasonId(tx: Tx, code: keyof typeof REASONS) {
     const reason = await tx.reasonStockMove.upsert({
       where: { code },
-      create: { code, name: REASONS[code] },
+      create: {
+        code,
+        name: REASONS[code],
+        requiresApproval: NEEDS_APPROVAL.has(code),
+      },
       update: {},
       select: { id: true },
     });
     return reason.id;
+  }
+
+  async saleOutgoingMoves(tx: Tx, saleId: bigint) {
+    const moves = await tx.stockMove.findMany({
+      where: {
+        picking: {
+          saleId,
+          pickingType: 'OUTGOING_SALE',
+          status: { not: 'CANCELLED' },
+        },
+        stockMoveAsReversesMove: { is: null },
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        productId: true,
+        sourceLocationId: true,
+        destLocationId: true,
+        doneQty: true,
+        unitCostUsd: true,
+        saleLineId: true,
+        stockMoveLines: {
+          orderBy: { id: 'asc' },
+          select: {
+            lotId: true,
+            sourceLocationId: true,
+            destLocationId: true,
+            condition: true,
+            qty: true,
+            scannedByCamera: true,
+          },
+        },
+      },
+    });
+    return moves.map(({ stockMoveLines, ...move }) => ({
+      ...move,
+      doneQty: move.doneQty.toString(),
+      unitCostUsd: move.unitCostUsd.toString(),
+      lines: stockMoveLines.map((line) => ({
+        ...line,
+        qty: line.qty.toString(),
+      })),
+    }));
   }
 
   async nextPickingSequence(tx: Tx): Promise<bigint> {
@@ -254,6 +307,31 @@ export class PrismaInventoryRepository implements InventoryRepository {
         where: { id: row.lotId },
         data: { qty: { increment: row.qty } },
       });
+  }
+
+  async removeFromQuant(
+    tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ) {
+    // Only free units leave: what stays on hand still covers what is reserved.
+    const count = await tx.$executeRaw`UPDATE "StockQuant"
+      SET qty_on_hand = qty_on_hand - ${row.qty}::numeric, updated_at = now()
+      WHERE product_id = ${row.productId} AND location_id = ${row.locationId}
+        AND lot_id IS NOT DISTINCT FROM ${row.lotId} AND condition = ${row.condition}::"ItemCondition"
+        AND qty_on_hand - ${row.qty}::numeric >= qty_reserved`;
+    if (count !== 1) return false;
+    if (row.lotId != null)
+      await tx.lot.update({
+        where: { id: row.lotId },
+        data: { qty: { decrement: row.qty } },
+      });
+    return true;
   }
 
   async createLayer(

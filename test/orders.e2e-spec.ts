@@ -16,9 +16,10 @@ import {
 } from './helpers/auth-e2e.helper.js';
 
 // GC-05: online orders with stock reservation, reported payments, release and single stock-out;
-// GC-06: order building support; GC-07: fulfillment. On Dev.
+// GC-06: order building support; GC-07: fulfillment; GC-08: the customer's order status;
+// GC-09: cancellation. On Dev.
 describe(
-  'Online orders (e2e, GC-05, GC-06, GC-07)',
+  'Online orders (e2e, GC-05 to GC-09)',
   { timeout: 180_000 },
   () => {
     let app: INestApplication<App>;
@@ -152,7 +153,7 @@ describe(
       await prisma.stockQuant.createMany({
         data: [
           { productId: ids.last, locationId: ids.location, qtyOnHand: '1' },
-          { productId: ids.many, locationId: ids.location, qtyOnHand: '10' },
+          { productId: ids.many, locationId: ids.location, qtyOnHand: '20' },
         ],
       });
       // Product counters (qtyAvailable, qtyReserved) as the inventory keeps them.
@@ -608,6 +609,167 @@ describe(
       expect(queue.ordersToDispatch).toEqual(
         expect.arrayContaining([{ publicId: order.publicId }]),
       );
+    });
+
+    const MY_ORDER = `query($p: String!) { myOrder(publicId: $p) {
+    publicId status receivedAt sentAt deliveredAt cancelReason paymentStatus
+    timeline { status at } lines { productId name qty unitPriceUsd }
+    payments { status rejectionReason } } }`;
+
+    it('GC-08: the customer sees their order status with dates; another customer cannot', async () => {
+      const order = (
+        await ok(
+          PLACE,
+          place([{ productId: ids.many, qty: '1' }], {
+            deliveryType: 'DELIVERY',
+            deliveryAddress: 'Calle 9, Maracay',
+            authorizedReceiver: 'Ana Pérez',
+          }),
+          tokens.ana,
+        )
+      ).placeOrder;
+
+      const before = (await ok(MY_ORDER, { p: order.publicId }, tokens.ana))
+        .myOrder;
+      expect(before).toMatchObject({
+        status: 'RECEIVED',
+        sentAt: null,
+        paymentStatus: 'NONE',
+      });
+      expect(before.timeline.map((e: { status: string }) => e.status)).toEqual([
+        'RECEIVED',
+      ]);
+      expect(before.lines).toEqual([
+        expect.objectContaining({ productId: ids.many.toString(), qty: '1' }),
+      ]);
+
+      const foreign = await gql(MY_ORDER, { p: order.publicId }, tokens.beto);
+      expect(foreign.errors![0].extensions.code).toBe('NOT_FOUND');
+      const betoList = await ok(`{ myOrders { publicId } }`, {}, tokens.beto);
+      expect(betoList.myOrders).not.toEqual(
+        expect.arrayContaining([{ publicId: order.publicId }]),
+      );
+
+      await reportAll(order);
+      expect(
+        (await ok(MY_ORDER, { p: order.publicId }, tokens.ana)).myOrder
+          .paymentStatus,
+      ).toBe('REPORTED');
+      await verify(order.id);
+      await ok(SENT, { p: order.publicId }, tokens.staff);
+
+      const after = (await ok(MY_ORDER, { p: order.publicId }, tokens.ana))
+        .myOrder;
+      expect(after.status).toBe('SENT');
+      expect(after.paymentStatus).toBe('VERIFIED');
+      expect(after.sentAt).not.toBeNull();
+      expect(after.timeline.map((e: { status: string }) => e.status)).toEqual([
+        'RECEIVED',
+        'SENT',
+      ]);
+
+      const sent = await ok(
+        `{ myOrders(status: "SENT") { publicId status } myOrdersCount(status: "SENT") }`,
+        {},
+        tokens.ana,
+      );
+      expect(sent.myOrders).toEqual(
+        expect.arrayContaining([{ publicId: order.publicId, status: 'SENT' }]),
+      );
+      expect(sent.myOrdersCount).toBeGreaterThanOrEqual(1);
+      const bad = await gql(`{ myOrders(status: "LOST") { publicId } }`, {}, tokens.ana);
+      expect(bad.errors![0].extensions).toMatchObject({
+        code: 'VAL-001',
+        details: { field: 'status', reason: 'INVALID' },
+      });
+    });
+
+    it('GC-09: the customer cancels an unverified order; the business needs a reason; a verified one is refused', async () => {
+      const CANCEL_MINE = `mutation($p: String!) { cancelMyOrder(publicId: $p) {
+      status cancelReason cancelledAt paymentStatus payments { status rejectionReason } } }`;
+      const CANCEL_BIZ = `mutation($p: String!, $r: String) { cancelOrderByBusiness(publicId: $p, reason: $r) {
+      status fulfillmentStatus cancelReason cancelledBy } }`;
+      // Free units: on hand (qtyAvailable) minus reserved.
+      const available = async () => {
+        const p = await prisma.product.findUniqueOrThrow({
+          where: { id: ids.many },
+          select: { qtyAvailable: true, qtyReserved: true },
+        });
+        return p.qtyAvailable.minus(p.qtyReserved).toString();
+      };
+
+      // The customer, with a reported (not verified) payment.
+      const before = await available();
+      const mine = (
+        await ok(PLACE, place([{ productId: ids.many, qty: '2' }]), tokens.ana)
+      ).placeOrder;
+      expect(Number(await available())).toBe(Number(before) - 2);
+      await reportAll(mine);
+      const foreign = await gql(CANCEL_MINE, { p: mine.publicId }, tokens.beto);
+      expect(foreign.errors![0].extensions.code).toBe('NOT_FOUND');
+      const cancelled = (await ok(CANCEL_MINE, { p: mine.publicId }, tokens.ana))
+        .cancelMyOrder;
+      expect(cancelled).toMatchObject({
+        status: 'CANCELLED',
+        paymentStatus: 'REJECTED',
+        payments: [{ status: 'REJECTED', rejectionReason: 'Pedido cancelado' }],
+      });
+      expect(cancelled.cancelReason).toBeTruthy();
+      expect(await available()).toBe(before);
+      // Twice: same answer, units given back once.
+      await ok(CANCEL_MINE, { p: mine.publicId }, tokens.ana);
+      expect(await available()).toBe(before);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityName: 'Sale', entityPublicId: mine.publicId, action: 'CANCEL' },
+        }),
+      ).toBe(1);
+
+      // A verified payment: the customer is sent to the business.
+      const paid = (
+        await ok(PLACE, place([{ productId: ids.many, qty: '1' }]), tokens.ana)
+      ).placeOrder;
+      await reportAll(paid);
+      await verify(paid.id);
+      const refused = await gql(CANCEL_MINE, { p: paid.publicId }, tokens.ana);
+      expect(refused.errors![0].extensions.code).toBe('CONFLICT');
+      expect(refused.errors![0].message).toMatch(/anulación|void/i);
+
+      // The business: permission and reason required; the customer sees the reason.
+      const order = (
+        await ok(PLACE, place([{ productId: ids.many, qty: '1' }]), tokens.ana)
+      ).placeOrder;
+      const denied = await gql(CANCEL_BIZ, { p: order.publicId, r: 'x' }, tokens.staff);
+      expect(denied.errors![0].extensions.code).toBe('FORBIDDEN');
+      const boss = await signUp('boss');
+      const bossUser = await prisma.user.findUniqueOrThrow({
+        where: { username: `${s}-boss` },
+      });
+      const manager = await prisma.role.findUniqueOrThrow({
+        where: { code: 'GERENTE' },
+      });
+      await prisma.userRole.create({
+        data: { userId: bossUser.id, roleId: manager.id },
+      });
+      await app.get(RbacService).invalidateUser(bossUser.publicId);
+      const noReason = await gql(CANCEL_BIZ, { p: order.publicId, r: ' ' }, boss);
+      expect(noReason.errors![0].extensions).toMatchObject({
+        code: 'VAL-001',
+        details: { field: 'reason', reason: 'REQUIRED' },
+      });
+      const byBiz = (
+        await ok(CANCEL_BIZ, { p: order.publicId, r: 'Sin existencias del proveedor' }, boss)
+      ).cancelOrderByBusiness;
+      expect(byBiz).toMatchObject({
+        status: 'CANCELLED',
+        fulfillmentStatus: 'CANCELLED',
+        cancelReason: 'Sin existencias del proveedor',
+      });
+      const seen = (await ok(MY_ORDER, { p: order.publicId }, tokens.ana)).myOrder;
+      expect(seen).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: 'Sin existencias del proveedor',
+      });
     });
 
     it('a credit pickup order is handed over at the store and gets its due date', async () => {
