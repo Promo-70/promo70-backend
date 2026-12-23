@@ -1,0 +1,48 @@
+meta {
+  name: Detail
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query ProcedureDocument($id: BigInt!) {
+    procedureDocument(id: $id) {
+      id
+      publicId
+      code
+      title
+      docType
+      version
+      publishedByName
+      publishedAt
+      contentMarkdown
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "1"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # procedureDocument
+
+  Returns full Markdown content for an authorized current document, or `NOT_FOUND` if missing or restricted for the caller's role.
+}

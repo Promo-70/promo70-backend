@@ -20,18 +20,30 @@ const MODULE_OWNED = new Set([
   'Purchase', 'PurchaseLine', // src/purchasing (orders only through issuePurchaseOrder)
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
   'TechnicalSource', 'ControlQueryRun', // src/technical-sources (upload, control runs and publication only through SE-04)
+  'KnowledgeChunk', // written by SE-04 ingestion and TH-02 indexing; no generic CRUD so procedure chunks stay behind the role filter
   'ImportBatch', // src/imports (validated, approved and imported only through PL-19)
   'Partner', // src/partners (validated and audited, GC-04)
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)
   'StockReservation', // src/orders (reserved, released and consumed only through ReservationsService, GC-05)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
+  'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
+  'AuditLog', // src/audit (append-only, read via AuditResolver)
+  'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
+  'Promotion', 'PromotionLine', // src/promotions (SC-03)
+]);
+// Module-owned tables whose permissions are seeded by their module under its own codes, so no
+// generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
+const OWN_PERMISSIONS = new Set([
+  'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
 // order and its reservations). Lists between module-owned tables of the same module are exempt too.
 const AGGREGATE_LISTS = new Set(['Sale.stockReservations']);
+// Read permission of tables in OWN_PERMISSIONS (no generic code), for the rules of their inverse lists.
+const OWN_READ_PERMISSION = { Promotion: 'promotions.promotion.read', PromotionLine: 'promotions.promotion.read' };
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([
@@ -210,13 +222,18 @@ for (const t of model.tables) {
   const canCreate = owned || !notCreatable.has(t.name);
   const actions = canCreate ? ['read', 'create', 'update', 'delete'] : ['read', 'update', 'delete'];
 
-  if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
-  const entityMap = rbacTree.get(mod);
-  if (!entityMap.has(entity)) entityMap.set(entity, {});
-  for (const action of actions) {
-    const code = `${mod}.${entity}.${action}`;
-    entityMap.get(entity)[action] = code;
-    generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+  if (OWN_PERMISSIONS.has(t.name) && !owned) {
+    throw new Error(`${t.name} has its own permissions but is not module-owned`);
+  }
+  if (!OWN_PERMISSIONS.has(t.name)) {
+    if (!rbacTree.has(mod)) rbacTree.set(mod, new Map());
+    const entityMap = rbacTree.get(mod);
+    if (!entityMap.has(entity)) entityMap.set(entity, {});
+    for (const action of actions) {
+      const code = `${mod}.${entity}.${action}`;
+      entityMap.get(entity)[action] = code;
+      generatedPermissions.push({ code, module: mod, description: `${ACTION_LABELS[action]} ${t.name}` });
+    }
   }
 
   const one = lcfirst(t.name);
@@ -313,7 +330,9 @@ ${owned ? '' : `
   for (const r of incoming) {
     const fkProp = propOf(r.fromTable, r.fk);
     if (!isAggregateList(t.name, r.fromTable, r.back)) {
-      generatedFieldRules.push([`${t.name}.${r.back}`, `P.${tableModule.get(r.fromTable)}.${lcfirst(r.fromTable)}.read`]);
+      const own = OWN_READ_PERMISSION[r.fromTable];
+      if (OWN_PERMISSIONS.has(r.fromTable) && !own) throw new Error(`No read permission for ${r.fromTable} in OWN_READ_PERMISSION`);
+      generatedFieldRules.push([`${t.name}.${r.back}`, own ? str(own) : `P.${tableModule.get(r.fromTable)}.${lcfirst(r.fromTable)}.read`]);
     }
     if (r.oneToOne) {
       ts += `

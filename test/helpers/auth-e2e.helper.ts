@@ -66,20 +66,39 @@ export async function registerVerifiedUser(
 
 /**
  * Deletes test users and the partner record each one got on insert (GC-04 trigger). Delete what
- * refers to the users first (roles, security, audit). A partner still used elsewhere is kept.
+ * refers to the users first (roles, security). AuditLog is append-only (RNF-02) and its FK to User
+ * restricts deletes: a user with audit rows is deactivated and kept, never deleted. A partner still
+ * used elsewhere (a kept user included) is kept.
  */
 export async function deleteUsersWithPartners(
   prisma: PrismaService,
   userIds: bigint[],
 ): Promise<void> {
   if (userIds.length === 0) return;
+  const audited = new Set(
+    (
+      await prisma.auditLog.findMany({
+        where: { userId: { in: userIds } },
+        select: { userId: true },
+        distinct: ['userId'],
+      })
+    ).flatMap((row) => (row.userId == null ? [] : [row.userId])),
+  );
+  const kept = userIds.filter((id) => audited.has(id));
+  const deletable = userIds.filter((id) => !audited.has(id));
+  if (kept.length > 0) {
+    await prisma.user.updateMany({
+      where: { id: { in: kept } },
+      data: { isActive: false },
+    });
+  }
   const partnerIds = (
     await prisma.user.findMany({
-      where: { id: { in: userIds } },
+      where: { id: { in: deletable } },
       select: { partnerId: true },
     })
   ).flatMap((u) => (u.partnerId == null ? [] : [u.partnerId]));
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: deletable } } });
   await prisma.partner.deleteMany({
     where: {
       id: { in: partnerIds },

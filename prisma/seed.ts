@@ -515,6 +515,61 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Administrar roles y permisos',
   },
   {
+    code: 'audit.log.read',
+    module: 'audit',
+    description: 'Consultar el registro de auditoría inalterable',
+  },
+  {
+    code: 'procedures.document.read',
+    module: 'hr',
+    description: 'Consultar procedimientos, casos técnicos y material de formación autorizados por rol',
+  },
+  {
+    code: 'procedures.document.manage',
+    module: 'hr',
+    description: 'Administrar y publicar procedimientos y acceso por rol',
+  },
+  {
+    code: 'procedures.document.publish',
+    module: 'hr',
+    description: 'Publicar y reemplazar versiones de procedimientos y guías',
+  },
+  {
+    code: 'procedures.practice.record',
+    module: 'hr',
+    description: 'Registrar prácticas supervisadas de personal en formación',
+  },
+  {
+    code: 'procedures.practice.read',
+    module: 'hr',
+    description: 'Consultar prácticas supervisadas de todo el personal',
+  },
+  {
+    code: 'promotions.promotion.read',
+    module: 'promotions',
+    description: 'Consultar promociones en administración',
+  },
+  {
+    code: 'promotions.promotion.create',
+    module: 'promotions',
+    description: 'Crear promociones',
+  },
+  {
+    code: 'promotions.promotion.update',
+    module: 'promotions',
+    description: 'Editar, retirar y gestionar líneas de promociones',
+  },
+  {
+    code: 'promotions.promotion.delete',
+    module: 'promotions',
+    description: 'Eliminar líneas de promociones',
+  },
+  {
+    code: 'promotions.*',
+    module: 'promotions',
+    description: 'Administración completa de promociones',
+  },
+  {
     code: 'pricing.cost.read',
     module: 'pricing',
     description: 'Ver costos de productos',
@@ -787,6 +842,27 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'assistant',
     description: 'Acceso total al módulo de asistente',
   },
+  // Offline sync queue (PL-01)
+  {
+    code: 'sync.operation.submit',
+    module: 'sync',
+    description: 'Enviar operaciones registradas sin conexión',
+  },
+  {
+    code: 'sync.operation.read',
+    module: 'sync',
+    description: 'Consultar operaciones de sincronización offline',
+  },
+  {
+    code: 'sync.operation.review',
+    module: 'sync',
+    description: 'Revisar y resolver conflictos de sincronización offline',
+  },
+  {
+    code: 'sync.*',
+    module: 'sync',
+    description: 'Acceso total al módulo de sincronización offline',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -808,6 +884,7 @@ const BASE_ROLES: ReadonlyArray<{
       'Gestión operativa y lectura global sin administración de seguridad',
     permissions: [
       '*.*.read',
+      'audit.log.read',
       'catalog.*',
       'pricing.*',
       'pricing.cost.read',
@@ -828,8 +905,17 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.batch.create',
       'imports.batch.approve',
       'imports.partners.create',
+      'promotions.*',
       // Order fulfillment (GC-07)
       'orders.dispatch.update',
+      // Offline sync queue (PL-01)
+      'sync.*',
+      // Procedures & training (TH-01 / TH-02)
+      'procedures.document.read',
+      'procedures.document.manage',
+      'procedures.document.publish',
+      'procedures.practice.record',
+      'procedures.practice.read',
     ],
   },
   {
@@ -863,8 +949,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.saleLine.create,
       P.sales.saleLine.update,
       P.sales.saleLine.delete,
-      P.sales.promotion.read,
-      P.sales.promotionLine.read,
+      'promotions.promotion.read',
       P.warranty.warrantyClaim.read,
       P.warranty.warrantyClaim.create,
       P.assistant.assistantQuery.read,
@@ -874,6 +959,9 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.paymentMethod.read,
       P.finance.paymentTerm.read,
       P.finance.tax.read,
+      // Offline sync queue (PL-01)
+      'sync.operation.submit',
+      'procedures.document.read',
     ],
   },
   {
@@ -891,6 +979,10 @@ const BASE_ROLES: ReadonlyArray<{
       'imports.cars.create',
       'imports.compatibilities.create',
       'imports.prices.create',
+      'procedures.document.read',
+      'promotions.promotion.read',
+      'promotions.promotion.create',
+      'promotions.promotion.update',
     ],
   },
   {
@@ -918,6 +1010,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.finance.tax.read,
       P.pricing.priceList.read,
       P.pricing.priceListRule.read,
+      'procedures.document.read',
     ],
   },
   {
@@ -943,6 +1036,9 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      // Offline sync queue (PL-01)
+      'sync.operation.submit',
+      'procedures.document.read',
     ],
   },
 ];

@@ -5,7 +5,7 @@ import {
   orderLines,
   orderNumber,
   orderTotal,
-  rejectionReason,
+  decisionReason,
   suggestedQty,
   supplierTerms,
 } from './purchasing.rules.js';
@@ -137,17 +137,17 @@ describe('approval rules', () => {
     expect(exceedsApprovalLimit('500.01', '500.00')).toBe(true);
   });
 
-  it('the rejection reason is required and trimmed', async () => {
-    expect(rejectionReason('  precio alto  ')).toBe('precio alto');
+  it('the decision reason is required and trimmed', async () => {
+    expect(decisionReason('  precio alto  ')).toBe('precio alto');
     for (const raw of [undefined, null, '', '   ']) {
       await expectValidationError(
-        Promise.resolve().then(() => rejectionReason(raw)),
+        Promise.resolve().then(() => decisionReason(raw)),
         'reason',
         'REQUIRED',
       );
     }
     await expectValidationError(
-      Promise.resolve().then(() => rejectionReason('x'.repeat(1001))),
+      Promise.resolve().then(() => decisionReason('x'.repeat(1001))),
       'reason',
       'INVALID',
     );

@@ -15,8 +15,8 @@ auth:bearer {
 }
 
 body:graphql {
-  mutation ApproveImportBatch($id: BigInt!) {
-    approveImportBatch(id: $id) {
+  mutation ApproveImportBatch($id: BigInt!, $reason: String) {
+    approveImportBatch(id: $id, reason: $reason) {
       id
       status
       approvedBy
@@ -28,7 +28,8 @@ body:graphql {
 
 body:graphql:vars {
   {
-    "id": "{{importBatchId}}"
+    "id": "{{importBatchId}}",
+    "reason": "File reviewed against the supplier catalog"
   }
 }
 

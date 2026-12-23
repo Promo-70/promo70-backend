@@ -1,0 +1,52 @@
+meta {
+  name: List practices
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query SupervisedPractices($traineeUserId: BigInt, $skip: Int, $take: Int) {
+    supervisedPractices(traineeUserId: $traineeUserId, skip: $skip, take: $take) {
+      id
+      publicId
+      traineeUserId
+      traineeName
+      supervisorUserId
+      supervisorName
+      documentCode
+      documentTitle
+      documentVersion
+      result
+      notes
+      practicedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "skip": 0,
+    "take": 50
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # supervisedPractices
+
+  Lists supervised practices. Workers see only their own; supervisors and `GERENTE` (`procedures.practice.read`) can filter or list all.
+}

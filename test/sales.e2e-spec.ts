@@ -174,9 +174,6 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
       await prisma.partner.deleteMany({
         where: { taxId: { in: [`J${s.length}0000001`, 'J987654321'] } },
       });
-      await prisma.auditLog.deleteMany({
-        where: { userId: { in: users.map((u) => u.id) } },
-      });
       await prisma.userRole.deleteMany({
         where: { userId: { in: users.map((u) => u.id) } },
       });

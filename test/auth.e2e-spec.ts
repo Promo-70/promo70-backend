@@ -84,9 +84,9 @@ describe('Auth, Email Verification & Refresh Tokens (e2e)', { timeout: 60_000 },
       select: { id: true, publicId: true },
     });
     for (const user of users) {
-      await prisma.auditLog.deleteMany({ where: { entityPublicId: user.publicId } });
       await prisma.userToken.deleteMany({ where: { userId: user.id } });
       await prisma.userSecurity.deleteMany({ where: { userId: user.id } });
+      // Audited users are deactivated, not deleted (AuditLog is append-only, RNF-02).
       await deleteUsersWithPartners(prisma, [user.id]);
     }
     if (redis) {

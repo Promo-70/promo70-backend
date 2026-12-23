@@ -102,135 +102,141 @@ export class ReceivingService {
     input: ReceivePurchase,
     actor: AuditActor,
   ): Promise<PurchaseReceipt> {
+    return this.transactions.run((tx) =>
+      this.receivePurchaseInTx(tx, input, actor),
+    );
+  }
+
+  /** Runs purchase receipt inside a caller-managed transaction (used by offline sync PL-01). */
+  async receivePurchaseInTx(
+    tx: Tx,
+    input: ReceivePurchase,
+    actor: AuditActor,
+  ): Promise<PurchaseReceipt> {
     if (!input.purchaseId) throw documentRequired('purchaseId');
     const lines = receiptLines(input.lines, input.destLocationId, 'AVAILABLE');
     const purchaseId = input.purchaseId;
 
-    return this.transactions.run(async (tx) => {
-      const found = await this.repo.findPurchase(purchaseId, tx);
-      if (!found) throw notFoundError();
-      // Locked before the retry check: two requests with the same publicId run one after the other.
-      await this.repo.lockPurchase(tx, found.id);
-      const create = async (): Promise<PurchaseReceipt> => {
-        const purchase = (await this.repo.findPurchase(purchaseId, tx))!;
-        if (!RECEIVABLE.has(purchase.status))
-          throw conflictError(
-            'purchaseId',
-            t('errors.inventory.notReceivable'),
-          );
+    const found = await this.repo.findPurchase(purchaseId, tx);
+    if (!found) throw notFoundError();
+    // Locked before the retry check: two requests with the same publicId run one after the other.
+    await this.repo.lockPurchase(tx, found.id);
+    const create = async (): Promise<PurchaseReceipt> => {
+      const purchase = (await this.repo.findPurchase(purchaseId, tx))!;
+      if (!RECEIVABLE.has(purchase.status))
+        throw conflictError('purchaseId', t('errors.inventory.notReceivable'));
 
-        const byProduct = new Map(purchase.lines.map((l) => [l.productId, l]));
-        if (lines.some((l) => !byProduct.has(l.productId)))
-          throw validationError('productId', 'INVALID');
-        const totals = totalsByProduct(lines);
-        for (const [productId, qty] of totals) {
-          const line = byProduct.get(productId)!;
-          if (qty.plus(line.receivedQty).gt(line.orderedQty))
-            throw exceedsOrdered();
-        }
-        const warehouseId = await this.checkLocations(tx, lines);
-        await this.checkLots(tx, lines);
+      const byProduct = new Map(purchase.lines.map((l) => [l.productId, l]));
+      if (lines.some((l) => !byProduct.has(l.productId)))
+        throw validationError('productId', 'INVALID');
+      const totals = totalsByProduct(lines);
+      for (const [productId, qty] of totals) {
+        const line = byProduct.get(productId)!;
+        if (qty.plus(line.receivedQty).gt(line.orderedQty))
+          throw exceedsOrdered();
+      }
+      const warehouseId = await this.checkLocations(tx, lines);
+      await this.checkLots(tx, lines);
 
-        const source = await this.repo.virtualLocation(
-          tx,
-          warehouseId,
-          'SUPPLIER',
-        );
-        const moves: NewMove[] = [...totals].map(([productId, qty]) => {
-          const line = byProduct.get(productId)!;
-          return {
-            productId,
-            sourceLocationId: source,
-            destLocationId: lines.find((l) => l.productId === productId)!
-              .locationId,
-            expectedQty: new Prisma.Decimal(line.orderedQty)
-              .minus(line.receivedQty)
-              .toFixed(3),
-            doneQty: qty.toFixed(3),
-            unitCostUsd: line.unitCostUsd,
-            purchaseLineId: line.purchaseLineId,
-            lines: this.moveLines(lines, productId, source),
-          };
-        });
-        const { picking, moveIds } = await this.repo.createPicking(tx, {
-          publicId: input.publicId ?? undefined,
-          pickingNumber: pickingNumber(
-            'REC',
-            await this.repo.nextPickingSequence(tx),
-          ),
-          pickingType: 'INCOMING_PURCHASE',
+      const source = await this.repo.virtualLocation(
+        tx,
+        warehouseId,
+        'SUPPLIER',
+      );
+      const moves: NewMove[] = [...totals].map(([productId, qty]) => {
+        const line = byProduct.get(productId)!;
+        return {
+          productId,
           sourceLocationId: source,
-          destLocationId: input.destLocationId ?? lines[0].locationId,
-          purchaseId: purchase.id,
-          warrantyClaimId: null,
-          reasonId: await this.repo.reasonId(tx, 'PURCHASE_IN'),
-          createdBy: actor.userId,
-          moves,
-        });
-        for (const [productId, qty] of totals)
-          await this.repo.addReceivedQty(
-            tx,
-            byProduct.get(productId)!.purchaseLineId,
-            qty.toFixed(3),
-          );
-        await this.inventory.receive(
-          tx,
-          lines.map((l) => ({
-            productId: l.productId,
-            locationId: l.locationId,
-            lotId: l.lotId,
-            condition: l.condition,
-            qty: l.doneQty,
-          })),
-        );
-        for (const [productId, qty] of totalsByProduct(
-          lines.filter((l) => l.condition === 'AVAILABLE'),
-        )) {
-          await this.repo.createLayer(tx, {
-            productId,
-            stockMoveId: moveIds.get(productId)!,
-            qty: qty.toFixed(3),
-            unitCostUsd: byProduct.get(productId)!.unitCostUsd,
-          });
-        }
-        const differences = receiptDifferences(purchase.lines, totals);
-        const status = purchaseStatusAfter(differences);
-        await this.repo.setPurchaseStatus(tx, purchase.id, status);
-        await this.audit.record(
-          actor,
-          {
-            action: 'CREATE',
-            entityName: 'StockPicking',
-            entityPublicId: picking.publicId,
-            newValues: { ...picking, purchaseStatus: status, lines },
-          },
-          tx,
-        );
-        return { picking, differences };
-      };
-      if (!input.publicId) return create();
-      return idempotent<PurchaseReceipt>(input.publicId, {
-        find: async () => {
-          const picking = await this.repo.findPickingByPublicId(
-            input.publicId!,
-            tx,
-          );
-          return picking
-            ? {
-                picking,
-                differences: await this.retryDifferences(
-                  tx,
-                  (await this.repo.findPurchase(purchaseId, tx))!,
-                  picking.id,
-                ),
-              }
-            : null;
-        },
-        create,
-        same: ({ picking }) =>
-          picking.pickingType === 'INCOMING_PURCHASE' &&
-          picking.purchaseId === found.id,
+          destLocationId: lines.find((l) => l.productId === productId)!
+            .locationId,
+          expectedQty: new Prisma.Decimal(line.orderedQty)
+            .minus(line.receivedQty)
+            .toFixed(3),
+          doneQty: qty.toFixed(3),
+          unitCostUsd: line.unitCostUsd,
+          purchaseLineId: line.purchaseLineId,
+          lines: this.moveLines(lines, productId, source),
+        };
       });
+      const { picking, moveIds } = await this.repo.createPicking(tx, {
+        publicId: input.publicId ?? undefined,
+        pickingNumber: pickingNumber(
+          'REC',
+          await this.repo.nextPickingSequence(tx),
+        ),
+        pickingType: 'INCOMING_PURCHASE',
+        sourceLocationId: source,
+        destLocationId: input.destLocationId ?? lines[0].locationId,
+        purchaseId: purchase.id,
+        warrantyClaimId: null,
+        reasonId: await this.repo.reasonId(tx, 'PURCHASE_IN'),
+        createdBy: actor.userId,
+        moves,
+      });
+      for (const [productId, qty] of totals)
+        await this.repo.addReceivedQty(
+          tx,
+          byProduct.get(productId)!.purchaseLineId,
+          qty.toFixed(3),
+        );
+      await this.inventory.receive(
+        tx,
+        lines.map((l) => ({
+          productId: l.productId,
+          locationId: l.locationId,
+          lotId: l.lotId,
+          condition: l.condition,
+          qty: l.doneQty,
+        })),
+      );
+      for (const [productId, qty] of totalsByProduct(
+        lines.filter((l) => l.condition === 'AVAILABLE'),
+      )) {
+        await this.repo.createLayer(tx, {
+          productId,
+          stockMoveId: moveIds.get(productId)!,
+          qty: qty.toFixed(3),
+          unitCostUsd: byProduct.get(productId)!.unitCostUsd,
+        });
+      }
+      const differences = receiptDifferences(purchase.lines, totals);
+      const status = purchaseStatusAfter(differences);
+      await this.repo.setPurchaseStatus(tx, purchase.id, status);
+      await this.audit.record(
+        actor,
+        {
+          action: 'CREATE',
+          entityName: 'StockPicking',
+          entityPublicId: picking.publicId,
+          newValues: { ...picking, purchaseStatus: status, lines },
+        },
+        tx,
+      );
+      return { picking, differences };
+    };
+    if (!input.publicId) return create();
+    return idempotent<PurchaseReceipt>(input.publicId, {
+      find: async () => {
+        const picking = await this.repo.findPickingByPublicId(
+          input.publicId!,
+          tx,
+        );
+        return picking
+          ? {
+              picking,
+              differences: await this.retryDifferences(
+                tx,
+                (await this.repo.findPurchase(purchaseId, tx))!,
+                picking.id,
+              ),
+            }
+          : null;
+      },
+      create,
+      same: ({ picking }) =>
+        picking.pickingType === 'INCOMING_PURCHASE' &&
+        picking.purchaseId === found.id,
     });
   }
 

@@ -1,0 +1,55 @@
+meta {
+  name: Audit logs by document
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query AuditLogsByDocument($filter: AuditLogFilter!) {
+    auditLogs(filter: $filter, skip: 0, take: 50) {
+      id
+      userId
+      action
+      entityName
+      entityPublicId
+      oldValues
+      newValues
+      reason
+      traceId
+      createdAt
+    }
+    auditLogsCount(filter: $filter)
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to": "2026-12-31T23:59:59.999Z",
+      "entityName": "Product",
+      "entityPublicId": "{{productPublicId}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # auditLogs (by document)
+
+  Filters the audit trail for a specific entity table and document `publicId` (UUID) within a max 31-day window.
+}

@@ -31,6 +31,12 @@
     "sessionIdle": "Your session expired due to inactivity. Sign in again.",
     "backofficeNotAllowed": "This account does not have staff roles to sign in to the backoffice."
   },
+  "audit": {
+    "invalidDateRange": "The start date must be earlier than or equal to the end date.",
+    "dateRangeTooLarge": "The date range cannot exceed 31 days.",
+    "userHasAuditLog": "This user has audit log entries and cannot be deleted; deactivate it instead.",
+    "appendOnly": "The audit log is append-only: its entries cannot be changed or deleted."
+  },
   "catalog": {
     "categoryCycle": "A category cannot be placed under itself or one of its subcategories.",
     "codeTaken": "Another product already uses that internal SKU.",
@@ -84,6 +90,24 @@
     "lowConfidence": "These suggestions have low confidence: check the code before buying.",
     "fallback": "The assistant is not available right now. Search by code or by vehicle.",
     "alreadyChosen": "Another part was already confirmed for this query."
+  },
+  "procedures": {
+    "notFound": "The requested document does not exist.",
+    "abstain": "There is not enough documented internal information for your profile to answer this question.",
+    "fallback": "The internal assistant is not available right now. Search the procedures list directly.",
+    "versionTaken": "That document code and version already exist.",
+    "selfPractice": "A supervisor cannot record a supervised practice for themselves.",
+    "roleUnknown": "One or more role codes do not exist or are inactive.",
+    "publishConflict": "Another publication of this document code finished first. Reload its history and try again.",
+    "documentRetired": "The procedure document has been retired: record the practice against its current version."
+  },
+  "promotions": {
+    "noPartner": "Complete your customer profile before updating your contact preferences.",
+    "endDateBeforeStart": "The end date must be after the start date.",
+    "priceNotLower": "The promotional price must be lower than the product's current USD price.",
+    "duplicateProduct": "That product is already included in this promotion.",
+    "inactiveProduct": "Only active products with a published USD price can be added to a promotion.",
+    "lineInUse": "This promotion line was already used in sales and cannot be removed; withdraw the promotion instead."
   },
   "technicalSource": {
     "unreadable": "The document is empty, incomplete or cannot be read.",
@@ -144,5 +168,11 @@
     "nothingReserved": "The order has no active reservations to deliver.",
     "invalidTransition": "The order cannot go from {from} to {to}.",
     "paymentNotVerified": "The order's payment is not verified yet: it cannot be dispatched."
+  },
+  "sync": {
+    "foreignPublicId": "That operation identifier belongs to another user.",
+    "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
+    "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
+    "operationForbidden": "You do not have permission to perform this offline operation."
   }
 }

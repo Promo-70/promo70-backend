@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AuthenticationRegistry, JwtBearerProvider, type JwtClaims } from '@nestjs/authentication';
+import { setRequestUserId } from '../common/request-context.js';
 import { AUTH_REPOSITORY, type AuthRepository, type AuthUser } from './auth.repository.js';
 import { SessionActivityService, sessionIdleError } from './session-activity.service.js';
 
@@ -38,6 +39,7 @@ export class JwtAuth extends JwtBearerProvider<AuthUser> {
       await this.activity.touchOrFail(fid);
     }
 
+    setRequestUserId(user.id);
     return user;
   }
 }

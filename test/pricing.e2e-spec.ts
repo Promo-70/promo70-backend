@@ -151,9 +151,6 @@ describe(
           await prisma.productCategory.deleteMany({
             where: { id: ids.categoryId },
           });
-        await prisma.auditLog.deleteMany({
-          where: { userId: { in: userIds } },
-        });
         // Every user has a partner record (GC-04): unlink the test list, delete it, then the users and their records.
         await prisma.partner.updateMany({
           where: { taxId: s },

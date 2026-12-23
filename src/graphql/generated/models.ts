@@ -189,7 +189,7 @@ export class AuditLog {
   @Field(() => String, { name: "publicId", description: "UUIDv7" })
   publicId!: string;
 
-  @Field(() => BigIntScalar, { name: "userId", nullable: true, description: "Nulo solo en tareas automáticas del sistema" })
+  @Field(() => BigIntScalar, { name: "userId", nullable: true, description: "Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)" })
   userId?: bigint | null;
 
   @Field(() => String, { name: "action", description: "CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…" })
@@ -207,7 +207,7 @@ export class AuditLog {
   @Field(() => GraphQLJSON, { name: "newValues", nullable: true })
   newValues?: unknown | null;
 
-  @Field(() => String, { name: "reason", nullable: true, description: "Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)" })
+  @Field(() => String, { name: "reason", nullable: true, description: "Motivo exigido en anulaciones, ajustes y rechazos (RN-18)" })
   reason?: string | null;
 
   @Field(() => String, { name: "traceId", description: "Identificador de traza de la solicitud" })

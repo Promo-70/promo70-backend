@@ -13,6 +13,6 @@ import { ReceivingService } from './receiving.service.js';
     InventoryResolver,
     { provide: INVENTORY_REPOSITORY, useClass: PrismaInventoryRepository },
   ],
-  exports: [InventoryService],
+  exports: [InventoryService, ReceivingService],
 })
 export class InventoryModule {}

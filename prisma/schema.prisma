@@ -366,7 +366,7 @@ model AuditLog {
   id             BigInt   @id @default(autoincrement())
   /// UUIDv7
   publicId       String   @unique @default(uuid(7)) @map("public_id") @db.Uuid
-  /// Nulo solo en tareas automáticas del sistema
+  /// Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)
   userId         BigInt?  @map("user_id")
   /// CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…
   action         String   @db.VarChar(50)
@@ -375,12 +375,17 @@ model AuditLog {
   entityPublicId String   @map("entity_public_id") @db.Uuid
   oldValues      Json?    @map("old_values")
   newValues      Json?    @map("new_values")
-  /// Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)
+  /// Motivo exigido en anulaciones, ajustes y rechazos (RN-18)
   reason         String?
   /// Identificador de traza de la solicitud
   traceId        String   @map("trace_id") @db.VarChar(64)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user           User?    @relation("AuditLog_user_id", fields: [userId], references: [id])
+  user           User?    @relation("AuditLog_user_id", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt], map: "audit_log_created_at_idx")
+  @@index([userId, createdAt], map: "audit_log_user_created_at_idx")
+  @@index([entityName, entityPublicId], map: "audit_log_entity_idx")
+  @@index([action, createdAt], map: "audit_log_action_created_at_idx")
 }
 
 model ImportBatch {
@@ -1477,6 +1482,8 @@ model PromotionLine {
   promotion           Promotion  @relation("PromotionLine_promotion_id", fields: [promotionId], references: [id])
   product             Product    @relation("PromotionLine_product_id", fields: [productId], references: [id])
   saleLines           SaleLine[] @relation("SaleLine_promotion_line_id")
+
+  @@unique([promotionId, productId], map: "promocion_producto_unico")
 }
 
 model Sale {
@@ -1797,6 +1804,8 @@ model ProcedureDocument {
   procedureDocumentsAsReplacesDocument ProcedureDocument[]   @relation("ProcedureDocument_replaces_document_id")
   procedureRoleAccesses                ProcedureRoleAccess[] @relation("ProcedureRoleAccess_procedure_document_id")
   supervisedPractices                  SupervisedPractice[]  @relation("SupervisedPractice_procedure_document_id")
+
+  @@unique([code, version], map: "procedimiento_version_unica")
 }
 
 model ProcedureRoleAccess {

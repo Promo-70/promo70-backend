@@ -169,7 +169,6 @@ describe('Assistant (e2e, SE-02)', { timeout: 120_000 }, () => {
         await prisma.productCategory.deleteMany({
           where: { id: ids.category },
         });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },

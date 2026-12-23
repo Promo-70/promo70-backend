@@ -125,7 +125,6 @@ describe('Business parameters (e2e, PL-17)', { timeout: 120_000 }, () => {
         where: { updatedBy: { in: userIds } },
         data: { updatedBy: null },
       });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: userIds } },

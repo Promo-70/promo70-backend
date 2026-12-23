@@ -140,8 +140,8 @@ export function exceedsApprovalLimit(
   return limit.gt(0) && new Prisma.Decimal(totalUsd).gt(limit);
 }
 
-/** Rejection reason: required, up to 1000 characters. */
-export function rejectionReason(raw: string | null | undefined): string {
+/** Reason of an approval or rejection: required (RN-18), up to 1000 characters. */
+export function decisionReason(raw: string | null | undefined): string {
   const text = raw?.trim();
   if (!text) throw validationError('reason', 'REQUIRED');
   if (text.length > 1000) throw validationError('reason', 'INVALID');

@@ -37,6 +37,7 @@ export const RAW_INDEXES = {
   picking_salida_unica: { where: `"picking_type" = 'OUTGOING_SALE' AND "status" <> 'CANCELLED'` },
   regla_producto_unica: { where: '"product_id" IS NOT NULL' },
   regla_categoria_unica: { where: '"product_category_id" IS NOT NULL' },
+  procedimiento_vigente_unico: { where: '"is_current"' },
 };
 
 /** Indexes that are not in the DBML but are in modelo-postgresql.sql (v2.2). */
@@ -44,6 +45,13 @@ export const EXTRA_SQL = [
   `CREATE INDEX "product_embedding_hnsw_idx" ON "Product" USING hnsw ("embedding" vector_cosine_ops) WHERE "is_active" AND "embedding" IS NOT NULL;`,
   `CREATE INDEX "knowledge_embedding_hnsw_idx" ON "KnowledgeChunk" USING hnsw ("embedding" vector_cosine_ops) WHERE "is_active";`,
   `CREATE INDEX "knowledge_search_gin_idx" ON "KnowledgeChunk" USING gin ("content_tsv") WHERE "is_active";`,
+  `CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'AuditLog is append-only: % is not allowed (RNF-02)', TG_OP USING ERRCODE = '55000'; END; $$ LANGUAGE plpgsql;`,
+  `DROP TRIGGER IF EXISTS trg_audit_log_no_update ON "AuditLog";`,
+  `CREATE TRIGGER trg_audit_log_no_update BEFORE UPDATE ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION audit_log_immutable();`,
+  `DROP TRIGGER IF EXISTS trg_audit_log_no_delete ON "AuditLog";`,
+  `CREATE TRIGGER trg_audit_log_no_delete BEFORE DELETE ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION audit_log_immutable();`,
+  `DROP TRIGGER IF EXISTS trg_audit_log_no_truncate ON "AuditLog";`,
+  `CREATE TRIGGER trg_audit_log_no_truncate BEFORE TRUNCATE ON "AuditLog" FOR EACH STATEMENT EXECUTE FUNCTION audit_log_immutable();`,
 ];
 
 export function loadModel() {

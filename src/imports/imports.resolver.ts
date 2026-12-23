@@ -109,15 +109,17 @@ export class ImportsResolver {
 
   @Mutation(() => ImportBatch, {
     description:
-      'READY to IMPORTED in one transaction, after checking the rows again. Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors',
+      'READY to IMPORTED in one transaction, after checking the rows again. The reason is required (RN-18). Audited. If a row no longer passes, nothing is written and the batch is REJECTED with the errors',
   })
   async approveImportBatch(
     @Args('id', ID) id: bigint,
+    @Args('reason', { type: () => String, nullable: true })
+    reason: string | null,
     @CurrentUser() user: AuthUser | null,
     @Context() ctx: GqlContext,
   ) {
     const actor = auditActor(user, ctx);
-    return this.imports.approve(id, actor, await this.can(user!, ctx));
+    return this.imports.approve(id, reason, actor, await this.can(user!, ctx));
   }
 
   @Mutation(() => ImportBatch, {

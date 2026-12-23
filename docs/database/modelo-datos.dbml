@@ -304,17 +304,26 @@ Table SystemParameter {
 Table AuditLog {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  user_id bigint [ref: > User.id, null, note: 'Nulo solo en tareas automáticas del sistema']
+  user_id bigint [null, note: 'Nulo solo en tareas automáticas del sistema; un usuario con registros no se borra (restrict)']
   action varchar(50) [not null, note: 'CREATE, UPDATE, CANCEL, APPROVE, LOGIN, IMPORT…']
   entity_name varchar(80) [not null, note: 'Tabla afectada, ej: Sale, Rate, StockPicking']
   entity_public_id uuid [not null]
   old_values jsonb
   new_values jsonb
-  reason text [note: 'Motivo exigido en anulaciones, ajustes y aprobaciones (RN-18)']
+  reason text [note: 'Motivo exigido en anulaciones, ajustes y rechazos (RN-18)']
   trace_id varchar(64) [not null, note: 'Identificador de traza de la solicitud']
   created_at timestamptz [not null, default: `now()`]
+  indexes {
+    created_at [name: 'audit_log_created_at_idx']
+    (user_id, created_at) [name: 'audit_log_user_created_at_idx']
+    (entity_name, entity_public_id) [name: 'audit_log_entity_idx']
+    (action, created_at) [name: 'audit_log_action_created_at_idx']
+  }
   note: 'Solo inserción; nunca se modifica ni se borra (RNF-02). Tabla PostgreSQL con índice por created_at'
 }
+
+// La bitácora es de solo inserción: un usuario con registros de auditoría no se borra, se desactiva
+Ref: AuditLog.user_id > User.id [delete: restrict]
 
 Table ImportBatch {
   id bigint [pk, increment]
@@ -1178,6 +1187,9 @@ Table PromotionLine {
   promotional_price_usd decimal(18,2) [not null]
   discount_percentage decimal(5,2)
   created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (promotion_id, product_id) [unique, name: 'promocion_producto_unico']
+  }
 }
 
 Table Sale {
@@ -1400,6 +1412,10 @@ Table ProcedureDocument {
   is_current bool [not null, default: true]
   published_by bigint [ref: > User.id, not null]
   published_at timestamptz [not null, default: `now()`]
+  indexes {
+    code [unique, name: 'procedimiento_vigente_unico', note: 'Una sola versión vigente por código']
+    (code, version) [unique, name: 'procedimiento_version_unica']
+  }
 }
 
 Table ProcedureRoleAccess {

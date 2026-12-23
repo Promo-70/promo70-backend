@@ -196,7 +196,6 @@ describe('Technical sources (e2e, SE-04)', { timeout: 120_000 }, () => {
       await prisma.technicalSource.deleteMany({
         where: { id: { in: sources } },
       });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: users } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: users } } });
       await prisma.userSecurity.deleteMany({
         where: { userId: { in: users } },

@@ -31,6 +31,12 @@
     "sessionIdle": "Tu sesión expiró por inactividad. Inicia sesión de nuevo.",
     "backofficeNotAllowed": "Esta cuenta no tiene roles de personal para ingresar al entorno administrativo."
   },
+  "audit": {
+    "invalidDateRange": "La fecha inicial debe ser anterior o igual a la fecha final.",
+    "dateRangeTooLarge": "El rango de fechas no puede superar los 31 días.",
+    "userHasAuditLog": "Este usuario tiene registros de auditoría y no se puede eliminar; desactívalo.",
+    "appendOnly": "La bitácora de auditoría es de solo inserción: sus registros no se pueden modificar ni eliminar."
+  },
   "catalog": {
     "categoryCycle": "Una categoría no puede quedar debajo de sí misma ni de una de sus subcategorías.",
     "codeTaken": "Otro producto ya usa ese SKU interno.",
@@ -84,6 +90,24 @@
     "lowConfidence": "Estas sugerencias tienen poca confianza: verifica el código antes de comprar.",
     "fallback": "El asistente no está disponible ahora. Busca por código o por vehículo.",
     "alreadyChosen": "Ya se confirmó otro repuesto para esta consulta."
+  },
+  "procedures": {
+    "notFound": "El documento solicitado no existe.",
+    "abstain": "No hay información interna documentada suficiente para tu perfil para responder esta consulta.",
+    "fallback": "El asistente interno no está disponible ahora. Consulta directamente el listado de procedimientos.",
+    "versionTaken": "Ya existe un documento con ese código y esa versión.",
+    "selfPractice": "Un supervisor no puede registrarse a sí mismo como trabajador en práctica.",
+    "roleUnknown": "Uno o más códigos de rol no existen o están inactivos.",
+    "publishConflict": "Otra publicación de este código de documento terminó primero. Recarga su historial e inténtalo de nuevo.",
+    "documentRetired": "El documento de procedimiento fue retirado: registra la práctica sobre su versión vigente."
+  },
+  "promotions": {
+    "noPartner": "Completa tu ficha de cliente antes de actualizar tus preferencias de contacto.",
+    "endDateBeforeStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
+    "priceNotLower": "El precio promocional debe ser menor al precio actual en USD del repuesto.",
+    "duplicateProduct": "Ese repuesto ya está incluido en esta promoción.",
+    "inactiveProduct": "Solo se pueden agregar repuestos activos con precio publicado en USD.",
+    "lineInUse": "Esta línea de promoción ya se usó en ventas y no se puede eliminar; retira la promoción en su lugar."
   },
   "technicalSource": {
     "unreadable": "El documento está vacío, incompleto o no se puede leer.",
@@ -144,5 +168,11 @@
     "nothingReserved": "El pedido no tiene reservas activas para despachar.",
     "invalidTransition": "El pedido no puede pasar de {from} a {to}.",
     "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar."
+  },
+  "sync": {
+    "foreignPublicId": "Ese identificador de operación pertenece a otro usuario.",
+    "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
+    "notApplicable": "Este tipo de operación todavía no se puede aplicar: solo se puede descartar.",
+    "operationForbidden": "No tienes permiso para realizar esta operación offline."
   }
 }
