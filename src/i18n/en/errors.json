@@ -83,7 +83,11 @@
     "exceedsOrdered": "The quantity received is above what is still to be received.",
     "notReceivable": "The order is neither approved nor partially received.",
     "claimClosed": "The warranty claim is already closed.",
-    "returnCondition": "Returned goods can only be in custody or damaged."
+    "returnCondition": "Returned goods can only be in custody or damaged.",
+    "countStale": "Stock of product {productId} changed since the count: count again before adjusting.",
+    "adjustReserved": "The adjustment would leave product {productId} with fewer units than are reserved at the location.",
+    "selfReview": "Whoever counted cannot approve or reject their own adjustment.",
+    "countNotPending": "The count is not pending approval: it is {status}."
   },
   "assistant": {
     "abstain": "There is not enough documented information to suggest a part.",

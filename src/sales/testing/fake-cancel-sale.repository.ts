@@ -37,7 +37,9 @@ export class FakeCancelSaleRepository implements CancelSaleRepository {
   }
 
   findByPublicId(publicId: string) {
-    return Promise.resolve(this.sales.find((s) => s.publicId === publicId) ?? null);
+    return Promise.resolve(
+      this.sales.find((s) => s.publicId === publicId) ?? null,
+    );
   }
 
   findById(_tx: Tx, id: bigint) {

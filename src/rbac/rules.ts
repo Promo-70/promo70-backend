@@ -220,6 +220,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.receivePurchase': ['inventory.receipt.create'],
   'Mutation.receiveReturn': ['inventory.receipt.create'],
 
+  // Physical counts and adjustments (SE-08): approving is for a supervisor (GERENTE)
+  'Query.inventoryCounts': ['inventory.count.read'],
+  'Query.inventoryCountsCount': ['inventory.count.read'],
+  'Query.inventoryCount': ['inventory.count.read'],
+  'Mutation.submitInventoryCount': ['inventory.count.create'],
+  'Mutation.approveInventoryAdjustment': ['inventory.adjustment.approve'],
+  'Mutation.rejectInventoryAdjustment': ['inventory.adjustment.approve'],
+
   // Business parameters (PL-17)
   'Query.systemParameters': [P.security.systemParameter.read],
   'Query.systemParameter': [P.security.systemParameter.read],

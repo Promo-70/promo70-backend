@@ -117,11 +117,17 @@ export interface InventoryRepository {
   virtualLocation(
     tx: Tx,
     warehouseId: bigint,
-    type: 'SUPPLIER' | 'CUSTOMER',
+    type: 'SUPPLIER' | 'CUSTOMER' | 'INVENTORY_LOSS',
   ): Promise<bigint>;
   reasonId(
     tx: Tx,
-    code: 'PURCHASE_IN' | 'WARRANTY_CUSTODY' | 'SALE_OUT' | 'SALE_CANCEL_RETURN',
+    code:
+      | 'PURCHASE_IN'
+      | 'WARRANTY_CUSTODY'
+      | 'SALE_OUT'
+      | 'SALE_CANCEL_RETURN'
+      | 'COUNT_DIFF'
+      | 'SHRINKAGE_DAMAGE',
   ): Promise<bigint>;
   /**
    * Moves of the sale's stock-out (OUTGOING_SALE, not cancelled) that no move reverses yet, with
@@ -155,6 +161,20 @@ export interface InventoryRepository {
       qty: string;
     },
   ): Promise<void>;
+  /**
+   * Takes free units out of the quant; false when it does not exist or what would stay on hand
+   * would not cover its reserved units. Lot qty too.
+   */
+  removeFromQuant(
+    tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ): Promise<boolean>;
   createLayer(
     tx: Tx,
     row: {

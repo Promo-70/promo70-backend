@@ -303,7 +303,12 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
       tokens.cajero,
     );
     await ok(CONFIRM, { p: order.publicId }, tokens.cajero);
-    return order as { id: string; publicId: string; totalUsd: string; exchangeRateVes: string };
+    return order as {
+      id: string;
+      publicId: string;
+      totalUsd: string;
+      exchangeRateVes: string;
+    };
   }
 
   it('a supervisor annuls a confirmed sale once: stock back, NC at the original rate, audited', async () => {
@@ -361,14 +366,19 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
       totalUsd: order.totalUsd,
     });
     expect(
-      await prisma.invoice.count({ where: { saleId: BigInt(order.id), type: 'NC' } }),
+      await prisma.invoice.count({
+        where: { saleId: BigInt(order.id), type: 'NC' },
+      }),
     ).toBe(1);
 
     // Stock back once, and the product totals with it.
     expect(await onHand(ids.posShelf)).toBe(5);
     expect(
       await prisma.stockPicking.count({
-        where: { saleId: BigInt(order.id), pickingType: 'INCOMING_CANCELLATION' },
+        where: {
+          saleId: BigInt(order.id),
+          pickingType: 'INCOMING_CANCELLATION',
+        },
       }),
     ).toBe(1);
     const product = await prisma.product.findUniqueOrThrow({
@@ -401,7 +411,13 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
       (
         await gql(
           CANCEL,
-          { i: { salePublicId: draft.publicId, reason: 'x', creditNotePublicId: randomUUID() } },
+          {
+            i: {
+              salePublicId: draft.publicId,
+              reason: 'x',
+              creditNotePublicId: randomUUID(),
+            },
+          },
           tokens.gerente,
         )
       ).errors![0].extensions.code,

@@ -83,7 +83,11 @@
     "exceedsOrdered": "La cantidad recibida supera lo pendiente por recibir.",
     "notReceivable": "La orden no está aprobada ni parcialmente recibida.",
     "claimClosed": "El expediente de garantía ya está cerrado.",
-    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada."
+    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada.",
+    "countStale": "El stock del producto {productId} cambió desde el conteo: repite el conteo antes de ajustar.",
+    "adjustReserved": "El ajuste dejaría el producto {productId} con menos unidades que las reservadas en la ubicación.",
+    "selfReview": "Quien hizo el conteo no puede aprobar ni rechazar su propio ajuste.",
+    "countNotPending": "El conteo no está pendiente de aprobación: está {status}."
   },
   "assistant": {
     "abstain": "No dispongo de información documentada suficiente para sugerir una pieza.",

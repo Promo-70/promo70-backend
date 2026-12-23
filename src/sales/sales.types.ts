@@ -121,7 +121,8 @@ export class CancelSaleInput {
 
   @Field(() => String, {
     nullable: true,
-    description: 'Required, up to 500 characters; kept on the sale and in the audit log',
+    description:
+      'Required, up to 500 characters; kept on the sale and in the audit log',
   })
   reason?: string | null;
 
@@ -133,7 +134,9 @@ export class CancelSaleInput {
   creditNotePublicId?: string | null;
 }
 
-@ObjectType({ description: 'The annulled sale and the credit note issued for it' })
+@ObjectType({
+  description: 'The annulled sale and the credit note issued for it',
+})
 export class CancelSalePayload {
   @Field(() => Sale)
   sale!: Sale;

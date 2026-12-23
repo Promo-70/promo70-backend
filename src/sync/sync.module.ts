@@ -20,8 +20,8 @@ import { SyncService } from './sync.service.js';
     InventoryCountSyncHandler,
     QuickOrderSyncHandler,
     { provide: SYNC_REPOSITORY, useClass: PrismaSyncRepository },
-    // INVENTORY_COUNT and QUICK_ORDER are validated and checked for conflicts, but stay PENDING
-    // until SE-08 and the GC quick order exist (see docs/sincronizacion-offline.md).
+    // QUICK_ORDER is validated and checked for conflicts, but stays PENDING until the GC quick
+    // order exists; INVENTORY_COUNT is recorded through SE-08 (see docs/sincronizacion-offline.md).
     {
       provide: SYNC_HANDLERS,
       inject: [

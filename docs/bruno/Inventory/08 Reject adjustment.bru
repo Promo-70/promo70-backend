@@ -1,0 +1,31 @@
+meta {
+  name: Reject adjustment
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{supervisorToken}}
+}
+
+body:graphql {
+  mutation Reject($input: RejectInventoryAdjustmentInput!) {
+    rejectInventoryAdjustment(input: $input) { publicId status reviewedBy investigationCause }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": { "publicId": "{{countPublicId}}", "reason": "Se contó otro estante" }
+  }
+}
+
+docs {
+  SE-08. Rechaza el ajuste: el conteo queda REJECTED con el motivo y el stock no cambia. Auditado como REJECT.
+}

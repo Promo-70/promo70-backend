@@ -652,6 +652,22 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Registrar recepciones de compra y devoluciones',
   },
   {
+    code: 'inventory.count.read',
+    module: 'inventory',
+    description: 'Consultar conteos físicos y sus diferencias',
+  },
+  {
+    code: 'inventory.count.create',
+    module: 'inventory',
+    description: 'Registrar conteos físicos por ubicación',
+  },
+  {
+    code: 'inventory.adjustment.approve',
+    module: 'inventory',
+    description:
+      'Aprobar o rechazar ajustes de inventario por conteo, merma o daño (supervisor)',
+  },
+  {
     code: 'assistant.query.read',
     module: 'assistant',
     description: 'Revisar las consultas hechas al asistente',
@@ -808,6 +824,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'inventory',
     description: 'Acceso total al módulo de inventario',
   },
+  ...(['read', 'create', 'update', 'delete'] as const).map((action) => ({
+    code: `inventory.*.${action}`,
+    module: 'inventory',
+    description: `Acción ${action} sobre cualquier entidad de inventario`,
+  })),
   {
     code: 'billing.*',
     module: 'billing',
@@ -1030,7 +1051,11 @@ const BASE_ROLES: ReadonlyArray<{
     name: 'Almacenista',
     description: 'Control de inventario, recepciones y despachos',
     permissions: [
-      'inventory.*',
+      // Every inventory action except approving adjustments (SE-08: GERENTE)
+      'inventory.*.read',
+      'inventory.*.create',
+      'inventory.*.update',
+      'inventory.*.delete',
       // Order fulfillment (GC-07)
       'orders.dispatch.read',
       'orders.dispatch.update',
@@ -1053,6 +1078,12 @@ const BASE_ROLES: ReadonlyArray<{
       'procedures.document.read',
     ],
   },
+];
+
+/** [role, permission] grants that BASE_ROLES no longer has. */
+const REVOKED_BASE_GRANTS: ReadonlyArray<readonly [string, string]> = [
+  // SE-08: approving inventory adjustments is for a supervisor, not the one who counts.
+  ['ALMACENISTA', 'inventory.*'],
 ];
 
 async function main() {
@@ -1126,6 +1157,14 @@ async function main() {
         create: { roleId: role.id, permissionId },
       });
     }
+  }
+  // Base grants replaced by narrower ones: removed from databases seeded before the change.
+  for (const [roleCode, code] of REVOKED_BASE_GRANTS) {
+    const permissionId = permissionIds.get(code);
+    if (permissionId == null) continue;
+    await prisma.rolePermission.deleteMany({
+      where: { role: { code: roleCode }, permissionId },
+    });
   }
 
   const usd = await prisma.currency.upsert({

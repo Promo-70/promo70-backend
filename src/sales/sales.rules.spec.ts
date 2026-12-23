@@ -214,14 +214,32 @@ describe('annulment rules (GC-10)', () => {
       reason: 'devuelto',
       creditNotePublicId: '0190b3a0-0000-7000-8000-0000000000d1',
     });
-    expect(() => annulmentInput({ reason: ' ', creditNotePublicId: 'x' })).toThrow();
-    expect(() => annulmentInput({ reason: 'ok', creditNotePublicId: 'x' })).toThrow();
+    expect(() =>
+      annulmentInput({ reason: ' ', creditNotePublicId: 'x' }),
+    ).toThrow();
+    expect(() =>
+      annulmentInput({ reason: 'ok', creditNotePublicId: 'x' }),
+    ).toThrow();
   });
 
   it('credits the whole receipt or each line in proportion, never more', () => {
     const lines = [
-      { productId: 1n, qty: '1', unitPriceUsd: '10.00', subtotalUsd: '10.00', taxAmountUsd: '0.00', totalUsd: '10.00' },
-      { productId: 2n, qty: '1', unitPriceUsd: '20.00', subtotalUsd: '20.00', taxAmountUsd: '0.00', totalUsd: '20.00' },
+      {
+        productId: 1n,
+        qty: '1',
+        unitPriceUsd: '10.00',
+        subtotalUsd: '10.00',
+        taxAmountUsd: '0.00',
+        totalUsd: '10.00',
+      },
+      {
+        productId: 2n,
+        qty: '1',
+        unitPriceUsd: '20.00',
+        subtotalUsd: '20.00',
+        taxAmountUsd: '0.00',
+        totalUsd: '20.00',
+      },
     ];
     expect(creditNoteLines(lines, '30.00', '45.00').totalUsd).toBe('30.00');
     const part = creditNoteLines(lines, '30.00', '10.00');

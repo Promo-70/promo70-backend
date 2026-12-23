@@ -249,7 +249,10 @@ export function creditNoteLines(
   const total = new Prisma.Decimal(receiptTotalUsd);
   const amount = Prisma.Decimal.min(new Prisma.Decimal(amountUsd), total);
   if (amount.gte(total) || total.lte(0))
-    return { lines: receipt.map((l) => ({ ...l })), totalUsd: total.toFixed(2) };
+    return {
+      lines: receipt.map((l) => ({ ...l })),
+      totalUsd: total.toFixed(2),
+    };
   const factor = amount.div(total);
   let left = amount;
   const lines = receipt.map((line, index) => {

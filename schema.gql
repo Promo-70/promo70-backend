@@ -60,6 +60,18 @@ type AdminPromotionLine {
   publicId: String!
 }
 
+"""
+Approval of the adjustment of a count pending approval, by a supervisor other than the counter
+"""
+input ApproveInventoryAdjustmentInput {
+  """Cause found when investigating the difference (required)"""
+  cause: String
+  publicId: ID
+
+  """COUNT_DIFF (default) or SHRINKAGE_DAMAGE"""
+  reason: String
+}
+
 input AskAssistantInput {
   """Vehicle chosen in the selectors"""
   carId: BigInt
@@ -658,6 +670,13 @@ type ControlRunResult {
   runBatchId: String!
   runs: [ControlQueryRun!]!
   total: Int!
+}
+
+input CountLineInput {
+  """Units on the shelf: 0 or more, up to 3 decimals"""
+  countedQty: Decimal
+  lotId: BigInt
+  productId: BigInt
 }
 
 """
@@ -1279,6 +1298,11 @@ type Mutation {
   approveImportBatch(id: BigInt!, reason: String): ImportBatch!
 
   """
+  Approves the adjustment of a count: stock takes the counted quantities. Not by the counter
+  """
+  approveInventoryAdjustment(input: ApproveInventoryAdjustmentInput!): StockInventoryCount!
+
+  """
   PENDING_APPROVAL to APPROVED; records reviewer, time and the reason (required, RN-18). Audited
   """
   approvePurchaseOrder(publicId: ID!, reason: String): Purchase!
@@ -1367,8 +1391,6 @@ type Mutation {
   createPromotion(input: CreatePromotionInput!): AdminPromotion!
   createReasonStockMove(data: ReasonStockMoveCreateInput!): ReasonStockMove!
   createRepositionRule(data: RepositionRuleCreateInput!): RepositionRule!
-  createStockInventoryCount(data: StockInventoryCountCreateInput!): StockInventoryCount!
-  createStockInventoryCountLine(data: StockInventoryCountLineCreateInput!): StockInventoryCountLine!
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
@@ -1424,8 +1446,6 @@ type Mutation {
   deleteRate(id: BigInt!): Rate!
   deleteReasonStockMove(id: BigInt!): ReasonStockMove!
   deleteRepositionRule(id: BigInt!): RepositionRule!
-  deleteStockInventoryCount(id: BigInt!): StockInventoryCount!
-  deleteStockInventoryCountLine(id: BigInt!): StockInventoryCountLine!
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
@@ -1519,6 +1539,9 @@ type Mutation {
   """READY to REJECTED with a reason. Audited"""
   rejectImportBatch(id: BigInt!, reason: String): ImportBatch!
 
+  """Rejects the adjustment of a count: stock does not change"""
+  rejectInventoryAdjustment(input: RejectInventoryAdjustmentInput!): StockInventoryCount!
+
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
   removePromotionLine(lineId: BigInt!): Boolean!
@@ -1593,6 +1616,11 @@ type Mutation {
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
 
   """
+  Records a physical count: APPROVED when nothing differs, otherwise PENDING_APPROVAL for a supervisor
+  """
+  submitInventoryCount(input: SubmitInventoryCountInput!): StockInventoryCount!
+
+  """
   Reads the rate published on www.bcv.org.ve now (it also runs every hour on its own) and registers it
   """
   syncBcvRate: RateRegistration!
@@ -1654,8 +1682,6 @@ type Mutation {
   updateRate(id: BigInt!, input: UpdateRateInput!): Rate!
   updateReasonStockMove(data: ReasonStockMoveUpdateInput!, id: BigInt!): ReasonStockMove!
   updateRepositionRule(data: RepositionRuleUpdateInput!, id: BigInt!): RepositionRule!
-  updateStockInventoryCount(data: StockInventoryCountUpdateInput!, id: BigInt!): StockInventoryCount!
-  updateStockInventoryCountLine(data: StockInventoryCountLineUpdateInput!, id: BigInt!): StockInventoryCountLine!
   updateStockLocation(data: StockLocationUpdateInput!, id: BigInt!): StockLocation!
 
   """Lead time and purchase conditions of a supplier. Audited"""
@@ -3575,6 +3601,15 @@ type Query {
 
   """Columns and an example CSV of the import type (RF-05)"""
   importTemplate(importType: String): ImportTemplate!
+
+  """One count with its lines (system, counted, difference)"""
+  inventoryCount(publicId: ID!): StockInventoryCount!
+
+  """Physical counts, newest first"""
+  inventoryCounts(locationId: BigInt, skip: Int, status: InventoryCountStatus, take: Int): [StockInventoryCount!]!
+
+  """Number of counts matching the filter"""
+  inventoryCountsCount(locationId: BigInt, status: InventoryCountStatus): Int!
   lot(id: BigInt!): Lot
   lots(
     skip: Int
@@ -3956,24 +3991,6 @@ type Query {
   Searches by vehicle. Returns VariantRequired when the engine or the determinant variable is missing
   """
   searchByVehicle(input: VehicleSearchInput!): VehicleSearchResult!
-  stockInventoryCount(id: BigInt!): StockInventoryCount
-  stockInventoryCountLine(id: BigInt!): StockInventoryCountLine
-  stockInventoryCountLines(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockInventoryCountLineWhereInput
-  ): [StockInventoryCountLine!]!
-  stockInventoryCountLinesCount(where: StockInventoryCountLineWhereInput): Int!
-  stockInventoryCounts(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: StockInventoryCountWhereInput
-  ): [StockInventoryCount!]!
-  stockInventoryCountsCount(where: StockInventoryCountWhereInput): Int!
   stockLocation(id: BigInt!): StockLocation
   stockLocations(
     skip: Int
@@ -4317,6 +4334,13 @@ type RegisterResult {
   verificationSent: Boolean!
 }
 
+input RejectInventoryAdjustmentInput {
+  publicId: ID
+
+  """Why it is rejected (required); stock does not change"""
+  reason: String
+}
+
 """
 A payment of an order with its receipt. It stays REPORTED until finance verifies it
 """
@@ -4651,24 +4675,6 @@ type StockInventoryCount {
   warehouseId: BigInt!
 }
 
-input StockInventoryCountCreateInput {
-  countedAt: DateTime
-  countedBy: BigInt!
-
-  """Causa documentada obligatoria para aprobar diferencias (RF-03.4)"""
-  investigationCause: String
-  locationId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  reviewedAt: DateTime
-
-  """Gerente/Supervisor que aprueba el ajuste (RN-10)"""
-  reviewedBy: BigInt
-  status: InventoryCountStatus
-  warehouseId: BigInt!
-}
-
 type StockInventoryCountLine {
   """Cantidad contada físicamente"""
   countedQty: Decimal!
@@ -4691,74 +4697,6 @@ type StockInventoryCountLine {
 
   """Existencia en sistema al momento del conteo"""
   systemQty: Decimal!
-}
-
-input StockInventoryCountLineCreateInput {
-  """Cantidad contada físicamente"""
-  countedQty: Decimal!
-
-  """counted_qty - system_qty"""
-  differenceQty: Decimal!
-  inventoryCountId: BigInt!
-  lotId: BigInt
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  reasonId: BigInt
-
-  """Existencia en sistema al momento del conteo"""
-  systemQty: Decimal!
-}
-
-input StockInventoryCountLineUpdateInput {
-  countedQty: Decimal
-  differenceQty: Decimal
-  inventoryCountId: BigInt
-  lotId: BigInt
-  productId: BigInt
-  reasonId: BigInt
-  systemQty: Decimal
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockInventoryCountLineWhereInput {
-  countedQty: Decimal
-  createdAt: DateTime
-  differenceQty: Decimal
-  id: BigInt
-  inventoryCountId: BigInt
-  lotId: BigInt
-  productId: BigInt
-  publicId: String
-  reasonId: BigInt
-  systemQty: Decimal
-}
-
-input StockInventoryCountUpdateInput {
-  countedAt: DateTime
-  countedBy: BigInt
-  investigationCause: String
-  locationId: BigInt
-  reviewedAt: DateTime
-  reviewedBy: BigInt
-  status: InventoryCountStatus
-  warehouseId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input StockInventoryCountWhereInput {
-  countedAt: DateTime
-  countedBy: BigInt
-  id: BigInt
-  investigationCause: String
-  locationId: BigInt
-  publicId: String
-  reviewedAt: DateTime
-  reviewedBy: BigInt
-  status: InventoryCountStatus
-  updatedAt: DateTime
-  warehouseId: BigInt
 }
 
 type StockLayer {
@@ -5010,6 +4948,20 @@ type StockReservation {
   saleLineId: BigInt!
   status: ReservationStatus!
   updatedAt: DateTime!
+}
+
+"""
+Physical count of one internal location: what is on the shelf for each product and lot
+"""
+input SubmitInventoryCountInput {
+  """1 to 200 lines"""
+  lines: [CountLineInput!]
+  locationId: BigInt
+
+  """
+  UUIDv7 generated by the client: a retry (or the offline sync) returns the same count
+  """
+  publicId: ID
 }
 
 type SupervisedPractice {

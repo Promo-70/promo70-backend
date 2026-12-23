@@ -99,7 +99,8 @@ export type LockableTable =
   | 'TechnicalSource'
   | 'Partner'
   | 'Sale'
-  | 'SyncQueueLog';
+  | 'SyncQueueLog'
+  | 'StockInventoryCount';
 
 /**
  * Locks a row until the transaction ends, so the "before" value written to the audit log is the one

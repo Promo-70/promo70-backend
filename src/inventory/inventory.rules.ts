@@ -184,3 +184,95 @@ export function purchaseStatusAfter(
 export function pickingNumber(prefix: 'REC' | 'DEV', seq: bigint): string {
   return `${prefix}-${seq.toString().padStart(6, '0')}`;
 }
+
+export interface CountLineInput {
+  productId?: bigint | null;
+  lotId?: bigint | null;
+  countedQty?: string | null;
+}
+
+export interface CountLine {
+  productId: bigint;
+  lotId: bigint | null;
+  countedQty: Prisma.Decimal;
+}
+
+const QTY = /^\d{1,15}(\.\d{1,3})?$/;
+const MAX_COUNT_LINES = 200;
+
+/**
+ * Lines of a physical count (SE-08): 1 to 200, each product and lot once, the counted quantity
+ * zero or more with up to 3 decimals.
+ */
+export function countLines(
+  raw: CountLineInput[] | null | undefined,
+): CountLine[] {
+  if (!raw?.length) throw validationError('lines', 'REQUIRED');
+  if (raw.length > MAX_COUNT_LINES) throw validationError('lines', 'INVALID');
+  const seen = new Set<string>();
+  return raw.map((line, i) => {
+    if (line.productId == null)
+      throw validationError(`lines.${i}.productId`, 'REQUIRED');
+    const qty = line.countedQty?.trim();
+    if (!qty) throw validationError(`lines.${i}.countedQty`, 'REQUIRED');
+    if (!QTY.test(qty))
+      throw validationError(`lines.${i}.countedQty`, 'INVALID');
+    const key = `${line.productId}|${line.lotId ?? ''}`;
+    if (seen.has(key)) throw validationError(`lines.${i}.productId`, 'INVALID');
+    seen.add(key);
+    return {
+      productId: line.productId,
+      lotId: line.lotId ?? null,
+      countedQty: new Prisma.Decimal(qty),
+    };
+  });
+}
+
+/** Counted minus registered: positive is a surplus, negative a shortage. */
+export function countDifference(
+  counted: Prisma.Decimal,
+  system: Prisma.Decimal,
+): Prisma.Decimal {
+  return counted.minus(system);
+}
+
+/** A count with no difference is recorded as approved; otherwise it waits for a supervisor. */
+export function countStatusAfterSubmit(
+  differences: readonly Prisma.Decimal[],
+): 'APPROVED' | 'PENDING_APPROVAL' {
+  return differences.every((d) => d.isZero()) ? 'APPROVED' : 'PENDING_APPROVAL';
+}
+
+/** Only a count pending approval is approved or rejected, and never by the user who counted it. */
+export function canReview(
+  count: { status: string; countedBy: bigint },
+  reviewer: bigint,
+): 'OK' | 'NOT_PENDING' | 'SELF_REVIEW' {
+  if (count.status !== 'PENDING_APPROVAL') return 'NOT_PENDING';
+  return count.countedBy === reviewer ? 'SELF_REVIEW' : 'OK';
+}
+
+export const ADJUSTMENT_REASONS = ['COUNT_DIFF', 'SHRINKAGE_DAMAGE'] as const;
+export type AdjustmentReason = (typeof ADJUSTMENT_REASONS)[number];
+
+/** Reason of the adjustment: a count difference (default) or shrinkage and damage. */
+export function adjustmentReason(
+  raw: string | null | undefined,
+): AdjustmentReason {
+  const value = raw?.trim().toUpperCase();
+  if (!value) return 'COUNT_DIFF';
+  if (!(ADJUSTMENT_REASONS as readonly string[]).includes(value))
+    throw validationError('reason', 'INVALID');
+  return value as AdjustmentReason;
+}
+
+/** Required text of a review (cause of an approval, reason of a rejection), up to 500 characters. */
+export function reviewText(
+  raw: string | null | undefined,
+  field: string,
+): string {
+  const value = raw?.trim() ?? '';
+  if (!value) throw validationError(field, 'REQUIRED');
+  if (value.length > 500) throw validationError(field, 'INVALID');
+  return value;
+}

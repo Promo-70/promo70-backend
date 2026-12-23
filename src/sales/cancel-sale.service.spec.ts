@@ -191,7 +191,10 @@ describe('CancelSaleService', () => {
       sourceLocationId: 50n,
       destLocationId: 1n,
     });
-    expect(back.moves[0]).toMatchObject({ reversesMoveId: 100n, doneQty: '2.000' });
+    expect(back.moves[0]).toMatchObject({
+      reversesMoveId: 100n,
+      doneQty: '2.000',
+    });
     expect(stock.quants.get('100|1||AVAILABLE')).toBe('2');
 
     expect(creditNote).toMatchObject({
@@ -224,12 +227,17 @@ describe('CancelSaleService', () => {
 
   it('a reason and the credit note id are required', async () => {
     const { service, repo } = await setup();
-    const noReason = await service.cancel(input({ reason: '  ' }), BOSS).catch((e) => e);
+    const noReason = await service
+      .cancel(input({ reason: '  ' }), BOSS)
+      .catch((e) => e);
     expect([code(noReason), field(noReason)]).toEqual(['VAL-001', 'reason']);
     const noId = await service
       .cancel(input({ creditNotePublicId: null }), BOSS)
       .catch((e) => e);
-    expect([code(noId), field(noId)]).toEqual(['VAL-001', 'creditNotePublicId']);
+    expect([code(noId), field(noId)]).toEqual([
+      'VAL-001',
+      'creditNotePublicId',
+    ]);
     expect(repo.sales[0].status).toBe('CONFIRMED');
   });
 
@@ -240,7 +248,9 @@ describe('CancelSaleService', () => {
     expect(again.sale.status).toBe('CANCELLED');
     expect(again.creditNote?.publicId).toBe(first.creditNote?.publicId);
     expect(repo.invoices.filter((i) => i.type === 'NC')).toHaveLength(1);
-    expect(stock.pickings.filter((p) => p.pickingType === 'INCOMING_CANCELLATION')).toHaveLength(1);
+    expect(
+      stock.pickings.filter((p) => p.pickingType === 'INCOMING_CANCELLATION'),
+    ).toHaveLength(1);
     // Another annulment attempt with a new id gets the cancelled sale too, and no new NC.
     await service.cancel(input({ creditNotePublicId: NC2 }), BOSS);
     expect(repo.invoices.filter((i) => i.type === 'NC')).toHaveLength(1);
@@ -248,12 +258,16 @@ describe('CancelSaleService', () => {
 
   it('a quotation is not annulled here', async () => {
     const { service } = await setup({ status: 'QUOTATION' });
-    expect(code(await service.cancel(input(), BOSS).catch((e) => e))).toBe('CONFLICT');
+    expect(code(await service.cancel(input(), BOSS).catch((e) => e))).toBe(
+      'CONFLICT',
+    );
   });
 
   it('a failure half-way leaves the sale confirmed, without NC or stock movements', async () => {
     const { service, repo, stock, audit } = await setup();
-    audit.record.mockImplementationOnce(() => Promise.reject(new Error('audit down')));
+    audit.record.mockImplementationOnce(() =>
+      Promise.reject(new Error('audit down')),
+    );
     await expect(service.cancel(input(), BOSS)).rejects.toThrow('audit down');
     expect(repo.sales[0].status).toBe('CONFIRMED');
     expect(repo.invoices.filter((i) => i.type === 'NC')).toHaveLength(0);

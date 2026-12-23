@@ -26,6 +26,7 @@ const MODULE_OWNED = new Set([
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)
   'StockReservation', // src/orders (reserved, released and consumed only through ReservationsService, GC-05)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
+  'StockInventoryCount', 'StockInventoryCountLine', // src/inventory (counts and approved adjustments only through CountingService, SE-08)
   'SystemParameter', // src/system-parameters (catalog of keys, validated and audited)
   'SyncQueueLog', // src/sync (offline sync queue with idempotency, conflict detection and review, PL-01)
   'Role', 'Permission', 'RolePermission', 'UserRole', // src/rbac
@@ -37,13 +38,19 @@ const MODULE_OWNED = new Set([
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
 const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
+  'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
 // order and its reservations). Lists between module-owned tables of the same module are exempt too.
 const AGGREGATE_LISTS = new Set(['Sale.stockReservations']);
 // Read permission of tables in OWN_PERMISSIONS (no generic code), for the rules of their inverse lists.
-const OWN_READ_PERMISSION = { Promotion: 'promotions.promotion.read', PromotionLine: 'promotions.promotion.read' };
+const OWN_READ_PERMISSION = {
+  Promotion: 'promotions.promotion.read',
+  PromotionLine: 'promotions.promotion.read',
+  StockInventoryCount: 'inventory.count.read',
+  StockInventoryCountLine: 'inventory.count.read',
+};
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([

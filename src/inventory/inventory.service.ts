@@ -278,6 +278,105 @@ export class InventoryService {
     return moveIdList;
   }
 
+  /**
+   * Applies the differences of an approved count (SE-08) at one location, on AVAILABLE units: a
+   * surplus enters from the warehouse's virtual adjustments location, a shortage leaves to it. One
+   * INVENTORY_ADJUSTMENT picking with a move per line; a surplus also gets a cost layer at the
+   * product cost. Fails with ADJUST_RESERVED when a shortage would leave less on hand than is
+   * reserved. Returns the picking.
+   */
+  async adjust(
+    tx: Tx,
+    data: {
+      locationId: bigint;
+      warehouseId: bigint;
+      pickingNumber: string;
+      reason: 'COUNT_DIFF' | 'SHRINKAGE_DAMAGE';
+      userId: bigint;
+      lines: Array<{
+        productId: bigint;
+        lotId: bigint | null;
+        difference: Prisma.Decimal;
+        unitCostUsd: string;
+      }>;
+    },
+  ) {
+    const lines = data.lines
+      .filter((l) => !l.difference.isZero())
+      .sort(
+        (a, b) =>
+          cmp(a.productId, b.productId) || cmp(a.lotId ?? 0n, b.lotId ?? 0n),
+      );
+    if (!lines.length) return null;
+    const loss = await this.repo.virtualLocation(
+      tx,
+      data.warehouseId,
+      'INVENTORY_LOSS',
+    );
+    for (const line of lines) {
+      const row = {
+        productId: line.productId,
+        locationId: data.locationId,
+        lotId: line.lotId,
+        condition: 'AVAILABLE' as const,
+        qty: line.difference.abs().toFixed(3),
+      };
+      if (line.difference.isPositive()) await this.repo.addToQuant(tx, row);
+      else if (!(await this.repo.removeFromQuant(tx, row)))
+        throw new AdjustReservedError(line.productId);
+    }
+    const moves = lines.map((line) => {
+      const surplus = line.difference.isPositive();
+      const from = surplus ? loss : data.locationId;
+      const to = surplus ? data.locationId : loss;
+      const qty = line.difference.abs().toFixed(3);
+      return {
+        productId: line.productId,
+        sourceLocationId: from,
+        destLocationId: to,
+        expectedQty: qty,
+        doneQty: qty,
+        unitCostUsd: line.unitCostUsd,
+        purchaseLineId: null,
+        saleLineId: null,
+        lines: [
+          {
+            lotId: line.lotId,
+            sourceLocationId: from,
+            destLocationId: to,
+            condition: 'AVAILABLE' as const,
+            qty,
+            scannedByCamera: false,
+          },
+        ],
+      };
+    });
+    const { picking, moveIdList } = await this.repo.createPicking(tx, {
+      pickingNumber: data.pickingNumber,
+      pickingType: 'INVENTORY_ADJUSTMENT',
+      sourceLocationId: loss,
+      destLocationId: data.locationId,
+      purchaseId: null,
+      warrantyClaimId: null,
+      saleId: null,
+      reasonId: await this.repo.reasonId(tx, data.reason),
+      createdBy: data.userId,
+      moves,
+    });
+    for (const [i, line] of lines.entries())
+      if (line.difference.isPositive())
+        await this.repo.createLayer(tx, {
+          productId: line.productId,
+          stockMoveId: moveIdList[i],
+          qty: moves[i].doneQty,
+          unitCostUsd: line.unitCostUsd,
+        });
+    await this.repo.recalcProducts(tx, [
+      ...new Set(lines.map((l) => l.productId)),
+    ]);
+    return picking;
+  }
+
   /** Recalculates Product.qtyAvailable and qtyReserved after reserving or releasing. */
   refresh(tx: Tx, productIds: bigint[]): Promise<void> {
     return this.repo.recalcProducts(tx, [...new Set(productIds)]);
@@ -285,6 +384,13 @@ export class InventoryService {
 }
 
 const ZERO = new Prisma.Decimal(0);
+
+/** A shortage would leave fewer units on hand than are reserved at the location. */
+export class AdjustReservedError extends Error {
+  constructor(readonly productId: bigint) {
+    super('ADJUST_RESERVED');
+  }
+}
 type NewMoveLine = NewMove['lines'][number];
 
 function cmp(a: bigint, b: bigint): number {
