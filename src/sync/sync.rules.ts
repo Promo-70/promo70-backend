@@ -1,6 +1,6 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { validationError } from '../common/validation-error.js';
-import { SyncOperationType, SyncResolutionDecision } from './sync.types.js';
+import { SyncResolutionDecision } from './sync.types.js';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,6 +66,29 @@ export function validateBatchMeta(
   return { deviceId: cleanDeviceId };
 }
 
+/** Clock skew tolerated between the device and the server when checking createdOfflineAt. */
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+/**
+ * Parses createdOfflineAt and refuses dates more than MAX_CLOCK_SKEW_MS in the future: otherwise a
+ * device could post-date its operations and never hit OFFLINE_MAX_TTL_HOURS.
+ */
+export function parseCreatedOfflineAt(value: unknown, now: Date): Date {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === 'string'
+        ? new Date(value)
+        : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    throw validationError('createdOfflineAt', 'INVALID');
+  }
+  if (date.getTime() > now.getTime() + MAX_CLOCK_SKEW_MS) {
+    throw validationError('createdOfflineAt', 'INVALID');
+  }
+  return date;
+}
+
 export function isOfflineTtlExceeded(
   createdOfflineAt: Date,
   now: Date,
@@ -86,20 +109,37 @@ export function validateResolutionReason(reason: unknown): string {
   return clean;
 }
 
+/** Mandatory reason, and correctedPayload present on CORRECT (its shape is checked by the handler). */
 export function validateResolutionInput(
   decision: SyncResolutionDecision,
   correctedPayload: unknown,
   reason: unknown,
-  operationType: SyncOperationType,
 ): { reason: string } {
   const cleanReason = validateResolutionReason(reason);
-  if (decision === SyncResolutionDecision.CORRECT) {
-    if (correctedPayload === undefined || correctedPayload === null) {
-      throw validationError('correctedPayload', 'REQUIRED');
-    }
-    validatePayload(operationType, correctedPayload);
+  if (
+    decision === SyncResolutionDecision.CORRECT &&
+    (correctedPayload === undefined || correctedPayload === null)
+  ) {
+    throw validationError('correctedPayload', 'REQUIRED');
   }
   return { reason: cleanReason };
+}
+
+/** Same JSON whatever the key order, to compare a resent payload with the stored one. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(sortKeys(value));
+}
+
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(
+      Object.keys(value as Record<string, unknown>)
+        .sort()
+        .map((key) => [key, sortKeys((value as Record<string, unknown>)[key])]),
+    );
+  }
+  return value;
 }
 
 function asRecord(value: unknown, field = 'payload'): Record<string, unknown> {
@@ -124,7 +164,10 @@ function parseBigIntId(value: unknown, field: string): bigint {
   throw validationError(field, 'INVALID');
 }
 
-function parseOptionalBigIntId(value: unknown, field: string): bigint | undefined {
+function parseOptionalBigIntId(
+  value: unknown,
+  field: string,
+): bigint | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   return parseBigIntId(value, field);
 }
@@ -169,13 +212,19 @@ export function parseReceiptPayload(payload: unknown): ReceiptSyncPayload {
   }
   const lines: ReceiptSyncLine[] = rec.lines.map((entry, idx) => {
     const line = asRecord(entry, `payload.lines[${idx}]`);
-    const productId = parseBigIntId(line.productId, `payload.lines[${idx}].productId`);
+    const productId = parseBigIntId(
+      line.productId,
+      `payload.lines[${idx}].productId`,
+    );
     const qty = parseDecimal(line.qty, `payload.lines[${idx}].qty`, false);
     const lineDest = parseOptionalBigIntId(
       line.destLocationId,
       `payload.lines[${idx}].destLocationId`,
     );
-    const lotId = parseOptionalBigIntId(line.lotId, `payload.lines[${idx}].lotId`);
+    const lotId = parseOptionalBigIntId(
+      line.lotId,
+      `payload.lines[${idx}].lotId`,
+    );
     return {
       productId,
       qty: qty.toFixed(3),
@@ -207,16 +256,24 @@ export function parseInventoryCountPayload(
   };
 }
 
-export function parseQuickOrderPayload(payload: unknown): QuickOrderSyncPayload {
+export function parseQuickOrderPayload(
+  payload: unknown,
+): QuickOrderSyncPayload {
   const rec = asRecord(payload);
-  const customerId = parseOptionalBigIntId(rec.customerId, 'payload.customerId');
+  const customerId = parseOptionalBigIntId(
+    rec.customerId,
+    'payload.customerId',
+  );
   if (!Array.isArray(rec.lines) || rec.lines.length === 0) {
     throw validationError('payload.lines', 'REQUIRED');
   }
   const lines: QuickOrderSyncLine[] = rec.lines.map((entry, idx) => {
     const line = asRecord(entry, `payload.lines[${idx}]`);
     return {
-      productId: parseBigIntId(line.productId, `payload.lines[${idx}].productId`),
+      productId: parseBigIntId(
+        line.productId,
+        `payload.lines[${idx}].productId`,
+      ),
       qty: parseDecimal(line.qty, `payload.lines[${idx}].qty`, false),
       expectedPriceUsd: parseDecimal(
         line.expectedPriceUsd,
@@ -229,23 +286,4 @@ export function parseQuickOrderPayload(payload: unknown): QuickOrderSyncPayload 
     ...(customerId !== undefined ? { customerId } : {}),
     lines,
   };
-}
-
-export function validatePayload(
-  operationType: SyncOperationType,
-  payload: unknown,
-): void {
-  switch (operationType) {
-    case SyncOperationType.RECEIPT:
-      parseReceiptPayload(payload);
-      return;
-    case SyncOperationType.INVENTORY_COUNT:
-      parseInventoryCountPayload(payload);
-      return;
-    case SyncOperationType.QUICK_ORDER:
-      parseQuickOrderPayload(payload);
-      return;
-    default:
-      throw validationError('operationType', 'INVALID');
-  }
 }

@@ -17,7 +17,24 @@ export enum SyncOperationType {
 
 registerEnumType(SyncOperationType, {
   name: 'SyncOperationType',
-  description: 'Supported offline operation types (PL-01)',
+  description:
+    'Offline operation types (PL-01). RECEIPT is applied; INVENTORY_COUNT and QUICK_ORDER are validated and checked for conflicts but stay PENDING until their domain services exist',
+});
+
+/** Status of one operation in the syncOperations answer: the stored status, or REJECTED when nothing was stored. */
+export enum SyncOperationResultStatus {
+  PENDING = 'PENDING',
+  APPLIED = 'APPLIED',
+  CONFLICT_DETECTED = 'CONFLICT_DETECTED',
+  RESOLVED_MANUALLY = 'RESOLVED_MANUALLY',
+  DISCARDED = 'DISCARDED',
+  REJECTED = 'REJECTED',
+}
+
+registerEnumType(SyncOperationResultStatus, {
+  name: 'SyncOperationResultStatus',
+  description:
+    'Outcome of one offline operation (PL-01): the queue status, or REJECTED when the operation was refused and not stored (see error)',
 });
 
 export enum SyncResolutionDecision {
@@ -28,12 +45,17 @@ export enum SyncResolutionDecision {
 
 registerEnumType(SyncResolutionDecision, {
   name: 'SyncResolutionDecision',
-  description: 'Review decision for a sync operation in CONFLICT_DETECTED (PL-01)',
+  description:
+    'Review decision for a sync operation in CONFLICT_DETECTED (PL-01)',
 });
 
-@InputType({ description: 'Single offline operation submitted by a mobile device (PL-01)' })
+@InputType({
+  description: 'Single offline operation submitted by a mobile device (PL-01)',
+})
 export class SyncOperationInput {
-  @Field(() => String, { description: 'Client-generated UUIDv7 idempotency key' })
+  @Field(() => String, {
+    description: 'Client-generated UUIDv7 idempotency key',
+  })
   publicId!: string;
 
   @Field(() => SyncOperationType)
@@ -46,7 +68,9 @@ export class SyncOperationInput {
   createdOfflineAt!: Date;
 }
 
-@InputType({ description: 'Batch of offline operations from a single device (PL-01)' })
+@InputType({
+  description: 'Batch of offline operations from a single device (PL-01)',
+})
 export class SyncBatchInput {
   @Field(() => String)
   deviceId!: string;
@@ -55,16 +79,42 @@ export class SyncBatchInput {
   operations!: SyncOperationInput[];
 }
 
+@ObjectType({
+  description:
+    'Why an offline operation was rejected: the same code and details the online mutation would return (PL-01)',
+})
+export class SyncOperationError {
+  @Field(() => String, {
+    description: 'VAL-001, CONFLICT, NOT_FOUND or FORBIDDEN',
+  })
+  code!: string;
+
+  @Field(() => String)
+  message!: string;
+
+  @Field(() => String, { nullable: true })
+  field?: string | null;
+
+  @Field(() => String, { nullable: true })
+  reason?: string | null;
+}
+
 @ObjectType({ description: 'Per-operation outcome of syncOperations (PL-01)' })
 export class SyncOperationResult {
   @Field(() => String)
   publicId!: string;
 
-  @Field(() => SyncOperationStatus)
-  status!: SyncOperationStatus;
+  @Field(() => SyncOperationResultStatus)
+  status!: SyncOperationResultStatus;
 
   @Field(() => String, { nullable: true })
   conflictReason?: string | null;
+
+  @Field(() => SyncOperationError, {
+    nullable: true,
+    description: 'Set only when status is REJECTED',
+  })
+  error?: SyncOperationError | null;
 }
 
 @InputType({ description: 'Filters for listing sync queue operations (PL-01)' })
@@ -79,7 +129,9 @@ export class SyncOperationsFilterInput {
   deviceId?: string | null;
 }
 
-@InputType({ description: 'Manual review decision for a conflicted sync operation (PL-01)' })
+@InputType({
+  description: 'Manual review decision for a conflicted sync operation (PL-01)',
+})
 export class ResolveSyncOperationInput {
   @Field(() => String)
   publicId!: string;

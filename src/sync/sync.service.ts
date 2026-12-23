@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { t } from '@nestjs/i18n';
+import { GraphQLError } from 'graphql';
 import {
   AUDIT_RECORDER,
   type AuditActor,
@@ -8,13 +9,16 @@ import {
 } from '../common/audit.js';
 import { conflictError, notFoundError, page } from '../common/errors.js';
 import { isPublicIdConflict } from '../common/idempotency.js';
-import { IdempotencyRaceError, TransactionService } from '../common/transaction.js';
 import {
-  DEFAULT_OFFLINE_MAX_TTL_HOURS,
-  DEFAULT_SYNC_MAX_BATCH,
-} from '../config/env.validation.js';
+  IdempotencyRaceError,
+  isRetryable,
+  TransactionService,
+} from '../common/transaction.js';
+import { validationError } from '../common/validation-error.js';
+import { DEFAULT_SYNC_MAX_BATCH } from '../config/env.validation.js';
 import type { Prisma, SyncQueueLog } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
+import { PARAMETERS } from '../system-parameters/system-parameters.rules.js';
 import { SystemParameterService } from '../system-parameters/system-parameters.service.js';
 import {
   SYNC_HANDLERS,
@@ -24,7 +28,9 @@ import {
 import { SYNC_REPOSITORY, type SyncRepository } from './sync.repository.js';
 import {
   assertValidUuid,
+  canonicalJson,
   isOfflineTtlExceeded,
+  parseCreatedOfflineAt,
   validateBatchMeta,
   validateResolutionInput,
 } from './sync.rules.js';
@@ -33,20 +39,38 @@ import {
   type SyncBatchInput,
   type SyncOperationInput,
   type SyncOperationResult,
+  SyncOperationResultStatus,
   type SyncOperationsFilterInput,
   SyncOperationType,
   SyncResolutionDecision,
 } from './sync.types.js';
 
+export type Can = (permission: string) => boolean;
+
 export interface SyncCaller {
   actor: AuditActor;
-  canReview: boolean;
+  /** Effective permissions of the caller, wildcards included. */
+  can: Can;
 }
 
+/** Codes of the business errors an operation can end with; anything else is an infrastructure failure. */
+const BUSINESS_CODES = new Set(['VAL-001', 'CONFLICT', 'NOT_FOUND']);
+const REJECTION_CODES = new Set([...BUSINESS_CODES, 'FORBIDDEN']);
+
+/** Carries a business error out of the transaction so it rolls back, then is stored as the conflict. */
 class SyncApplyRollbackError extends Error {
   constructor(readonly conflictReason: string) {
     super(conflictReason);
   }
+}
+
+interface ValidOperation {
+  index: number;
+  publicId: string;
+  operationType: SyncOperationType;
+  payload: unknown;
+  createdOfflineAt: Date;
+  handler: SyncHandler;
 }
 
 /**
@@ -59,7 +83,6 @@ export class SyncService {
 
   private readonly handlersByType: Map<SyncOperationType, SyncHandler>;
   private readonly maxBatch: number;
-  private readonly fallbackTtlHours: number;
 
   constructor(
     @Inject(SYNC_REPOSITORY) private readonly repo: SyncRepository,
@@ -72,19 +95,17 @@ export class SyncService {
     this.handlersByType = new Map(handlers.map((h) => [h.type, h]));
     this.maxBatch =
       config.get<number>('SYNC_MAX_BATCH') ?? DEFAULT_SYNC_MAX_BATCH;
-    this.fallbackTtlHours =
-      config.get<number>('OFFLINE_MAX_TTL_HOURS') ??
-      DEFAULT_OFFLINE_MAX_TTL_HOURS;
   }
 
   /**
-   * Processes a batch of offline operations from one device in `createdOfflineAt` order.
-   * Each operation runs in its own transaction so a conflict or apply failure in one does not
-   * block the remaining operations.
+   * Processes a batch of offline operations from one device in `createdOfflineAt` order (RT-04).
+   * Each operation runs in its own transaction, and a refused operation (bad data, no permission,
+   * an identifier already used) comes back as REJECTED with its error without stopping the others.
+   * Results are returned in the order the operations were sent.
    */
   async syncBatch(
     input: SyncBatchInput,
-    actor: AuditActor,
+    caller: SyncCaller,
   ): Promise<SyncOperationResult[]> {
     const { deviceId } = validateBatchMeta(
       input.deviceId,
@@ -92,33 +113,35 @@ export class SyncService {
       this.maxBatch,
     );
 
-    const validated = input.operations.map((op) => {
-      const publicId = assertValidUuid(op.publicId, 'publicId');
-      const handler = this.getHandler(op.operationType);
-      handler.validatePayload(op.payload);
-      return {
-        ...op,
-        publicId,
-        createdOfflineAt: new Date(op.createdOfflineAt),
-      };
+    const results: SyncOperationResult[] = [];
+    const valid: ValidOperation[] = [];
+    const receivedAt = this.now();
+    input.operations.forEach((op, index) => {
+      try {
+        valid.push(this.precheck(op, index, receivedAt, caller));
+      } catch (error) {
+        results[index] = rejected(rawPublicId(op), error);
+      }
     });
 
     // RT-04: process in chronological order of createdOfflineAt
-    const ordered = [...validated].sort(
+    valid.sort(
       (a, b) => a.createdOfflineAt.getTime() - b.createdOfflineAt.getTime(),
     );
 
-    const maxTtlHours = await this.resolveOfflineMaxTtlHours();
-    const results: SyncOperationResult[] = [];
-
-    for (const op of ordered) {
-      const result = await this.processOperation(
-        op,
-        deviceId,
-        actor,
-        maxTtlHours,
-      );
-      results.push(result);
+    const maxTtlHours =
+      valid.length > 0 ? await this.resolveOfflineMaxTtlHours() : 0;
+    for (const op of valid) {
+      try {
+        results[op.index] = await this.processOperation(
+          op,
+          deviceId,
+          caller.actor,
+          maxTtlHours,
+        );
+      } catch (error) {
+        results[op.index] = rejected(op.publicId, error);
+      }
     }
 
     return results;
@@ -132,7 +155,7 @@ export class SyncService {
   ): Promise<SyncQueueLog[]> {
     const p = page(skip, take);
     // RT-07: users without sync.operation.review only see their own operations
-    const scopedUserId = caller.canReview
+    const scopedUserId = caller.can('sync.operation.review')
       ? (filter?.userId ?? null)
       : caller.actor.userId;
 
@@ -151,7 +174,10 @@ export class SyncService {
     const cleanId = assertValidUuid(publicId, 'publicId');
     const found = await this.repo.findByPublicId(cleanId);
     if (!found) throw notFoundError();
-    if (!caller.canReview && found.userId !== caller.actor.userId) {
+    if (
+      !caller.can('sync.operation.review') &&
+      found.userId !== caller.actor.userId
+    ) {
       throw notFoundError();
     }
     return found;
@@ -161,29 +187,29 @@ export class SyncService {
    * Resolves a sync operation currently in CONFLICT_DETECTED:
    * - ACCEPT: applies the original payload and marks RESOLVED_MANUALLY (audit APPROVE)
    * - CORRECT: validates and applies correctedPayload and marks RESOLVED_MANUALLY (audit UPDATE)
-   * - DISCARD: marks DISCARDED without applying (audit CANCEL)
+   * - DISCARD: marks DISCARDED without applying (audit REJECT)
+   * ACCEPT and CORRECT need the operation's own permission (the reviewer runs it) and an operation
+   * type the server can apply: when the handler answers PENDING the resolution is refused.
    */
   async resolve(
     input: ResolveSyncOperationInput,
-    actor: AuditActor,
+    caller: SyncCaller,
   ): Promise<SyncQueueLog> {
     const cleanId = assertValidUuid(input.publicId, 'publicId');
+    const { reason } = validateResolutionInput(
+      input.decision,
+      input.correctedPayload,
+      input.reason,
+    );
+    const actor = caller.actor;
 
     return this.transactions.run(async (tx) => {
-      const existing = await this.repo.findByPublicId(cleanId, tx);
+      // Locked so two reviewers resolving at once run one after the other.
+      const existing = await this.repo.findForUpdate(cleanId, tx);
       if (!existing) throw notFoundError();
       if (existing.status !== 'CONFLICT_DETECTED') {
         throw conflictError('publicId', t('errors.sync.notInConflict'));
       }
-
-      const opType = existing.operationType as SyncOperationType;
-      const handler = this.getHandler(opType);
-      const { reason } = validateResolutionInput(
-        input.decision,
-        input.correctedPayload,
-        input.reason,
-        opType,
-      );
 
       const resolvedAt = this.now();
       const oldValues = {
@@ -217,12 +243,22 @@ export class SyncService {
         return updated;
       }
 
+      const opType = existing.operationType as SyncOperationType;
+      const handler = this.handlersByType.get(opType);
+      if (!handler) {
+        throw conflictError('decision', t('errors.sync.notApplicable'));
+      }
+      if (!caller.can(handler.permission)) throw forbidden();
+
       const nextPayload =
         input.decision === SyncResolutionDecision.CORRECT
           ? input.correctedPayload
           : existing.payload;
+      if (input.decision === SyncResolutionDecision.CORRECT) {
+        handler.validatePayload(nextPayload);
+      }
 
-      await handler.apply(
+      const outcome = await handler.apply(
         {
           publicId: existing.publicId,
           operationType: opType,
@@ -233,6 +269,11 @@ export class SyncService {
         },
         tx,
       );
+      // No domain service yet (QUICK_ORDER, INVENTORY_COUNT): nothing was applied, so it cannot be
+      // marked resolved. It can only be discarded.
+      if (outcome === 'PENDING') {
+        throw conflictError('decision', t('errors.sync.notApplicable'));
+      }
 
       const updated = await this.repo.update(
         existing.id,
@@ -272,13 +313,40 @@ export class SyncService {
     });
   }
 
+  /** Checks one operation without touching the database; throws the error it is rejected with. */
+  private precheck(
+    op: SyncOperationInput,
+    index: number,
+    receivedAt: Date,
+    caller: SyncCaller,
+  ): ValidOperation {
+    const publicId = assertValidUuid(op.publicId, 'publicId');
+    const handler = this.handlersByType.get(op.operationType);
+    if (!handler) throw validationError('operationType', 'INVALID');
+    const createdOfflineAt = parseCreatedOfflineAt(
+      op.createdOfflineAt,
+      receivedAt,
+    );
+    // The operation runs as the submitting user: same permission as its online mutation.
+    if (!caller.can(handler.permission)) throw forbidden();
+    handler.validatePayload(op.payload);
+    return {
+      index,
+      publicId,
+      operationType: op.operationType,
+      payload: op.payload,
+      createdOfflineAt,
+      handler,
+    };
+  }
+
   private async processOperation(
-    op: SyncOperationInput & { createdOfflineAt: Date },
+    op: ValidOperation,
     deviceId: string,
     actor: AuditActor,
     maxTtlHours: number,
   ): Promise<SyncOperationResult> {
-    const handler = this.getHandler(op.operationType);
+    const { handler } = op;
     const ctx: SyncOperationContext = {
       publicId: op.publicId,
       operationType: op.operationType,
@@ -287,168 +355,133 @@ export class SyncService {
       deviceId,
       actor,
     };
+    const newRow = (
+      status: 'PENDING' | 'CONFLICT_DETECTED',
+      conflictReason: string | null,
+    ) => ({
+      publicId: op.publicId,
+      userId: actor.userId,
+      deviceId,
+      operationType: op.operationType,
+      payload: op.payload as Prisma.InputJsonValue,
+      status,
+      conflictReason,
+      createdOfflineAt: op.createdOfflineAt,
+      syncedAt: this.now(),
+    });
 
     try {
       return await this.transactions.run(async (tx) => {
         const existing = await this.repo.findByPublicId(op.publicId, tx);
-        if (existing) {
-          if (existing.userId !== actor.userId) {
-            throw conflictError('publicId', t('errors.sync.foreignPublicId'));
-          }
-          return {
-            publicId: existing.publicId,
-            status: existing.status,
-            conflictReason: existing.conflictReason,
-          };
-        }
-
-        const syncedAt = this.now();
+        if (existing)
+          return stored(this.checkResend(existing, op, deviceId, actor));
 
         // RT-05: TTL exceeded -> CONFLICT_DETECTED without applying
-        if (isOfflineTtlExceeded(op.createdOfflineAt, syncedAt, maxTtlHours)) {
-          const created = await this.createIdempotent(
-            {
-              publicId: op.publicId,
-              userId: actor.userId,
-              deviceId,
-              operationType: op.operationType,
-              payload: op.payload as Prisma.InputJsonValue,
-              status: 'CONFLICT_DETECTED',
-              conflictReason: 'OFFLINE_TTL_EXCEEDED',
-              createdOfflineAt: op.createdOfflineAt,
-              syncedAt,
-            },
-            tx,
+        if (
+          isOfflineTtlExceeded(op.createdOfflineAt, this.now(), maxTtlHours)
+        ) {
+          return stored(
+            await this.createIdempotent(
+              newRow('CONFLICT_DETECTED', 'OFFLINE_TTL_EXCEEDED'),
+              tx,
+            ),
           );
-          return {
-            publicId: created.publicId,
-            status: created.status,
-            conflictReason: created.conflictReason,
-          };
         }
 
         const conflict = await handler.detectConflict(ctx, tx);
         if (conflict) {
-          const created = await this.createIdempotent(
-            {
-              publicId: op.publicId,
-              userId: actor.userId,
-              deviceId,
-              operationType: op.operationType,
-              payload: op.payload as Prisma.InputJsonValue,
-              status: 'CONFLICT_DETECTED',
-              conflictReason: conflict,
-              createdOfflineAt: op.createdOfflineAt,
-              syncedAt,
-            },
-            tx,
+          return stored(
+            await this.createIdempotent(
+              newRow('CONFLICT_DETECTED', conflict),
+              tx,
+            ),
           );
-          return {
-            publicId: created.publicId,
-            status: created.status,
-            conflictReason: created.conflictReason,
-          };
         }
 
         // Insert queue log first so a concurrent race hits public_id UNIQUE before applying
-        const row = await this.createIdempotent(
-          {
-            publicId: op.publicId,
-            userId: actor.userId,
-            deviceId,
-            operationType: op.operationType,
-            payload: op.payload as Prisma.InputJsonValue,
-            status: 'PENDING',
-            conflictReason: null,
-            createdOfflineAt: op.createdOfflineAt,
-            syncedAt,
-          },
-          tx,
-        );
+        const row = await this.createIdempotent(newRow('PENDING', null), tx);
 
         let outcome: 'APPLIED' | 'PENDING';
         try {
           outcome = await handler.apply(ctx, tx);
         } catch (error) {
-          const reason =
-            error instanceof Error && error.message
-              ? error.message
-              : 'APPLY_FAILED';
-          // Roll back this transaction so no partial business writes survive
-          throw new SyncApplyRollbackError(reason);
+          // Write conflicts and publicId races: TransactionService runs the whole operation again.
+          if (isRetryable(error)) throw error;
+          // Business refusal (stock, status, data): roll back and store it for review.
+          if (isBusinessError(error)) {
+            throw new SyncApplyRollbackError(conflictReasonOf(error));
+          }
+          throw error;
         }
+        // Domain service not available yet: the operation stays queued as PENDING.
+        if (outcome === 'PENDING') return stored(row);
 
-        if (outcome === 'APPLIED') {
-          const applied = await this.repo.update(
-            row.id,
-            { status: 'APPLIED' },
-            tx,
-          );
-          await this.audit.record(
-            actor,
-            {
-              action: 'CREATE',
-              entityName: 'SyncQueueLog',
-              entityPublicId: applied.publicId,
-              newValues: {
-                operationType: applied.operationType,
-                deviceId: applied.deviceId,
-                status: applied.status,
-              },
+        const applied = await this.repo.update(
+          row.id,
+          { status: 'APPLIED' },
+          tx,
+        );
+        await this.audit.record(
+          actor,
+          {
+            action: 'CREATE',
+            entityName: 'SyncQueueLog',
+            entityPublicId: applied.publicId,
+            newValues: {
+              operationType: applied.operationType,
+              deviceId: applied.deviceId,
+              status: applied.status,
             },
-            tx,
-          );
-          return {
-            publicId: applied.publicId,
-            status: applied.status,
-            conflictReason: null,
-          };
-        }
-
-        return {
-          publicId: row.publicId,
-          status: row.status,
-          conflictReason: null,
-        };
+          },
+          tx,
+        );
+        return stored(applied);
       });
     } catch (error) {
-      if (error instanceof SyncApplyRollbackError) {
-        // Persist the rolled-back failure as CONFLICT_DETECTED in a clean transaction
-        return this.transactions.run(async (tx) => {
-          const existing = await this.repo.findByPublicId(op.publicId, tx);
-          if (existing) {
-            if (existing.userId !== actor.userId) {
-              throw conflictError('publicId', t('errors.sync.foreignPublicId'));
-            }
-            return {
-              publicId: existing.publicId,
-              status: existing.status,
-              conflictReason: existing.conflictReason,
-            };
-          }
-          const created = await this.createIdempotent(
-            {
-              publicId: op.publicId,
-              userId: actor.userId,
-              deviceId,
-              operationType: op.operationType,
-              payload: op.payload as Prisma.InputJsonValue,
-              status: 'CONFLICT_DETECTED',
-              conflictReason: error.conflictReason,
-              createdOfflineAt: op.createdOfflineAt,
-              syncedAt: this.now(),
-            },
+      if (!(error instanceof SyncApplyRollbackError)) throw error;
+      // Persist the rolled-back failure as CONFLICT_DETECTED in a clean transaction
+      return this.transactions.run(async (tx) => {
+        const existing = await this.repo.findByPublicId(op.publicId, tx);
+        if (existing)
+          return stored(this.checkResend(existing, op, deviceId, actor));
+        return stored(
+          await this.createIdempotent(
+            newRow('CONFLICT_DETECTED', error.conflictReason),
             tx,
-          );
-          return {
-            publicId: created.publicId,
-            status: created.status,
-            conflictReason: created.conflictReason,
-          };
-        });
-      }
-      throw error;
+          ),
+        );
+      });
     }
+  }
+
+  /**
+   * A publicId already stored: the same operation sent again gets its current status; another
+   * user's identifier, or the same identifier with other data, is refused.
+   */
+  private checkResend(
+    existing: SyncQueueLog,
+    op: ValidOperation,
+    deviceId: string,
+    actor: AuditActor,
+  ): SyncQueueLog {
+    if (existing.userId !== actor.userId) {
+      throw conflictError('publicId', t('errors.sync.foreignPublicId'));
+    }
+    // A CORRECT resolution replaces the stored payload: the device still resends its original.
+    const samePayload =
+      existing.status === 'RESOLVED_MANUALLY' ||
+      canonicalJson(existing.payload) === canonicalJson(op.payload);
+    if (
+      existing.operationType !== op.operationType ||
+      existing.deviceId !== deviceId ||
+      !samePayload
+    ) {
+      throw conflictError(
+        'publicId',
+        t('errors.transaction.idempotencyMismatch'),
+      );
+    }
+    return existing;
   }
 
   private async createIdempotent(
@@ -463,22 +496,78 @@ export class SyncService {
     }
   }
 
-  private getHandler(type: SyncOperationType): SyncHandler {
-    const handler = this.handlersByType.get(type);
-    if (!handler) {
-      throw conflictError(
-        'operationType',
-        t('errors.sync.unsupportedOperation'),
-      );
-    }
-    return handler;
-  }
-
+  /** OFFLINE_MAX_TTL_HOURS system parameter; its seed default only when the row is missing. */
   private async resolveOfflineMaxTtlHours(): Promise<number> {
     try {
       return await this.params.get('OFFLINE_MAX_TTL_HOURS');
-    } catch {
-      return this.fallbackTtlHours;
+    } catch (error) {
+      if (
+        error instanceof GraphQLError &&
+        error.extensions.code === 'NOT_FOUND'
+      ) {
+        const definition = PARAMETERS.OFFLINE_MAX_TTL_HOURS;
+        return definition.parse(definition.initial);
+      }
+      throw error;
     }
   }
+}
+
+function forbidden(): GraphQLError {
+  return new GraphQLError(t('errors.sync.operationForbidden'), {
+    extensions: { code: 'FORBIDDEN', details: { field: 'operationType' } },
+  });
+}
+
+function isBusinessError(error: unknown): error is GraphQLError {
+  return (
+    error instanceof GraphQLError &&
+    BUSINESS_CODES.has(String(error.extensions.code))
+  );
+}
+
+/** Code and details of the error, not its translated message: e.g. `CONFLICT {"field":"purchaseId"}`. */
+function conflictReasonOf(error: GraphQLError): string {
+  const details = error.extensions.details;
+  return details === undefined
+    ? String(error.extensions.code)
+    : `${String(error.extensions.code)} ${JSON.stringify(details)}`;
+}
+
+function stored(row: SyncQueueLog): SyncOperationResult {
+  return {
+    publicId: row.publicId,
+    status: row.status as SyncOperationResultStatus,
+    conflictReason: row.conflictReason,
+    error: null,
+  };
+}
+
+/** REJECTED result for a business refusal; any other error is rethrown and fails the request. */
+function rejected(publicId: string, error: unknown): SyncOperationResult {
+  if (
+    !(error instanceof GraphQLError) ||
+    !REJECTION_CODES.has(String(error.extensions.code))
+  ) {
+    throw error;
+  }
+  const details = (error.extensions.details ?? {}) as {
+    field?: unknown;
+    reason?: unknown;
+  };
+  return {
+    publicId,
+    status: SyncOperationResultStatus.REJECTED,
+    conflictReason: null,
+    error: {
+      code: String(error.extensions.code),
+      message: error.message,
+      field: typeof details.field === 'string' ? details.field : null,
+      reason: typeof details.reason === 'string' ? details.reason : null,
+    },
+  };
+}
+
+function rawPublicId(op: SyncOperationInput): string {
+  return typeof op.publicId === 'string' ? op.publicId : '';
 }

@@ -1488,7 +1488,7 @@ type Mutation {
   resetPassword(newPassword: String!, token: String!): Boolean!
 
   """
-  Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01)
+  Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01). ACCEPT and CORRECT also need the permission of the operation itself
   """
   resolveSyncOperation(input: ResolveSyncOperationInput!): SyncQueueLog!
 
@@ -1513,7 +1513,7 @@ type Mutation {
   syncBcvRate: RateRegistration!
 
   """
-  Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01)
+  Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01). Each operation also needs the permission of its online mutation (RECEIPT: inventory.receipt.create); refused operations come back as REJECTED with their error
   """
   syncOperations(input: SyncBatchInput!): [SyncOperationResult!]!
   updateAuditLog(data: AuditLogUpdateInput!, id: BigInt!): AuditLog!
@@ -4893,6 +4893,17 @@ input SyncBatchInput {
   operations: [SyncOperationInput!]!
 }
 
+"""
+Why an offline operation was rejected: the same code and details the online mutation would return (PL-01)
+"""
+type SyncOperationError {
+  """VAL-001, CONFLICT, NOT_FOUND or FORBIDDEN"""
+  code: String!
+  field: String
+  message: String!
+  reason: String
+}
+
 """Single offline operation submitted by a mobile device (PL-01)"""
 input SyncOperationInput {
   createdOfflineAt: DateTime!
@@ -4906,8 +4917,23 @@ input SyncOperationInput {
 """Per-operation outcome of syncOperations (PL-01)"""
 type SyncOperationResult {
   conflictReason: String
+
+  """Set only when status is REJECTED"""
+  error: SyncOperationError
   publicId: String!
-  status: SyncOperationStatus!
+  status: SyncOperationResultStatus!
+}
+
+"""
+Outcome of one offline operation (PL-01): the queue status, or REJECTED when the operation was refused and not stored (see error)
+"""
+enum SyncOperationResultStatus {
+  APPLIED
+  CONFLICT_DETECTED
+  DISCARDED
+  PENDING
+  REJECTED
+  RESOLVED_MANUALLY
 }
 
 enum SyncOperationStatus {
@@ -4918,7 +4944,9 @@ enum SyncOperationStatus {
   RESOLVED_MANUALLY
 }
 
-"""Supported offline operation types (PL-01)"""
+"""
+Offline operation types (PL-01). RECEIPT is applied; INVENTORY_COUNT and QUICK_ORDER are validated and checked for conflicts but stay PENDING until their domain services exist
+"""
 enum SyncOperationType {
   INVENTORY_COUNT
   QUICK_ORDER

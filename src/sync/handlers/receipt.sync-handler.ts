@@ -4,7 +4,10 @@ import type { Tx } from '../../common/transaction.js';
 import { ReceivingService } from '../../inventory/receiving.service.js';
 import { parseReceiptPayload } from '../sync.rules.js';
 import { SyncOperationType } from '../sync.types.js';
-import type { SyncHandler, SyncOperationContext } from './sync-handler.interface.js';
+import type {
+  SyncHandler,
+  SyncOperationContext,
+} from './sync-handler.interface.js';
 
 const RECEIVABLE_STATUSES = new Set(['APPROVED', 'PARTIALLY_RECEIVED']);
 
@@ -17,6 +20,8 @@ const RECEIVABLE_STATUSES = new Set(['APPROVED', 'PARTIALLY_RECEIVED']);
 @Injectable()
 export class ReceiptSyncHandler implements SyncHandler {
   readonly type = SyncOperationType.RECEIPT;
+  /** Same as Mutation.receivePurchase (src/rbac/rules.ts). */
+  readonly permission = 'inventory.receipt.create';
 
   constructor(private readonly receiving: ReceivingService) {}
 
@@ -37,7 +42,7 @@ export class ReceiptSyncHandler implements SyncHandler {
         purchaseLines: {
           select: {
             productId: true,
-            quantity: true,
+            orderedQty: true,
             receivedQty: true,
           },
         },
@@ -61,7 +66,7 @@ export class ReceiptSyncHandler implements SyncHandler {
     for (const [productId, qty] of totals) {
       const pLine = byProduct.get(productId);
       if (!pLine) return `PRODUCT_NOT_IN_PURCHASE:${productId}`;
-      const pending = new Prisma.Decimal(pLine.quantity).minus(
+      const pending = new Prisma.Decimal(pLine.orderedQty).minus(
         pLine.receivedQty,
       );
       if (pending.lte(0)) return `LINE_ALREADY_RECEIVED:${productId}`;
@@ -71,7 +76,10 @@ export class ReceiptSyncHandler implements SyncHandler {
     return null;
   }
 
-  async apply(op: SyncOperationContext, tx: Tx): Promise<'APPLIED' | 'PENDING'> {
+  async apply(
+    op: SyncOperationContext,
+    tx: Tx,
+  ): Promise<'APPLIED' | 'PENDING'> {
     const parsed = parseReceiptPayload(op.payload);
     await this.receiving.receivePurchaseInTx(
       tx,

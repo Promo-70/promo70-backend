@@ -24,14 +24,14 @@ export class SyncResolver {
 
   @Mutation(() => [SyncOperationResult], {
     description:
-      'Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01)',
+      'Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01). Each operation also needs the permission of its online mutation (RECEIPT: inventory.receipt.create); refused operations come back as REJECTED with their error',
   })
-  syncOperations(
+  async syncOperations(
     @Args('input') input: SyncBatchInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
   ): Promise<SyncOperationResult[]> {
-    return this.sync.syncBatch(input, auditActor(user, ctx));
+    return this.sync.syncBatch(input, await this.caller(user, ctx));
   }
 
   @Query(() => [SyncQueueLog], {
@@ -62,14 +62,14 @@ export class SyncResolver {
 
   @Mutation(() => SyncQueueLog, {
     description:
-      'Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01)',
+      'Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01). ACCEPT and CORRECT also need the permission of the operation itself',
   })
-  resolveSyncOperation(
+  async resolveSyncOperation(
     @Args('input') input: ResolveSyncOperationInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
   ) {
-    return this.sync.resolve(input, auditActor(user, ctx));
+    return this.sync.resolve(input, await this.caller(user, ctx));
   }
 
   private async caller(user: AuthUser, ctx: GqlContext): Promise<SyncCaller> {
@@ -79,7 +79,7 @@ export class SyncResolver {
     );
     return {
       actor: auditActor(user, ctx),
-      canReview: hasAnyPermission(granted, ['sync.operation.review']),
+      can: (permission) => hasAnyPermission(granted, [permission]),
     };
   }
 }

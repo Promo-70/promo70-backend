@@ -20,6 +20,12 @@ body:graphql {
       publicId
       status
       conflictReason
+      error {
+        code
+        message
+        field
+        reason
+      }
     }
   }
 }
@@ -31,13 +37,14 @@ body:graphql:vars {
       "operations": [
         {
           "publicId": "0195a000-0000-7000-8000-000000000001",
-          "operationType": "QUICK_ORDER",
+          "operationType": "RECEIPT",
           "payload": {
+            "purchaseId": "0195a000-0000-7000-8000-0000000000aa",
+            "destLocationId": "1",
             "lines": [
               {
                 "productId": "1",
-                "qty": 1,
-                "expectedPriceUsd": "25.00"
+                "qty": "2"
               }
             ]
           },
@@ -46,4 +53,9 @@ body:graphql:vars {
       ]
     }
   }
+}
+
+docs {
+  Necesita `sync.operation.submit` y, por ser RECEIPT, `inventory.receipt.create` (si no, la operación vuelve REJECTED con FORBIDDEN).
+  QUICK_ORDER (sales.order.create) e INVENTORY_COUNT (inventory.stockInventoryCount.create) se validan y quedan PENDING sin aplicar. Ver docs/sincronizacion-offline.md.
 }

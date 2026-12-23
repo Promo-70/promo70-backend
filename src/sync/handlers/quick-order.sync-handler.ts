@@ -3,7 +3,10 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { Tx } from '../../common/transaction.js';
 import { parseQuickOrderPayload } from '../sync.rules.js';
 import { SyncOperationType } from '../sync.types.js';
-import type { SyncHandler, SyncOperationContext } from './sync-handler.interface.js';
+import type {
+  SyncHandler,
+  SyncOperationContext,
+} from './sync-handler.interface.js';
 
 /**
  * Offline QUICK_ORDER handler (PL-01 RT-05):
@@ -14,6 +17,8 @@ import type { SyncHandler, SyncOperationContext } from './sync-handler.interface
 @Injectable()
 export class QuickOrderSyncHandler implements SyncHandler {
   readonly type = SyncOperationType.QUICK_ORDER;
+  /** Same as Mutation.createCounterOrder (GC-03). */
+  readonly permission = 'sales.order.create';
 
   validatePayload(payload: unknown): void {
     parseQuickOrderPayload(payload);

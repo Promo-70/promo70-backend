@@ -148,6 +148,7 @@
   "sync": {
     "foreignPublicId": "That operation identifier belongs to another user.",
     "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
-    "unsupportedOperation": "Unsupported offline operation type."
+    "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
+    "operationForbidden": "You do not have permission to perform this offline operation."
   }
 }

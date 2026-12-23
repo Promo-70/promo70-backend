@@ -15,6 +15,12 @@ export interface SyncOperationContext {
 
 export interface SyncHandler {
   readonly type: SyncOperationType;
+  /**
+   * Permission the online mutation for this operation requires. The submitting user needs it on
+   * syncOperations, and the reviewer on ACCEPT or CORRECT: `sync.operation.submit` alone does not
+   * let anyone run the operation.
+   */
+  readonly permission: string;
   /** Validates payload shape; throws validationError (VAL-001) if malformed. */
   validatePayload(payload: unknown): void;
   /**
@@ -23,8 +29,10 @@ export interface SyncHandler {
    */
   detectConflict(op: SyncOperationContext, tx: Tx): Promise<string | null>;
   /**
-   * Applies the operation using the owning domain service inside `tx`.
-   * Returns `'APPLIED'` when executed, or `'PENDING'` if the domain service is not yet wired.
+   * Applies the operation through the owning domain service inside `tx` and returns `'APPLIED'`.
+   * Returns `'PENDING'` without writing anything while that service does not exist yet (the
+   * operation stays queued). Business errors (GraphQLError) leave the operation in
+   * CONFLICT_DETECTED; write conflicts are retried.
    */
   apply(op: SyncOperationContext, tx: Tx): Promise<'APPLIED' | 'PENDING'>;
 }

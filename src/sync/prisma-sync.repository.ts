@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { SyncQueueLog } from '../generated/prisma/client.js';
+import { lockRow } from '../common/audit.js';
 import { db } from '../common/errors.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,6 +20,17 @@ export class PrismaSyncRepository implements SyncRepository {
     return client.syncQueueLog.findUnique({ where: { publicId } });
   }
 
+  async findForUpdate(publicId: string, tx: Tx): Promise<SyncQueueLog | null> {
+    const found = await tx.syncQueueLog.findUnique({
+      where: { publicId },
+      select: { id: true },
+    });
+    if (!found) return null;
+    await lockRow(tx, 'SyncQueueLog', found.id);
+    // Read again after the lock: a concurrent resolve may have committed meanwhile.
+    return tx.syncQueueLog.findUnique({ where: { id: found.id } });
+  }
+
   create(data: NewSyncQueueLog, tx?: Tx): Promise<SyncQueueLog> {
     const client = tx ?? this.prisma;
     return client.syncQueueLog.create({
@@ -36,11 +48,7 @@ export class PrismaSyncRepository implements SyncRepository {
     });
   }
 
-  update(
-    id: bigint,
-    data: UpdateSyncQueueLog,
-    tx?: Tx,
-  ): Promise<SyncQueueLog> {
+  update(id: bigint, data: UpdateSyncQueueLog, tx?: Tx): Promise<SyncQueueLog> {
     const client = tx ?? this.prisma;
     return db(() =>
       client.syncQueueLog.update({

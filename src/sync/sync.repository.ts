@@ -35,6 +35,11 @@ export interface SyncListFilter {
 
 export interface SyncRepository {
   findByPublicId(publicId: string, tx?: Tx): Promise<SyncQueueLog | null>;
+  /**
+   * Reads the row and locks it until `tx` ends, so two reviewers resolving the same operation run
+   * one after the other and the second sees the first one's status.
+   */
+  findForUpdate(publicId: string, tx: Tx): Promise<SyncQueueLog | null>;
   create(data: NewSyncQueueLog, tx?: Tx): Promise<SyncQueueLog>;
   update(id: bigint, data: UpdateSyncQueueLog, tx?: Tx): Promise<SyncQueueLog>;
   list(

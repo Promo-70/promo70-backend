@@ -15,6 +15,21 @@ export class FakeSyncRepository implements SyncRepository {
     return this.rows.get(publicId) ?? null;
   }
 
+  /** No locks in memory: the fake transaction runs one operation at a time. */
+  findForUpdate(publicId: string): Promise<SyncQueueLog | null> {
+    return this.findByPublicId(publicId);
+  }
+
+  /** Copy of the rows, restored by the fake transaction when it rolls back. */
+  snapshot(): Map<string, SyncQueueLog> {
+    return new Map(this.rows);
+  }
+
+  restore(saved: Map<string, SyncQueueLog>): void {
+    this.rows.clear();
+    for (const [key, row] of saved) this.rows.set(key, row);
+  }
+
   async create(data: NewSyncQueueLog): Promise<SyncQueueLog> {
     if (this.rows.has(data.publicId)) {
       const err = new Error(`Duplicate publicId ${data.publicId}`) as Error & {
@@ -79,13 +94,13 @@ export class FakeSyncRepository implements SyncRepository {
     take: number,
   ): Promise<SyncQueueLog[]> {
     const items = [...this.rows.values()]
-      .filter((r) => (!filter.status || r.status === filter.status))
+      .filter((r) => !filter.status || r.status === filter.status)
       .filter((r) =>
         filter.userId === undefined || filter.userId === null
           ? true
           : r.userId === filter.userId,
       )
-      .filter((r) => (!filter.deviceId || r.deviceId === filter.deviceId))
+      .filter((r) => !filter.deviceId || r.deviceId === filter.deviceId)
       .sort((a, b) => b.syncedAt.getTime() - a.syncedAt.getTime());
     return items.slice(skip, skip + take);
   }

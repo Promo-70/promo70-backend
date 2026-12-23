@@ -1,24 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertValidUuid,
+  canonicalJson,
   isOfflineTtlExceeded,
   parseInventoryCountPayload,
   parseQuickOrderPayload,
+  MAX_CLOCK_SKEW_MS,
+  parseCreatedOfflineAt,
   parseReceiptPayload,
   validateBatchMeta,
   validateResolutionInput,
 } from './sync.rules.js';
-import { SyncOperationType, SyncResolutionDecision } from './sync.types.js';
+import { SyncResolutionDecision } from './sync.types.js';
 
 describe('sync.rules (PL-01)', () => {
   const validUuid = '0195a000-0000-7000-8000-000000000001';
 
   it('validates batch deviceId and max batch size', () => {
-    expect(validateBatchMeta(' dev-1 ', [{}], 100)).toEqual({ deviceId: 'dev-1' });
+    expect(validateBatchMeta(' dev-1 ', [{}], 100)).toEqual({
+      deviceId: 'dev-1',
+    });
     expect(() => validateBatchMeta('', [{}], 100)).toThrow();
     expect(() => validateBatchMeta('dev-1', [], 100)).toThrow();
     expect(() =>
-      validateBatchMeta('dev-1', Array.from({ length: 101 }, () => ({})), 100),
+      validateBatchMeta(
+        'dev-1',
+        Array.from({ length: 101 }, () => ({})),
+        100,
+      ),
     ).toThrow();
   });
 
@@ -45,7 +54,9 @@ describe('sync.rules (PL-01)', () => {
     expect(parsed.destLocationId).toBe(5n);
     expect(parsed.lines[0].qty).toBe('2.500');
 
-    expect(() => parseReceiptPayload({ purchaseId: 'bad', lines: [] })).toThrow();
+    expect(() =>
+      parseReceiptPayload({ purchaseId: 'bad', lines: [] }),
+    ).toThrow();
     expect(() =>
       parseReceiptPayload({
         purchaseId: validUuid,
@@ -92,14 +103,47 @@ describe('sync.rules (PL-01)', () => {
     ).toThrow();
   });
 
+  it('accepts createdOfflineAt up to 5 minutes ahead of the server clock and refuses later dates', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    const invalid = {
+      extensions: {
+        code: 'VAL-001',
+        details: { field: 'createdOfflineAt', reason: 'INVALID' },
+      },
+    };
+    expect(parseCreatedOfflineAt('2026-12-22T11:00:00Z', now)).toEqual(
+      new Date('2026-12-22T11:00:00Z'),
+    );
+    const skewed = new Date(now.getTime() + MAX_CLOCK_SKEW_MS);
+    expect(parseCreatedOfflineAt(skewed, now)).toBe(skewed);
+    expect(() =>
+      parseCreatedOfflineAt(
+        new Date(now.getTime() + MAX_CLOCK_SKEW_MS + 1),
+        now,
+      ),
+    ).toThrow(expect.objectContaining(invalid));
+    // A post-dated operation would otherwise never exceed OFFLINE_MAX_TTL_HOURS
+    expect(() => parseCreatedOfflineAt('2027-01-30T00:00:00Z', now)).toThrow(
+      expect.objectContaining(invalid),
+    );
+    expect(() => parseCreatedOfflineAt('not a date', now)).toThrow(
+      expect.objectContaining(invalid),
+    );
+    expect(() => parseCreatedOfflineAt(undefined, now)).toThrow(
+      expect.objectContaining(invalid),
+    );
+  });
+
+  it('compares payloads whatever the key order', () => {
+    expect(canonicalJson({ b: 1, a: [{ y: 2, x: 1 }] })).toBe(
+      canonicalJson({ a: [{ x: 1, y: 2 }], b: 1 }),
+    );
+    expect(canonicalJson({ a: 1 })).not.toBe(canonicalJson({ a: '1' }));
+  });
+
   it('requires mandatory reason and valid correctedPayload on CORRECT', () => {
     expect(() =>
-      validateResolutionInput(
-        SyncResolutionDecision.DISCARD,
-        undefined,
-        '   ',
-        SyncOperationType.QUICK_ORDER,
-      ),
+      validateResolutionInput(SyncResolutionDecision.DISCARD, undefined, '   '),
     ).toThrow();
 
     expect(() =>
@@ -107,16 +151,14 @@ describe('sync.rules (PL-01)', () => {
         SyncResolutionDecision.CORRECT,
         null,
         'Corrected qty',
-        SyncOperationType.QUICK_ORDER,
       ),
     ).toThrow();
 
     const ok = validateResolutionInput(
       SyncResolutionDecision.CORRECT,
-      { lines: [{ productId: 1, qty: 2, expectedPriceUsd: '10.00' }] },
-      'Ajuste de precio autorizado',
-      SyncOperationType.QUICK_ORDER,
+      { purchaseId: validUuid, lines: [{ productId: 1, qty: 2 }] },
+      ' Ajuste de cantidad autorizado ',
     );
-    expect(ok.reason).toBe('Ajuste de precio autorizado');
+    expect(ok.reason).toBe('Ajuste de cantidad autorizado');
   });
 });

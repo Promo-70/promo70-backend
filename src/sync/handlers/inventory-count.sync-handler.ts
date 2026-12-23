@@ -3,7 +3,10 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { Tx } from '../../common/transaction.js';
 import { parseInventoryCountPayload } from '../sync.rules.js';
 import { SyncOperationType } from '../sync.types.js';
-import type { SyncHandler, SyncOperationContext } from './sync-handler.interface.js';
+import type {
+  SyncHandler,
+  SyncOperationContext,
+} from './sync-handler.interface.js';
 
 /**
  * Offline INVENTORY_COUNT handler (PL-01 RT-05):
@@ -14,6 +17,8 @@ import type { SyncHandler, SyncOperationContext } from './sync-handler.interface
 @Injectable()
 export class InventoryCountSyncHandler implements SyncHandler {
   readonly type = SyncOperationType.INVENTORY_COUNT;
+  /** Same as Mutation.createStockInventoryCount until SE-08 defines its own mutation. */
+  readonly permission = 'inventory.stockInventoryCount.create';
 
   validatePayload(payload: unknown): void {
     parseInventoryCountPayload(payload);
@@ -31,7 +36,8 @@ export class InventoryCountSyncHandler implements SyncHandler {
         select: { status: true },
       });
       if (!count) return 'INVENTORY_COUNT_NOT_FOUND';
-      if (count.status === 'APPROVED') return 'INVENTORY_COUNT_ALREADY_APPROVED';
+      if (count.status === 'APPROVED')
+        return 'INVENTORY_COUNT_ALREADY_APPROVED';
     }
 
     const quants = await tx.stockQuant.findMany({
@@ -49,7 +55,10 @@ export class InventoryCountSyncHandler implements SyncHandler {
         currentQty = currentQty.plus(q.quantity);
         if (q.updatedAt > latestUpdatedAt) latestUpdatedAt = q.updatedAt;
       }
-      if (!currentQty.eq(parsed.baselineQty) || latestUpdatedAt > parsed.baselineAt) {
+      if (
+        !currentQty.eq(parsed.baselineQty) ||
+        latestUpdatedAt > parsed.baselineAt
+      ) {
         return 'STOCK_CHANGED_SINCE_BASELINE';
       }
       return null;
