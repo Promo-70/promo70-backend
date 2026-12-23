@@ -4,7 +4,11 @@ const fails = (fn: () => unknown, field: string, reason: string) =>
   expectValidationError(Promise.resolve().then(fn), field, reason);
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  cancelReason,
+  canCancel,
   canTransition,
+  fulfillmentFilter,
+  paymentStatusOf,
   delivery,
   dueDate,
   orderChannel,
@@ -216,5 +220,60 @@ describe('termDays', () => {
     );
     expect(termDays([{ daysDue: 0 }])).toBe(0);
     expect(termDays([])).toBeNull();
+  });
+});
+
+describe('fulfillmentFilter', () => {
+  it('accepts the four statuses in any case and empty as all', async () => {
+    expect(fulfillmentFilter(' sent ')).toBe('SENT');
+    expect(fulfillmentFilter('')).toBeNull();
+    expect(fulfillmentFilter(null)).toBeNull();
+    return fails(() => fulfillmentFilter('LOST'), 'status', 'INVALID');
+  });
+});
+
+describe('paymentStatusOf', () => {
+  it('keeps the most advanced status', () => {
+    expect(paymentStatusOf([])).toBe('NONE');
+    expect(paymentStatusOf([{ status: 'REJECTED' }])).toBe('REJECTED');
+    expect(
+      paymentStatusOf([{ status: 'REJECTED' }, { status: 'REPORTED' }]),
+    ).toBe('REPORTED');
+    expect(
+      paymentStatusOf([{ status: 'VERIFIED' }, { status: 'REPORTED' }]),
+    ).toBe('VERIFIED');
+  });
+});
+
+describe('canCancel', () => {
+  const open = { status: 'CONFIRMED', fulfillmentStatus: 'RECEIVED' };
+  it('cancels a received order whose payments are not verified', () => {
+    expect(canCancel(open, [])).toBe('CANCEL');
+    expect(canCancel(open, ['REPORTED', 'REJECTED'])).toBe('CANCEL');
+  });
+  it('refuses a verified payment, a sent or delivered order, and returns a cancelled one', () => {
+    expect(canCancel(open, ['REPORTED', 'VERIFIED'])).toBe('PAYMENT_VERIFIED');
+    expect(canCancel({ ...open, fulfillmentStatus: 'SENT' }, [])).toBe(
+      'NOT_CANCELLABLE',
+    );
+    expect(canCancel({ ...open, fulfillmentStatus: 'DELIVERED' }, [])).toBe(
+      'NOT_CANCELLABLE',
+    );
+    expect(canCancel({ status: 'QUOTATION', fulfillmentStatus: 'RECEIVED' }, [])).toBe(
+      'NOT_CANCELLABLE',
+    );
+    expect(
+      canCancel({ status: 'CANCELLED', fulfillmentStatus: 'CANCELLED' }, [
+        'VERIFIED',
+      ]),
+    ).toBe('ALREADY_CANCELLED');
+  });
+});
+
+describe('cancelReason', () => {
+  it('requires a reason of up to 500 characters', async () => {
+    expect(cancelReason('  sin stock ')).toBe('sin stock');
+    await fails(() => cancelReason(' '), 'reason', 'REQUIRED');
+    await fails(() => cancelReason('x'.repeat(501)), 'reason', 'INVALID');
   });
 });

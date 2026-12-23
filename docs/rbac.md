@@ -47,6 +47,15 @@ Comodines soportados:
   - Si el campo admite `null` en GraphQL (`Product.costUsd`), sin permiso devuelve `null` y el resto del producto llega normal.
   - Si el campo es no-nulo (`!`), sin permiso devuelve `FORBIDDEN` con `extensions.field`.
 
+### Listas por relación inversa
+
+Cada tabla expone sus listas inversas como campos: `Partner.sales`, `User.salesAsSeller`, `User.auditLogs`, `Product.saleLines`, etc. Sin regla, cualquiera que pudiera leer el padre leería esa lista completa, aunque la tabla hija no tenga CRUD genérico (`MODULE_OWNED`).
+
+- `pnpm db:generate-graphql` genera `GENERATED_FIELD_RULES` en `src/rbac/generated/rules.ts`. Cada lista inversa exige el permiso de lectura de la tabla hija, el mismo de su consulta raíz. Por ejemplo, `Partner.sales` exige `sales.sale.read` y `Sale.invoices` exige `billing.invoice.read`.
+- Quedan abiertas las listas internas de un agregado que entrega su módulo: las que van entre tablas de `MODULE_OWNED` del mismo módulo RBAC (`Sale.saleLines`, `Purchase.purchaseLines`) y las de `AGGREGATE_LISTS` en `scripts/dbml/to-graphql.mjs` (`Sale.stockReservations`, que el cliente ve en sus pedidos).
+- Una regla de `src/rbac/rules.ts` con la misma coordenada reemplaza a la generada, sin error de conflicto.
+- Los campos hacia el padre (`Sale.customer`, `SaleLine.product`) no llevan regla: devuelven una sola fila ya ligada a lo que se leyó.
+
 ## 4. Caché en Redis e invalidación inmediata
 
 - Clave en Redis (tipo `SET`): `rbac:v{version}:user:{publicId}` con TTL `RBAC_CACHE_TTL` (por defecto `600` s).

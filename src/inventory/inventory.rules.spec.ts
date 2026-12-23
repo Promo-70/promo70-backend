@@ -1,6 +1,12 @@
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  adjustmentReason,
+  canReview,
+  countDifference,
+  countLines,
+  countStatusAfterSubmit,
+  reviewText,
   locationAllows,
   pickingNumber,
   purchaseStatusAfter,
@@ -138,5 +144,64 @@ describe('receiptDifferences / purchaseStatusAfter', () => {
   it('numbers documents by type', () => {
     expect(pickingNumber('REC', 7n)).toBe('REC-000007');
     expect(pickingNumber('DEV', 1234567n)).toBe('DEV-1234567');
+  });
+});
+
+describe('count rules (SE-08)', () => {
+  const D = (v: string) => new Prisma.Decimal(v);
+
+  it('a difference is counted minus registered', () => {
+    expect(countDifference(D('8'), D('10')).toString()).toBe('-2');
+    expect(countDifference(D('3.5'), D('0')).toString()).toBe('3.5');
+  });
+
+  it('approved at once only when nothing differs', () => {
+    expect(countStatusAfterSubmit([D('0'), D('0')])).toBe('APPROVED');
+    expect(countStatusAfterSubmit([D('0'), D('-1')])).toBe('PENDING_APPROVAL');
+  });
+
+  it('never reviewed by the counter, only while pending', () => {
+    expect(canReview({ status: 'PENDING_APPROVAL', countedBy: 1n }, 2n)).toBe(
+      'OK',
+    );
+    expect(canReview({ status: 'PENDING_APPROVAL', countedBy: 1n }, 1n)).toBe(
+      'SELF_REVIEW',
+    );
+    expect(canReview({ status: 'APPROVED', countedBy: 1n }, 2n)).toBe(
+      'NOT_PENDING',
+    );
+  });
+
+  it('adjustment reason defaults to a count difference', () => {
+    expect(adjustmentReason(null)).toBe('COUNT_DIFF');
+    expect(adjustmentReason(' shrinkage_damage ')).toBe('SHRINKAGE_DAMAGE');
+    expect(() => adjustmentReason('THEFT')).toThrow();
+  });
+
+  it('count lines: zero allowed, 3 decimals, each product and lot once', () => {
+    expect(
+      countLines([
+        { productId: 1n, countedQty: '0' },
+        { productId: 1n, lotId: 7n, countedQty: '2.125' },
+      ]).map((l) => [l.lotId, l.countedQty.toString()]),
+    ).toEqual([
+      [null, '0'],
+      [7n, '2.125'],
+    ]);
+    expect(() => countLines([])).toThrow();
+    expect(() =>
+      countLines(
+        Array.from({ length: 201 }, (_, i) => ({
+          productId: BigInt(i),
+          countedQty: '1',
+        })),
+      ),
+    ).toThrow();
+  });
+
+  it('review text is required and at most 500 characters', () => {
+    expect(reviewText('  ok ', 'cause')).toBe('ok');
+    expect(() => reviewText('', 'cause')).toThrow();
+    expect(() => reviewText('x'.repeat(501), 'cause')).toThrow();
   });
 });

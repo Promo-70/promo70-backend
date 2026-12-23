@@ -1,6 +1,7 @@
 import { validationError } from '../common/validation-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { DeliveryType, SalesChannel } from '../graphql/generated/enums.js';
+import type { OrderStatusRow } from './order-status.repository.js';
 
 /** Online order rules without database access (GC-05). */
 
@@ -180,4 +181,108 @@ export function termDays(
   lines: ReadonlyArray<{ daysDue: number }>,
 ): number | null {
   return lines.length ? Math.max(...lines.map((l) => l.daysDue)) : null;
+}
+
+const FULFILLMENT_STEPS: readonly FulfillmentStep[] = [
+  'RECEIVED',
+  'SENT',
+  'DELIVERED',
+  'CANCELLED',
+];
+
+/** Status filter of the customer's order list: empty means every status. */
+export function fulfillmentFilter(
+  raw: string | null | undefined,
+): FulfillmentStep | null {
+  const value = raw?.trim().toUpperCase();
+  if (!value) return null;
+  if (!(FULFILLMENT_STEPS as readonly string[]).includes(value))
+    throw validationError('status', 'INVALID');
+  return value as FulfillmentStep;
+}
+
+const PAYMENT_RANK = { REJECTED: 1, REPORTED: 2, VERIFIED: 3 } as const;
+
+/** The most advanced status among the order's payments: VERIFIED over REPORTED over REJECTED. */
+export function paymentStatusOf(
+  payments: ReadonlyArray<{ status: keyof typeof PAYMENT_RANK }>,
+): 'NONE' | keyof typeof PAYMENT_RANK {
+  let best: 'NONE' | keyof typeof PAYMENT_RANK = 'NONE';
+  for (const { status } of payments)
+    if (best === 'NONE' || PAYMENT_RANK[status] > PAYMENT_RANK[best])
+      best = status;
+  return best;
+}
+
+/**
+ * The customer's view of an order (GC-08): its fulfillment status, a timeline with the date of
+ * each change (received when it was confirmed), lines and payments. Copies only the fields the
+ * customer may see, so costs and staff data never reach the response.
+ */
+export function orderStatusView(row: OrderStatusRow) {
+  const receivedAt = row.confirmedAt ?? row.createdAt;
+  const timeline = (
+    [
+      ['RECEIVED', receivedAt],
+      ['SENT', row.sentAt],
+      ['DELIVERED', row.deliveredAt],
+      ['CANCELLED', row.cancelledAt],
+    ] as const
+  )
+    .filter((event): event is readonly [FulfillmentStep, Date] => event[1] != null)
+    .map(([status, at]) => ({ status, at }))
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  return {
+    publicId: row.publicId,
+    orderNumber: row.orderNumber,
+    status: row.status === 'CANCELLED' ? 'CANCELLED' : row.fulfillmentStatus,
+    deliveryType: row.deliveryType,
+    deliveryAddress: row.deliveryAddress,
+    authorizedReceiver: row.authorizedReceiver,
+    isCreditSale: row.isCreditSale,
+    totalUsd: row.totalUsd,
+    totalVes: row.totalVes,
+    exchangeRateVes: row.exchangeRateVes,
+    balanceDueUsd: row.balanceDueUsd,
+    dueDate: row.dueDate,
+    receivedAt,
+    sentAt: row.sentAt,
+    deliveredAt: row.deliveredAt,
+    cancelledAt: row.cancelledAt,
+    cancelReason: row.cancelReason,
+    timeline,
+    paymentStatus: paymentStatusOf(row.payments),
+    lines: row.lines.map((line) => ({ ...line })),
+    payments: row.payments.map((payment) => ({ ...payment })),
+  };
+}
+
+export type CancelDecision =
+  | 'CANCEL'
+  | 'ALREADY_CANCELLED'
+  | 'NOT_CANCELLABLE'
+  | 'PAYMENT_VERIFIED';
+
+/**
+ * Whether an order may be cancelled (GC-09). Only an order still RECEIVED (CONFIRMED, not sent nor
+ * delivered) is cancelled here; a cancelled one is returned as it is. A verified payment blocks it
+ * for anyone: voiding a paid order is the business's annulment (cancelSale, GC-10).
+ */
+export function canCancel(
+  order: { status: string; fulfillmentStatus: string },
+  paymentStatuses: readonly string[],
+): CancelDecision {
+  if (order.status === 'CANCELLED') return 'ALREADY_CANCELLED';
+  if (order.status !== 'CONFIRMED' || order.fulfillmentStatus !== 'RECEIVED')
+    return 'NOT_CANCELLABLE';
+  if (paymentStatuses.includes('VERIFIED')) return 'PAYMENT_VERIFIED';
+  return 'CANCEL';
+}
+
+/** Cancellation reason: required from the business, up to 500 characters. */
+export function cancelReason(raw: string | null | undefined): string {
+  const value = raw?.trim() ?? '';
+  if (!value) throw validationError('reason', 'REQUIRED');
+  if (value.length > 500) throw validationError('reason', 'INVALID');
+  return value;
 }

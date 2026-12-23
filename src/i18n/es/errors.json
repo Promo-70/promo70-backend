@@ -17,6 +17,7 @@
     "invalidCredentials": "Usuario o contraseña incorrectos.",
     "accountLocked": "La cuenta está bloqueada por demasiados intentos fallidos. Intenta más tarde.",
     "emailTaken": "Ya existe una cuenta con ese correo.",
+    "selfDeactivation": "No puedes desactivar tu propia cuenta.",
     "usernameTaken": "Ese nombre de usuario ya está en uso.",
     "signInRequired": "Inicia sesión para hacer esta operación: registra quién hizo el cambio.",
     "forbidden": "No tienes permiso para realizar esta acción.",
@@ -83,7 +84,11 @@
     "exceedsOrdered": "La cantidad recibida supera lo pendiente por recibir.",
     "notReceivable": "La orden no está aprobada ni parcialmente recibida.",
     "claimClosed": "El expediente de garantía ya está cerrado.",
-    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada."
+    "returnCondition": "La mercancía devuelta solo puede quedar en custodia o como dañada.",
+    "countStale": "El stock del producto {productId} cambió desde el conteo: repite el conteo antes de ajustar.",
+    "adjustReserved": "El ajuste dejaría el producto {productId} con menos unidades que las reservadas en la ubicación.",
+    "selfReview": "Quien hizo el conteo no puede aprobar ni rechazar su propio ajuste.",
+    "countNotPending": "El conteo no está pendiente de aprobación: está {status}."
   },
   "assistant": {
     "abstain": "No dispongo de información documentada suficiente para sugerir una pieza.",
@@ -159,7 +164,9 @@
     "notDraft": "La orden ya no es un borrador de mostrador.",
     "insufficientStock": "No hay existencias suficientes en el almacén de la caja para la línea {line}.",
     "sessionClosed": "La sesión de caja no está abierta.",
-    "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales."
+    "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales.",
+    "notCancellable": "La venta no se puede anular: está {status}. Una cotización se cancela con cancelQuote.",
+    "creditNoteInUse": "Ese identificador de nota de crédito ya pertenece a otra venta."
   },
   "orders": {
     "insufficientStock": "No hay existencias suficientes para la línea {line}.",
@@ -167,7 +174,11 @@
     "reservationReleased": "La reserva del pedido se liberó (venció o se rechazó el pago): haz un pedido nuevo.",
     "nothingReserved": "El pedido no tiene reservas activas para despachar.",
     "invalidTransition": "El pedido no puede pasar de {from} a {to}.",
-    "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar."
+    "paymentNotVerified": "El pago del pedido aún no está verificado: no se puede despachar.",
+    "notCancellable": "El pedido ya no se puede cancelar: está {status}.",
+    "paymentVerifiedRequestVoid": "Tu pedido tiene un pago verificado: solicita la anulación al negocio.{contact}",
+    "paymentVerified": "El pedido tiene un pago verificado: anúlalo como venta (cancelSale).",
+    "contact": "Contacto: {contact}."
   },
   "sync": {
     "foreignPublicId": "Ese identificador de operación pertenece a otro usuario.",

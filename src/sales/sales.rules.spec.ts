@@ -1,6 +1,10 @@
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  annulmentInput,
+  canAnnul,
+  creditNoteLines,
+  creditNoteNumber,
   caracasDay,
   counterPaymentFields,
   invoiceNumber,
@@ -190,5 +194,57 @@ describe('invoiceNumber and caracasDay', () => {
     expect(caracasDay(new Date('2026-12-23T04:00:00Z'))).toEqual(
       new Date('2026-12-23T00:00:00Z'),
     );
+  });
+});
+
+describe('annulment rules (GC-10)', () => {
+  it('only a confirmed sale is annulled; a cancelled one is returned', () => {
+    expect(canAnnul({ status: 'CONFIRMED' })).toBe('ANNUL');
+    expect(canAnnul({ status: 'CANCELLED' })).toBe('ALREADY_CANCELLED');
+    expect(canAnnul({ status: 'QUOTATION' })).toBe('NOT_CONFIRMED');
+  });
+
+  it('needs a reason and a UUID for the credit note', () => {
+    expect(
+      annulmentInput({
+        reason: ' devuelto ',
+        creditNotePublicId: '0190B3A0-0000-7000-8000-0000000000D1',
+      }),
+    ).toEqual({
+      reason: 'devuelto',
+      creditNotePublicId: '0190b3a0-0000-7000-8000-0000000000d1',
+    });
+    expect(() =>
+      annulmentInput({ reason: ' ', creditNotePublicId: 'x' }),
+    ).toThrow();
+    expect(() =>
+      annulmentInput({ reason: 'ok', creditNotePublicId: 'x' }),
+    ).toThrow();
+  });
+
+  it('credits the whole receipt or each line in proportion, never more', () => {
+    const lines = [
+      {
+        productId: 1n,
+        qty: '1',
+        unitPriceUsd: '10.00',
+        subtotalUsd: '10.00',
+        taxAmountUsd: '0.00',
+        totalUsd: '10.00',
+      },
+      {
+        productId: 2n,
+        qty: '1',
+        unitPriceUsd: '20.00',
+        subtotalUsd: '20.00',
+        taxAmountUsd: '0.00',
+        totalUsd: '20.00',
+      },
+    ];
+    expect(creditNoteLines(lines, '30.00', '45.00').totalUsd).toBe('30.00');
+    const part = creditNoteLines(lines, '30.00', '10.00');
+    expect(part.totalUsd).toBe('10.00');
+    expect(part.lines.map((l) => l.totalUsd)).toEqual(['3.33', '6.67']);
+    expect(creditNoteNumber(7n)).toBe('NC-000007');
   });
 });

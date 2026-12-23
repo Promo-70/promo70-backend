@@ -19,6 +19,8 @@ export function mergeRules(
   generated: RuleMap,
   manual: RuleMap,
   publicCoordinates: ReadonlySet<string>,
+  /** Defaults for non-root fields (inverse relations); a manual or public entry for the same coordinate wins. */
+  fieldDefaults: RuleMap = {},
 ): Map<string, RuleTarget> {
   const merged = new Map<string, RuleTarget>();
 
@@ -37,6 +39,10 @@ export function mergeRules(
       throw new Error(`RBAC rule conflict: "${coord}" is declared in both GENERATED_RULES and MANUAL_RULES.`);
     }
     merged.set(coord, rule);
+  }
+
+  for (const [coord, rule] of Object.entries(fieldDefaults)) {
+    if (!merged.has(coord) && !publicCoordinates.has(coord)) merged.set(coord, rule);
   }
 
   return merged;

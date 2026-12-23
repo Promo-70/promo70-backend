@@ -5,6 +5,7 @@ import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
   type NewMove,
+  type OutgoingMove,
 } from './inventory.repository.js';
 
 /** Units reserved at one location. */
@@ -220,6 +221,162 @@ export class InventoryService {
     return moveIdList;
   }
 
+  /**
+   * Gives back the stock-out of an annulled sale (GC-10): one INCOMING_CANCELLATION picking with a
+   * move per outgoing move, each reversing it (reverses_move_id is unique, so a move is never
+   * reversed twice), and the units back on their original shelf, lot and condition. Returns the
+   * reversing move ids; empty when nothing left stock or it was already given back.
+   */
+  async returnSale(
+    tx: Tx,
+    sale: { saleId: bigint; orderNumber: string; userId: bigint },
+  ): Promise<bigint[]> {
+    const moves = await this.repo.saleOutgoingMoves(tx, sale.saleId);
+    if (!moves.length) return [];
+    const back = (line: OutgoingMove['lines'][number]) => ({
+      ...line,
+      sourceLocationId: line.destLocationId,
+      destLocationId: line.sourceLocationId,
+      scannedByCamera: false,
+    });
+    await this.receive(
+      tx,
+      moves.flatMap((move) =>
+        move.lines.map((line) => ({
+          productId: move.productId,
+          locationId: line.sourceLocationId,
+          lotId: line.lotId,
+          condition: line.condition,
+          qty: new Prisma.Decimal(line.qty),
+        })),
+      ),
+    );
+    const first = moves[0];
+    const { moveIdList } = await this.repo.createPicking(tx, {
+      pickingNumber: `ANU-${sale.orderNumber}`,
+      pickingType: 'INCOMING_CANCELLATION',
+      sourceLocationId: first.destLocationId,
+      destLocationId: first.sourceLocationId,
+      purchaseId: null,
+      warrantyClaimId: null,
+      saleId: sale.saleId,
+      reasonId: await this.repo.reasonId(tx, 'SALE_CANCEL_RETURN'),
+      createdBy: sale.userId,
+      moves: moves.map((move) => ({
+        productId: move.productId,
+        sourceLocationId: move.destLocationId,
+        destLocationId: move.sourceLocationId,
+        expectedQty: move.doneQty,
+        doneQty: move.doneQty,
+        unitCostUsd: move.unitCostUsd,
+        purchaseLineId: null,
+        saleLineId: move.saleLineId,
+        reversesMoveId: move.id,
+        lines: move.lines.map(back),
+      })),
+    });
+    return moveIdList;
+  }
+
+  /**
+   * Applies the differences of an approved count (SE-08) at one location, on AVAILABLE units: a
+   * surplus enters from the warehouse's virtual adjustments location, a shortage leaves to it. One
+   * INVENTORY_ADJUSTMENT picking with a move per line; a surplus also gets a cost layer at the
+   * product cost. Fails with ADJUST_RESERVED when a shortage would leave less on hand than is
+   * reserved. Returns the picking.
+   */
+  async adjust(
+    tx: Tx,
+    data: {
+      locationId: bigint;
+      warehouseId: bigint;
+      pickingNumber: string;
+      reason: 'COUNT_DIFF' | 'SHRINKAGE_DAMAGE';
+      userId: bigint;
+      lines: Array<{
+        productId: bigint;
+        lotId: bigint | null;
+        difference: Prisma.Decimal;
+        unitCostUsd: string;
+      }>;
+    },
+  ) {
+    const lines = data.lines
+      .filter((l) => !l.difference.isZero())
+      .sort(
+        (a, b) =>
+          cmp(a.productId, b.productId) || cmp(a.lotId ?? 0n, b.lotId ?? 0n),
+      );
+    if (!lines.length) return null;
+    const loss = await this.repo.virtualLocation(
+      tx,
+      data.warehouseId,
+      'INVENTORY_LOSS',
+    );
+    for (const line of lines) {
+      const row = {
+        productId: line.productId,
+        locationId: data.locationId,
+        lotId: line.lotId,
+        condition: 'AVAILABLE' as const,
+        qty: line.difference.abs().toFixed(3),
+      };
+      if (line.difference.isPositive()) await this.repo.addToQuant(tx, row);
+      else if (!(await this.repo.removeFromQuant(tx, row)))
+        throw new AdjustReservedError(line.productId);
+    }
+    const moves = lines.map((line) => {
+      const surplus = line.difference.isPositive();
+      const from = surplus ? loss : data.locationId;
+      const to = surplus ? data.locationId : loss;
+      const qty = line.difference.abs().toFixed(3);
+      return {
+        productId: line.productId,
+        sourceLocationId: from,
+        destLocationId: to,
+        expectedQty: qty,
+        doneQty: qty,
+        unitCostUsd: line.unitCostUsd,
+        purchaseLineId: null,
+        saleLineId: null,
+        lines: [
+          {
+            lotId: line.lotId,
+            sourceLocationId: from,
+            destLocationId: to,
+            condition: 'AVAILABLE' as const,
+            qty,
+            scannedByCamera: false,
+          },
+        ],
+      };
+    });
+    const { picking, moveIdList } = await this.repo.createPicking(tx, {
+      pickingNumber: data.pickingNumber,
+      pickingType: 'INVENTORY_ADJUSTMENT',
+      sourceLocationId: loss,
+      destLocationId: data.locationId,
+      purchaseId: null,
+      warrantyClaimId: null,
+      saleId: null,
+      reasonId: await this.repo.reasonId(tx, data.reason),
+      createdBy: data.userId,
+      moves,
+    });
+    for (const [i, line] of lines.entries())
+      if (line.difference.isPositive())
+        await this.repo.createLayer(tx, {
+          productId: line.productId,
+          stockMoveId: moveIdList[i],
+          qty: moves[i].doneQty,
+          unitCostUsd: line.unitCostUsd,
+        });
+    await this.repo.recalcProducts(tx, [
+      ...new Set(lines.map((l) => l.productId)),
+    ]);
+    return picking;
+  }
+
   /** Recalculates Product.qtyAvailable and qtyReserved after reserving or releasing. */
   refresh(tx: Tx, productIds: bigint[]): Promise<void> {
     return this.repo.recalcProducts(tx, [...new Set(productIds)]);
@@ -227,6 +384,13 @@ export class InventoryService {
 }
 
 const ZERO = new Prisma.Decimal(0);
+
+/** A shortage would leave fewer units on hand than are reserved at the location. */
+export class AdjustReservedError extends Error {
+  constructor(readonly productId: bigint) {
+    super('ADJUST_RESERVED');
+  }
+}
 type NewMoveLine = NewMove['lines'][number];
 
 function cmp(a: bigint, b: bigint): number {

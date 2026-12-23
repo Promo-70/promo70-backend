@@ -156,14 +156,42 @@ export class FakeInventoryRepository implements InventoryRepository {
     return Promise.resolve(this.lots.filter((l) => ids.includes(l.id)));
   }
 
-  virtualLocation(_tx: Tx, warehouseId: bigint, type: 'SUPPLIER' | 'CUSTOMER') {
-    return Promise.resolve(
-      type === 'SUPPLIER' ? 900n + warehouseId : 950n + warehouseId,
-    );
+  virtualLocation(
+    _tx: Tx,
+    warehouseId: bigint,
+    type: 'SUPPLIER' | 'CUSTOMER' | 'INVENTORY_LOSS',
+  ) {
+    const base = { SUPPLIER: 900n, CUSTOMER: 950n, INVENTORY_LOSS: 980n }[type];
+    return Promise.resolve(base + warehouseId);
   }
 
   reasonId(_tx: Tx, code: string) {
     return Promise.resolve(code === 'PURCHASE_IN' ? 1n : 2n);
+  }
+
+  saleOutgoingMoves(_tx: Tx, saleId: bigint) {
+    const reversed = new Set(
+      this.pickings.flatMap((p) =>
+        p.moves.flatMap((m) => (m.reversesMoveId ? [m.reversesMoveId] : [])),
+      ),
+    );
+    return Promise.resolve(
+      this.pickings
+        .filter((p) => p.pickingType === 'OUTGOING_SALE' && p.saleId === saleId)
+        .flatMap((p) =>
+          p.moves.map((m, i) => ({
+            id: p.id * 100n + BigInt(i),
+            productId: m.productId,
+            sourceLocationId: m.sourceLocationId,
+            destLocationId: m.destLocationId,
+            doneQty: m.doneQty,
+            unitCostUsd: m.unitCostUsd,
+            saleLineId: m.saleLineId ?? null,
+            lines: m.lines,
+          })),
+        )
+        .filter((m) => !reversed.has(m.id)),
+    );
   }
 
   nextPickingSequence() {
@@ -241,6 +269,30 @@ export class FakeInventoryRepository implements InventoryRepository {
       new Prisma.Decimal(this.quants.get(key) ?? 0).plus(row.qty).toString(),
     );
     return Promise.resolve();
+  }
+
+  /** Reserved units per quant key, for removeFromQuant (counts, SE-08). */
+  reserved = new Map<string, string>();
+
+  removeFromQuant(
+    _tx: Tx,
+    row: {
+      productId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      condition: ItemCondition;
+      qty: string;
+    },
+  ) {
+    if (this.failOnQuant) return Promise.reject(new Error('quant failed'));
+    const key = `${row.productId}|${row.locationId}|${row.lotId ?? ''}|${row.condition}`;
+    const onHand = this.quants.get(key);
+    if (onHand == null) return Promise.resolve(false);
+    const left = new Prisma.Decimal(onHand).minus(row.qty);
+    if (left.lessThan(this.reserved.get(key) ?? 0))
+      return Promise.resolve(false);
+    this.quants.set(key, left.toString());
+    return Promise.resolve(true);
   }
 
   createLayer(

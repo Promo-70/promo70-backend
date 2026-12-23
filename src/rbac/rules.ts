@@ -11,6 +11,9 @@ export const MANUAL_RULES: RuleMap = {
   'Query.myPermissions': ANY_AUTHENTICATED,
   'Mutation.logout': ANY_AUTHENTICATED,
   'Mutation.logoutAll': ANY_AUTHENTICATED,
+  // Staff accounts (PL-16): the generic User mutations are not generated
+  'Mutation.createStaffUser': [P.security.user.create],
+  'Mutation.setUserActive': [P.security.user.update],
   'Query.roles': ['rbac.manage'],
   'Query.permissions': ['rbac.manage'],
   'Mutation.assignRole': ['rbac.manage'],
@@ -66,6 +69,7 @@ export const MANUAL_RULES: RuleMap = {
 
   // Sensitive fields (RF-04): every cost column, also nullable in scripts/dbml/to-graphql.mjs (SENSITIVE_NULLABLE_FIELDS)
   'Product.costUsd': ['pricing.cost.read'],
+  'Product.costVes': ['pricing.cost.read'],
   'StockMove.unitCostUsd': ['pricing.cost.read'],
   'StockLayer.unitCostUsd': ['pricing.cost.read'],
   'PurchaseLine.unitCostUsd': ['pricing.cost.read'],
@@ -166,10 +170,14 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.createCounterOrder': ['sales.order.create'],
   'Mutation.registerOrderPayment': ['sales.payment.create'],
   'Mutation.confirmCounterOrder': ['sales.order.confirm'],
+  // Annulment of a confirmed sale (GC-10): supervisor only (RN-22)
+  'Mutation.cancelSale': ['sales.order.cancel'],
 
   // Online orders (GC-05): customers place, see and pay their own (the service filters by partner);
   // staff need orders.order.read to see all
   'Query.myOrders': ANY_AUTHENTICATED,
+  'Query.myOrdersCount': ANY_AUTHENTICATED,
+  'Query.myOrder': ANY_AUTHENTICATED,
   'Query.order': ANY_AUTHENTICATED,
   'Query.orderPayments': ANY_AUTHENTICATED,
   'Mutation.placeOrder': ANY_AUTHENTICATED,
@@ -185,6 +193,9 @@ export const MANUAL_RULES: RuleMap = {
   'Query.ordersToDispatch': ['orders.dispatch.read'],
   'Mutation.markOrderSent': ['orders.dispatch.update'],
   'Mutation.markOrderDelivered': ['orders.dispatch.update'],
+  // Order cancellation (GC-09): the customer their own order, the business any with a reason
+  'Mutation.cancelMyOrder': ANY_AUTHENTICATED,
+  'Mutation.cancelOrderByBusiness': ['orders.order.cancel'],
 
   // Official rate (GC-01); Query.currentRate is public
   'Query.rates': ['pricing.rate.read'],
@@ -212,6 +223,14 @@ export const MANUAL_RULES: RuleMap = {
   'Query.stockPickings': ['inventory.receipt.read'],
   'Mutation.receivePurchase': ['inventory.receipt.create'],
   'Mutation.receiveReturn': ['inventory.receipt.create'],
+
+  // Physical counts and adjustments (SE-08): approving is for a supervisor (GERENTE)
+  'Query.inventoryCounts': ['inventory.count.read'],
+  'Query.inventoryCountsCount': ['inventory.count.read'],
+  'Query.inventoryCount': ['inventory.count.read'],
+  'Mutation.submitInventoryCount': ['inventory.count.create'],
+  'Mutation.approveInventoryAdjustment': ['inventory.adjustment.approve'],
+  'Mutation.rejectInventoryAdjustment': ['inventory.adjustment.approve'],
 
   // Business parameters (PL-17)
   'Query.systemParameters': [P.security.systemParameter.read],

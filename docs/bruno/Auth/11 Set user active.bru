@@ -1,0 +1,41 @@
+meta {
+  name: Set user active
+  type: graphql
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation SetUserActive($input: SetUserActiveInput!) {
+    setUserActive(input: $input) { publicId username isActive }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{staffUserPublicId}}",
+      "active": false,
+      "reason": "Fin de contrato"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  PL-16. Requires security.user.update. Deactivating needs a reason, is never done on oneself and
+  ends every open session of the user at once. Audited (UPDATE User, with the reason).
+}

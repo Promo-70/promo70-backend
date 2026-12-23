@@ -1,0 +1,42 @@
+meta {
+  name: Someone else's order
+  type: graphql
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyOrder($publicId: String!) {
+    myOrder(publicId: $publicId) {
+      publicId orderNumber status deliveryType totalUsd totalVes balanceDueUsd dueDate
+      receivedAt sentAt deliveredAt cancelledAt cancelReason paymentStatus
+      timeline { status at }
+      lines { productId internalSku name qty unitPriceUsd subtotalUsd }
+      payments { publicId status amountOriginal paymentDate rejectionReason }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{otherOrderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors[0].extensions.code: eq NOT_FOUND
+}
+
+docs {
+  GC-08. Un pedido de otro cliente responde NOT_FOUND, sin revelar que existe.
+}

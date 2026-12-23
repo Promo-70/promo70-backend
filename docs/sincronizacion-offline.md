@@ -8,12 +8,11 @@ El módulo `src/sync/` recibe las operaciones que la app móvil hizo sin conexi�
 | --- | --- | --- |
 | `RECEIPT` | Se aplica con `ReceivingService.receivePurchaseInTx` (SE-07) | `inventory.receipt.create`, el mismo de `receivePurchase` |
 | `QUICK_ORDER` | **Pendiente**: se valida y se revisa si choca, y queda PENDING sin aplicar | `sales.order.create`, el mismo de `createCounterOrder` |
-| `INVENTORY_COUNT` | **Pendiente**: se valida y se revisa si choca, y queda PENDING sin aplicar | `inventory.stockInventoryCount.create` |
+| `INVENTORY_COUNT` | **Aplicada**: registra el conteo con `CountingService` (SE-08); sin diferencia queda APPROVED, con diferencia queda PENDING_APPROVAL para el supervisor | `inventory.count.create` |
 
 Como pide PL-01, mientras no exista el servicio de dominio el manejador devuelve PENDING sin escribir nada (no hay implementaciones a medias ni escrituras directas en tablas):
 
 - `QUICK_ORDER`: pendiente del pedido rápido de GC. Falta decidir si va contra las ventas de mostrador (`CounterOrdersService`: crear, registrar pagos y confirmar, idempotente por `publicId`) o contra los pedidos (GC-05).
-- `INVENTORY_COUNT`: pendiente de la aprobación de conteos (SE-08); en Dev todavía no hay servicio de conteo.
 - Cuando existan, falta también un proceso que aplique las operaciones que quedaron PENDING (hoy nadie las retoma).
 
 ## `syncOperations(input)`

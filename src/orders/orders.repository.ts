@@ -2,6 +2,7 @@ import type { Tx } from '../common/transaction.js';
 import type {
   FulfillmentStatus,
   Payment,
+  PaymentStatus,
   ReservationStatus,
   Sale,
 } from '../generated/prisma/client.js';
@@ -130,6 +131,23 @@ export interface OrdersRepository {
     from: FulfillmentStatus,
     data: FulfillmentChange,
   ): Promise<boolean>;
+  /** Locks the payments applied to the order (FOR UPDATE) and returns their status. */
+  lockPayments(
+    tx: Tx,
+    saleId: bigint,
+  ): Promise<Array<{ id: bigint; status: PaymentStatus }>>;
+  /** REPORTED payments of the order to REJECTED with the reason; returns how many changed. */
+  rejectReportedPayments(
+    tx: Tx,
+    saleId: bigint,
+    reason: string,
+    now: Date,
+  ): Promise<number>;
+  /**
+   * CONFIRMED + RECEIVED to CANCELLED (status and fulfillment) with who, why and when; false when
+   * another request changed the order first.
+   */
+  cancel(tx: Tx, id: bigint, data: OrderCancellation): Promise<boolean>;
   /** Days of the order's payment term, or else the customer's; null without one. */
   termDays(tx: Tx, saleId: bigint): Promise<number | null>;
   /** Orders (CONFIRMED) in a fulfillment status, oldest first: the dispatch queue. */
@@ -187,6 +205,12 @@ export interface DraftProduct {
   name: string;
   qtyAvailable: string;
   qtyReserved: string;
+}
+
+export interface OrderCancellation {
+  cancelledBy: bigint;
+  cancelReason: string;
+  cancelledAt: Date;
 }
 
 export type ReleaseReason = 'PAYMENT_REJECTED' | 'ORDER_CANCELLED' | 'EXPIRED';

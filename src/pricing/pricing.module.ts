@@ -6,6 +6,7 @@ import { PRICING_REPOSITORY } from './pricing.repository.js';
 import { PricingService } from './pricing.service.js';
 import { PrismaPricingRepository } from './prisma-pricing.repository.js';
 import { OfficialRateResolver } from './rate.resolver.js';
+import { ProductVesResolver } from './product-ves.resolver.js';
 import { RateService } from './rate.service.js';
 
 /**
@@ -20,6 +21,7 @@ import { RateService } from './rate.service.js';
     { provide: PRICING_REPOSITORY, useClass: PrismaPricingRepository },
     OfficialRateResolver,
     BcvRateScheduler,
+    ProductVesResolver,
     { provide: RATE_SOURCE, useClass: BcvRateSource },
   ],
   exports: [RateService, PricingService],

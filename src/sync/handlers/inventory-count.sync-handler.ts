@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client.js';
 import type { Tx } from '../../common/transaction.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { CountingService } from '../../inventory/counting.service.js';
 import { parseInventoryCountPayload } from '../sync.rules.js';
 import { SyncOperationType } from '../sync.types.js';
 import type {
@@ -12,13 +13,16 @@ import type {
  * Offline INVENTORY_COUNT handler (PL-01 RT-05):
  * - Conflict if the referenced StockInventoryCount is already APPROVED, or if the stock quant /
  *   product quantity changed after the device's baseline snapshot (`baselineQty` / `baselineAt`).
- * - Apply returns PENDING while SE-08 (inventory count approval service) is not yet implemented.
+ * - Apply records the count through CountingService (SE-08), with the operation's publicId: no
+ *   difference is approved at once, a difference waits for a supervisor's approval.
  */
 @Injectable()
 export class InventoryCountSyncHandler implements SyncHandler {
+  constructor(private readonly counting: CountingService) {}
+
   readonly type = SyncOperationType.INVENTORY_COUNT;
-  /** Same as Mutation.createStockInventoryCount until SE-08 defines its own mutation. */
-  readonly permission = 'inventory.stockInventoryCount.create';
+  /** Same as Mutation.submitInventoryCount (SE-08). */
+  readonly permission = 'inventory.count.create';
 
   validatePayload(payload: unknown): void {
     parseInventoryCountPayload(payload);
@@ -44,15 +48,16 @@ export class InventoryCountSyncHandler implements SyncHandler {
       where: {
         productId: parsed.productId,
         locationId: parsed.locationId,
+        condition: 'AVAILABLE',
       },
-      select: { quantity: true, updatedAt: true },
+      select: { qtyOnHand: true, updatedAt: true },
     });
 
     if (quants.length > 0) {
       let currentQty = new Prisma.Decimal(0);
       let latestUpdatedAt = new Date(0);
       for (const q of quants) {
-        currentQty = currentQty.plus(q.quantity);
+        currentQty = currentQty.plus(q.qtyOnHand);
         if (q.updatedAt > latestUpdatedAt) latestUpdatedAt = q.updatedAt;
       }
       if (
@@ -78,8 +83,26 @@ export class InventoryCountSyncHandler implements SyncHandler {
     return null;
   }
 
-  async apply(): Promise<'APPLIED' | 'PENDING'> {
-    // SE-08 (InventoryCountService) is not yet implemented; keep queued as PENDING per PL-01.
-    return 'PENDING';
+  async apply(
+    op: SyncOperationContext,
+    tx: Tx,
+  ): Promise<'APPLIED' | 'PENDING'> {
+    const parsed = parseInventoryCountPayload(op.payload);
+    await this.counting.submitIn(
+      tx,
+      {
+        publicId: op.publicId,
+        locationId: parsed.locationId,
+        lines: [
+          {
+            productId: parsed.productId,
+            lotId: null,
+            countedQty: parsed.countedQty.toFixed(3),
+          },
+        ],
+      },
+      op.actor,
+    );
+    return 'APPLIED';
   }
 }

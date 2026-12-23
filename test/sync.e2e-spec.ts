@@ -208,6 +208,12 @@ describe(
         await prisma.stockPicking.deleteMany({
           where: { id: { in: pickings } },
         });
+        await prisma.stockInventoryCountLine.deleteMany({
+          where: { productId: ids.product || -1n },
+        });
+        await prisma.stockInventoryCount.deleteMany({
+          where: { publicId: { in: createdSyncPublicIds } },
+        });
         await prisma.stockQuant.deleteMany({
           where: { productId: ids.product || -1n },
         });
@@ -362,7 +368,7 @@ describe(
       });
     });
 
-    it('keeps QUICK_ORDER and INVENTORY_COUNT PENDING (validated, checked, not applied) and refuses to ACCEPT them', async () => {
+    it('keeps QUICK_ORDER PENDING and refuses to ACCEPT it; INVENTORY_COUNT is recorded through SE-08', async () => {
       const quick = randomUUID();
       const count = randomUUID();
       const quickConflict = randomUUID();
@@ -390,7 +396,7 @@ describe(
       });
       expect(await prisma.sale.count()).toBe(sales);
 
-      // ALMACENISTA counts the 2 units received above
+      // ALMACENISTA counts the 2 units received above: no difference, approved as recorded (SE-08)
       const counted = await sync(
         [
           {
@@ -408,10 +414,19 @@ describe(
         ],
         tokens.almacenista,
       );
+      expect(counted.body.errors).toBeUndefined();
       expect(counted.body.data.syncOperations[0]).toMatchObject({
         publicId: count,
-        status: 'PENDING',
+        status: 'APPLIED',
       });
+      const recorded = await prisma.stockInventoryCount.findUniqueOrThrow({
+        where: { publicId: count },
+        include: { stockInventoryCountLines: true },
+      });
+      expect(recorded.status).toBe('APPROVED');
+      expect(
+        recorded.stockInventoryCountLines[0].differenceQty.toString(),
+      ).toBe('0');
 
       // A stale price is a conflict; it cannot be accepted until the quick order can be applied
       const conflict = await sync(

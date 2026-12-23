@@ -1,0 +1,43 @@
+meta {
+  name: Cancel sale
+  type: graphql
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation CancelSale($input: CancelSaleInput!) {
+    cancelSale(input: $input) {
+      sale { publicId orderNumber status fulfillmentStatus cancelReason cancelledAt totalUsd exchangeRateVes }
+      creditNote { publicId documentNumber type parentId rate totalUsd totalVes }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "salePublicId": "{{counterOrderPublicId}}",
+      "reason": "El cliente devolvió la compra el mismo día",
+      "creditNotePublicId": "{{$randomUUID}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  GC-10. Anula una venta CONFIRMED (permiso sales.order.cancel: GERENTE y ADMIN). En una transacción: libera reservas, revierte la salida de stock (picking INCOMING_CANCELLATION), emite la NC por lo cobrado contra el FC y con su tasa, anula el saldo de una venta a crédito y audita. Repetir con el mismo creditNotePublicId devuelve el mismo resultado. Sin motivo: VAL-001 en reason. Una cotización: CONFLICT (se cancela con cancelQuote).
+}

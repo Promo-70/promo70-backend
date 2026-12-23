@@ -26,7 +26,7 @@ docs {
 
   ## Price in both currencies (GC-02)
 
-  `productPrice(productId, quantity)` is public. With a customer's token it follows their price list and volume rules (see 07 Product price). The public search uses the same conversion with `Product.priceUsd`.
+  `productPrice(productId, quantity)` is public. With a customer's token it follows their price list and volume rules (see 07 Product price). The public search uses the same conversion with `Product.priceUsd`, and so do the internal `Product.priceVes` and `Product.costVes` fields (the cost one needs `pricing.cost.read`).
 
   ## Price and cost of a product
 
