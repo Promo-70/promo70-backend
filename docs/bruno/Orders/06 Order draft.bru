@@ -1,0 +1,36 @@
+meta {
+  name: Order draft
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query OrderDraft($input: OrderDraftInput!) {
+    orderDraft(input: $input) {
+      lines { productId internalSku name qty availableQty inStock unitPriceUsd unitPriceVes subtotalUsd subtotalVes }
+      omittedProductIds subtotalUsd totalUsd totalVes
+      rate { value effectiveDate registeredAt }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": { "lines": [{ "productId": "{{productId}}", "qty": "2" }] }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}

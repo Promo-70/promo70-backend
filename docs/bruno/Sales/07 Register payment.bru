@@ -1,0 +1,45 @@
+meta {
+  name: Register payment
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RegisterPayment($input: RegisterOrderPaymentInput!) {
+    registerOrderPayment(input: $input) {
+      publicId status amountOriginal amountUsdEquivalent exchangeRateVes referenceNumber
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "{{counterPaymentPublicId}}",
+      "orderPublicId": "{{counterOrderPublicId}}",
+      "paymentMethodId": "{{paymentMethodId}}",
+      "referenceNumber": "000123",
+      "amountOriginal": "25.00"
+    }
+  }
+}
+
+script:pre-request {
+  bru.setEnvVar("counterPaymentPublicId", require("crypto").randomUUID());
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.registerOrderPayment.status: eq VERIFIED
+}

@@ -1,0 +1,33 @@
+meta {
+  name: Mark sent
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation MarkSent($publicId: String!) {
+    markOrderSent(publicId: $publicId) { publicId fulfillmentStatus sentAt sentBy }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{orderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+  res.body.data.markOrderSent.fulfillmentStatus: eq SENT
+}

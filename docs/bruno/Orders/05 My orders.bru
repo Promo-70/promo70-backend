@@ -1,0 +1,34 @@
+meta {
+  name: My orders
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyOrders($publicId: String!) {
+    myOrders(take: 20) { publicId orderNumber status totalUsd stockReservations { status expiresAt } }
+    orderPayments(publicId: $publicId) { status amountUsdEquivalent }
+  }
+}
+
+body:graphql:vars {
+  {
+    "publicId": "{{orderPublicId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
