@@ -895,7 +895,7 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'sync',
     description: 'Acceso total al módulo de sincronización offline',
   },
-  // After-sales / warranty claims (SC-01)
+  // After-sales / warranty claims (SC-01, SC-02)
   {
     code: 'aftersales.claim.create',
     module: 'aftersales',
@@ -910,6 +910,21 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     code: 'aftersales.claim.read',
     module: 'aftersales',
     description: 'Consultar todos los expedientes de garantía y postventa',
+  },
+  {
+    code: 'aftersales.claim.receive',
+    module: 'aftersales',
+    description: 'Recibir piezas en custodia por reclamo de garantía o devolución',
+  },
+  {
+    code: 'aftersales.claim.evaluate',
+    module: 'aftersales',
+    description: 'Registrar la causa técnica comprobada de un expediente de postventa',
+  },
+  {
+    code: 'aftersales.claim.resolve',
+    module: 'aftersales',
+    description: 'Aprobar o rechazar expedientes de postventa y emitir notas de crédito',
   },
   {
     code: 'aftersales.*',
@@ -1096,6 +1111,9 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      // After-sales custody receipt (SC-02)
+      'aftersales.claim.read',
+      'aftersales.claim.receive',
       // Offline sync queue (PL-01)
       'sync.operation.submit',
       'procedures.document.read',

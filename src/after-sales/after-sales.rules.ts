@@ -17,6 +17,72 @@ export const WARRANTY_STATUS_LABELS: Record<WarrantyStatus, string> = {
   RESOLVED: 'Resuelto',
 };
 
+export const WARRANTY_RESOLUTION_TYPES = [
+  'CREDIT_NOTE',
+  'REPLACEMENT',
+  'REJECTED',
+] as const;
+export type WarrantyResolutionType = (typeof WARRANTY_RESOLUTION_TYPES)[number];
+
+/**
+ * Allowed state machine transitions for WarrantyClaim (SC-02 RT-03):
+ * UNDER_REVIEW -> IN_CUSTODY -> APPROVED | REJECTED; APPROVED -> RESOLVED.
+ */
+const ALLOWED_TRANSITIONS: Record<WarrantyStatus, readonly WarrantyStatus[]> = {
+  UNDER_REVIEW: ['IN_CUSTODY'],
+  IN_CUSTODY: ['APPROVED', 'REJECTED'],
+  APPROVED: ['RESOLVED'],
+  REJECTED: [],
+  RESOLVED: [],
+};
+
+/** Pure state-machine guard (SC-02 RT-03). */
+export function canTransition(
+  from: WarrantyStatus,
+  to: WarrantyStatus,
+): boolean {
+  return ALLOWED_TRANSITIONS[from].includes(to);
+}
+
+export function isClosedClaim(status: WarrantyStatus): boolean {
+  return status === 'RESOLVED' || status === 'REJECTED';
+}
+
+export function parseVerifiedCause(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw validationError('verifiedTechnicalCause', 'REQUIRED');
+  }
+  const clean = raw.trim();
+  if (clean.length > 1000) {
+    throw validationError('verifiedTechnicalCause', 'INVALID');
+  }
+  return clean;
+}
+
+export function parseResolutionType(raw: unknown): WarrantyResolutionType {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw validationError('resolutionType', 'REQUIRED');
+  }
+  const clean = raw.trim().toUpperCase();
+  if (
+    !(WARRANTY_RESOLUTION_TYPES as readonly string[]).includes(clean)
+  ) {
+    throw validationError('resolutionType', 'INVALID');
+  }
+  return clean as WarrantyResolutionType;
+}
+
+export function parseResolutionNotes(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw validationError('resolutionNotes', 'REQUIRED');
+  }
+  const clean = raw.trim();
+  if (clean.length > 1000) {
+    throw validationError('resolutionNotes', 'INVALID');
+  }
+  return clean;
+}
+
 /**
  * Pure rule (SC-01 RT-03 / RF-02): returns the last Caracas calendar day covered by warranty,
  * calculated as `caracasDay(deliveredAt) + coverageDays`.

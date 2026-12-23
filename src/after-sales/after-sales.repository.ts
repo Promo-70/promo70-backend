@@ -39,6 +39,22 @@ export interface WarrantyClaimFilter {
   status?: WarrantyStatus | null;
 }
 
+export interface ClaimResolutionContext {
+  claim: WarrantyClaim;
+  salePublicId: string;
+  unitPriceUsd: Prisma.Decimal;
+}
+
+export interface UpdateWarrantyClaimData {
+  status?: WarrantyStatus;
+  verifiedTechnicalCause?: string;
+  resolutionType?: string;
+  resolutionNotes?: string;
+  evaluatedBy?: bigint;
+  resolvedAt?: Date;
+  updatedAt: Date;
+}
+
 export interface AfterSalesRepository {
   findSaleLineForClaim(
     saleLinePublicId: string,
@@ -46,6 +62,8 @@ export interface AfterSalesRepository {
   ): Promise<SaleLineForClaim | null>;
   /** Acquires SELECT ... FOR UPDATE on SaleLine so concurrent claims serialize (RT-05). */
   lockSaleLine(tx: Tx, saleLineId: bigint): Promise<void>;
+  /** Acquires SELECT ... FOR UPDATE on WarrantyClaim so concurrent transitions serialize (SC-02 RT-06). */
+  lockClaim(tx: Tx, claimId: bigint): Promise<void>;
   /** Sum of claimedQty on non-REJECTED claims for this saleLine (RF-03). */
   sumActiveClaimedQty(saleLineId: bigint, tx: Tx): Promise<Prisma.Decimal>;
   /** Generates a correlative claim number inside the transaction (RT-04). */
@@ -54,7 +72,24 @@ export interface AfterSalesRepository {
     publicId: string,
     tx?: Tx,
   ): Promise<WarrantyClaim | null>;
+  findClaimWithContext(
+    publicId: string,
+    tx: Tx,
+  ): Promise<ClaimResolutionContext | null>;
+  findPickingByPublicId(
+    publicId: string,
+    tx: Tx,
+  ): Promise<{ id: bigint; pickingType: string; warrantyClaimId: bigint | null } | null>;
+  findInvoiceByPublicId(
+    publicId: string,
+    tx: Tx,
+  ): Promise<{ id: bigint; warrantyClaimId: bigint | null } | null>;
   createClaim(tx: Tx, data: NewWarrantyClaim): Promise<WarrantyClaim>;
+  updateClaim(
+    tx: Tx,
+    claimId: bigint,
+    data: UpdateWarrantyClaimData,
+  ): Promise<WarrantyClaim>;
   listClaims(
     filter: WarrantyClaimFilter,
     skip: number,

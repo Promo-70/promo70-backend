@@ -218,4 +218,121 @@ export class CancelSaleService {
       lines,
     });
   }
+
+  /**
+   * Partial credit note for an approved warranty claim (SC-02 RT-05 / RN-13).
+   * Reuses the original FC receipt's `parentId`, `rateId`, and `rate` (never today's rate),
+   * prices the claimed quantity at the original `SaleLine.unitPriceUsd`, updates the customer
+   * balance, and audits the NC inside the caller's transaction.
+   */
+  async issueWarrantyCreditNoteInTx(
+    tx: Tx,
+    params: {
+      saleId: bigint;
+      salePublicId: string;
+      warrantyClaimId: bigint;
+      warrantyClaimPublicId: string;
+      productId: bigint;
+      claimedQty: Prisma.Decimal;
+      unitPriceUsd: Prisma.Decimal;
+      creditNotePublicId: string;
+      reason: string;
+      actor: AuditActor;
+      now: Date;
+    },
+  ): Promise<Invoice> {
+    const existing = await this.repo.findInvoice(params.creditNotePublicId, tx);
+    if (existing) {
+      if (existing.warrantyClaimId === params.warrantyClaimId) {
+        return existing;
+      }
+      throw conflictError(
+        'creditNotePublicId',
+        t('errors.sales.creditNoteInUse'),
+      );
+    }
+
+    const receipt = await this.repo.receipt(tx, params.saleId);
+    if (!receipt) {
+      throw conflictError(
+        'saleId',
+        t('errors.afterSales.missingOriginalReceipt'),
+      );
+    }
+
+    const subtotal = params.claimedQty
+      .mul(params.unitPriceUsd)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    // Preserve original line tax ratio if the receipt line carried tax
+    const origLine = receipt.lines.find(
+      (l) => l.productId === params.productId,
+    );
+    let taxAmount = new Prisma.Decimal(0);
+    if (origLine) {
+      const origSub = new Prisma.Decimal(origLine.subtotalUsd);
+      const origTax = new Prisma.Decimal(origLine.taxAmountUsd);
+      if (origSub.gt(0) && origTax.gt(0)) {
+        taxAmount = subtotal
+          .mul(origTax)
+          .div(origSub)
+          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      }
+    }
+    const total = subtotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const totalVes = total
+      .mul(receipt.rate)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+
+    const creditNote = await this.repo.createCreditNote(tx, {
+      publicId: params.creditNotePublicId,
+      documentNumber: creditNoteNumber(await this.repo.nextInvoiceSequence(tx)),
+      parentId: receipt.id,
+      saleId: params.saleId,
+      warrantyClaimId: params.warrantyClaimId,
+      partnerId: receipt.partnerId,
+      issueDate: caracasDay(params.now),
+      rateId: receipt.rateId,
+      rate: receipt.rate.toString(),
+      totalUsd: total.toFixed(2),
+      totalVes: totalVes.toFixed(2),
+      lines: [
+        {
+          productId: params.productId,
+          qty: params.claimedQty.toFixed(3),
+          unitPriceUsd: params.unitPriceUsd.toFixed(2),
+          subtotalUsd: subtotal.toFixed(2),
+          taxAmountUsd: taxAmount.toFixed(2),
+          totalUsd: total.toFixed(2),
+        },
+      ],
+    });
+
+    await this.repo.reduceCustomerBalance(
+      tx,
+      receipt.partnerId,
+      total.toFixed(2),
+    );
+
+    await this.audit.record(
+      params.actor,
+      {
+        action: 'CREATE',
+        entityName: 'Invoice',
+        entityPublicId: creditNote.publicId,
+        newValues: {
+          type: 'NC',
+          documentNumber: creditNote.documentNumber,
+          sale: params.salePublicId,
+          warrantyClaim: params.warrantyClaimPublicId,
+          totalUsd: creditNote.totalUsd.toString(),
+          totalVes: creditNote.totalVes.toString(),
+          rate: creditNote.rate.toString(),
+        },
+        reason: params.reason,
+      },
+      tx,
+    );
+
+    return creditNote;
+  }
 }

@@ -72,6 +72,9 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'aftersales.claim.create',
   'aftersales.claim.read.own',
   'aftersales.claim.read',
+  'aftersales.claim.receive',
+  'aftersales.claim.evaluate',
+  'aftersales.claim.resolve',
 ] as const;
 
 /** Optional reason of a permission change, up to 500 characters. */

@@ -952,6 +952,17 @@ input EngineWhereInput {
   valveTrain: String
 }
 
+"""
+Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02 RF-02)
+"""
+input EvaluateWarrantyClaimInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """Verified technical cause determined by after-sales evaluation (RN-12)"""
+  verifiedTechnicalCause: String
+}
+
 enum FulfillmentStatus {
   CANCELLED
   DELIVERED
@@ -1475,6 +1486,11 @@ type Mutation {
   deleteWarehouse(id: BigInt!): Warehouse!
 
   """
+  Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02)
+  """
+  evaluateWarrantyClaim(input: EvaluateWarrantyClaimInput!): WarrantyClaim!
+
+  """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
   """
   grantPermission(
@@ -1541,6 +1557,11 @@ type Mutation {
 
   """Receives goods returned under warranty, in custody or damaged"""
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
+
+  """
+  Receives a claimed part into a CUSTODY stock location via INCOMING_RETURN picking and moves claim to IN_CUSTODY. Idempotent by pickingPublicId (SC-02)
+  """
+  receiveWarrantyItem(input: ReceiveWarrantyItemInput!): WarrantyClaim!
 
   """
   Records an immutable supervised practice evaluation for a trainee (append-only, TH-02).
@@ -1625,6 +1646,11 @@ type Mutation {
   Resolves a CONFLICT_DETECTED operation with ACCEPT, CORRECT, or DISCARD and mandatory audit reason (PL-01). ACCEPT and CORRECT also need the permission of the operation itself
   """
   resolveSyncOperation(input: ResolveSyncOperationInput!): SyncQueueLog!
+
+  """
+  Resolves a warranty claim with CREDIT_NOTE (preserving original sale rate), REPLACEMENT, or REJECTED. Idempotent by creditNotePublicId (SC-02)
+  """
+  resolveWarrantyClaim(input: ResolveWarrantyClaimInput!): WarrantyClaim!
 
   """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
@@ -4351,6 +4377,23 @@ input ReceiveReturnInput {
   warrantyClaimId: ID
 }
 
+"""
+Receives the claimed item into a CUSTODY stock location via INCOMING_RETURN picking (SC-02 RF-01)
+"""
+input ReceiveWarrantyItemInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """Destination StockLocation ID (must be of type CUSTODY)"""
+  destLocationId: BigInt
+
+  """Optional Lot ID of the returned part"""
+  lotId: BigInt
+
+  """Client-generated UUIDv7 idempotency key for the StockPicking"""
+  pickingPublicId: String
+}
+
 """Append-only supervised practice evaluation input (TH-02)"""
 input RecordSupervisedPracticeInput {
   notes: String
@@ -4570,6 +4613,25 @@ input ResolveSyncOperationInput {
 
   """Mandatory audit reason (RN-18)"""
   reason: String!
+}
+
+"""
+Resolves a warranty claim with CREDIT_NOTE, REPLACEMENT, or REJECTED (SC-02 RF-03..RF-05)
+"""
+input ResolveWarrantyClaimInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """
+  Client-generated UUIDv7 idempotency key for the credit note (required when resolutionType is CREDIT_NOTE)
+  """
+  creditNotePublicId: String
+
+  """Mandatory resolution notes / justification visible to the customer"""
+  resolutionNotes: String
+
+  """Resolution outcome (CREDIT_NOTE, REPLACEMENT, or REJECTED)"""
+  resolutionType: WarrantyResolutionType
 }
 
 type Role {
@@ -5791,6 +5853,13 @@ type WarrantyClaim {
 
   """Causa comprobada por el encargado de postventa (RN-12)"""
   verifiedTechnicalCause: String
+}
+
+"""Resolution decision for an evaluated warranty claim (SC-02)"""
+enum WarrantyResolutionType {
+  CREDIT_NOTE
+  REJECTED
+  REPLACEMENT
 }
 
 enum WarrantyStatus {

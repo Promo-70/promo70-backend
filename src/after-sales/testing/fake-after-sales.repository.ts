@@ -1,20 +1,49 @@
 import { Prisma, type WarrantyClaim } from '../../generated/prisma/client.js';
 import type {
   AfterSalesRepository,
+  ClaimResolutionContext,
   NewWarrantyClaim,
   SaleLineForClaim,
+  UpdateWarrantyClaimData,
   WarrantyClaimFilter,
 } from '../after-sales.repository.js';
 
-/** In-memory AfterSalesRepository for SC-01 unit tests. */
+/** In-memory AfterSalesRepository for SC-01 and SC-02 unit tests. */
 export class FakeAfterSalesRepository implements AfterSalesRepository {
   private seq = 1n;
   readonly saleLines = new Map<string, SaleLineForClaim>();
   readonly claims = new Map<string, WarrantyClaim>();
+  readonly claimContexts = new Map<
+    string,
+    { salePublicId: string; unitPriceUsd: Prisma.Decimal }
+  >();
+  readonly pickings = new Map<
+    string,
+    { id: bigint; pickingType: string; warrantyClaimId: bigint | null }
+  >();
+  readonly invoices = new Map<
+    string,
+    { id: bigint; warrantyClaimId: bigint | null }
+  >();
   readonly lockedSaleLineIds: bigint[] = [];
+  readonly lockedClaimIds: bigint[] = [];
 
   seedSaleLine(line: SaleLineForClaim) {
     this.saleLines.set(line.publicId, line);
+  }
+
+  seedClaim(
+    claim: WarrantyClaim,
+    ctx: { salePublicId: string; unitPriceUsd: string | Prisma.Decimal } = {
+      salePublicId: '01950000-0000-7000-8000-000000000099',
+      unitPriceUsd: '50.00',
+    },
+  ) {
+    this.claims.set(claim.publicId, claim);
+    this.claimContexts.set(claim.publicId, {
+      salePublicId: ctx.salePublicId,
+      unitPriceUsd: new Prisma.Decimal(ctx.unitPriceUsd),
+    });
   }
 
   async findSaleLineForClaim(
@@ -25,6 +54,10 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
 
   async lockSaleLine(_tx: unknown, saleLineId: bigint): Promise<void> {
     this.lockedSaleLineIds.push(saleLineId);
+  }
+
+  async lockClaim(_tx: unknown, claimId: bigint): Promise<void> {
+    this.lockedClaimIds.push(claimId);
   }
 
   async sumActiveClaimedQty(saleLineId: bigint): Promise<Prisma.Decimal> {
@@ -43,6 +76,30 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
 
   async findClaimByPublicId(publicId: string): Promise<WarrantyClaim | null> {
     return this.claims.get(publicId) ?? null;
+  }
+
+  async findClaimWithContext(
+    publicId: string,
+  ): Promise<ClaimResolutionContext | null> {
+    const claim = this.claims.get(publicId);
+    if (!claim) return null;
+    const ctx = this.claimContexts.get(publicId) ?? {
+      salePublicId: '01950000-0000-7000-8000-000000000099',
+      unitPriceUsd: new Prisma.Decimal('50.00'),
+    };
+    return {
+      claim,
+      salePublicId: ctx.salePublicId,
+      unitPriceUsd: ctx.unitPriceUsd,
+    };
+  }
+
+  async findPickingByPublicId(publicId: string) {
+    return this.pickings.get(publicId) ?? null;
+  }
+
+  async findInvoiceByPublicId(publicId: string) {
+    return this.invoices.get(publicId) ?? null;
   }
 
   async createClaim(
@@ -72,6 +129,40 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
     };
     this.claims.set(row.publicId, row);
     return row;
+  }
+
+  async updateClaim(
+    _tx: unknown,
+    claimId: bigint,
+    data: UpdateWarrantyClaimData,
+  ): Promise<WarrantyClaim> {
+    for (const [key, claim] of this.claims.entries()) {
+      if (claim.id === claimId) {
+        const updated: WarrantyClaim = {
+          ...claim,
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.verifiedTechnicalCause !== undefined
+            ? { verifiedTechnicalCause: data.verifiedTechnicalCause }
+            : {}),
+          ...(data.resolutionType !== undefined
+            ? { resolutionType: data.resolutionType }
+            : {}),
+          ...(data.resolutionNotes !== undefined
+            ? { resolutionNotes: data.resolutionNotes }
+            : {}),
+          ...(data.evaluatedBy !== undefined
+            ? { evaluatedBy: data.evaluatedBy }
+            : {}),
+          ...(data.resolvedAt !== undefined
+            ? { resolvedAt: data.resolvedAt }
+            : {}),
+          updatedAt: data.updatedAt,
+        };
+        this.claims.set(key, updated);
+        return updated;
+      }
+    }
+    throw new Error(`Claim ${claimId} not found`);
   }
 
   async listClaims(

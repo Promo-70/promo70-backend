@@ -244,92 +244,101 @@ export class ReceivingService {
     input: ReceiveReturn,
     actor: AuditActor,
   ): Promise<StockPicking> {
+    return this.transactions.run((tx) =>
+      this.receiveReturnInTx(tx, input, actor),
+    );
+  }
+
+  /** Runs return receipt inside a caller-managed transaction (used by after-sales SC-02). */
+  async receiveReturnInTx(
+    tx: Tx,
+    input: ReceiveReturn,
+    actor: AuditActor,
+  ): Promise<StockPicking> {
     if (!input.warrantyClaimId) throw documentRequired('warrantyClaimId');
     const lines = receiptLines(input.lines, input.destLocationId, 'IN_CUSTODY');
     if (lines.some((l) => l.condition === 'AVAILABLE'))
       throw validationError('condition', 'INVALID');
     const claimId = input.warrantyClaimId;
 
-    return this.transactions.run(async (tx) => {
-      const found = await this.repo.findClaim(tx, claimId);
-      if (!found) throw notFoundError();
-      const create = async () => {
-        await this.repo.lockClaim(tx, found.id);
-        const claim = (await this.repo.findClaim(tx, claimId))!;
-        if (CLOSED_CLAIMS.has(claim.status))
-          throw conflictError(
-            'warrantyClaimId',
-            t('errors.inventory.claimClosed'),
-          );
-        if (lines.some((l) => l.productId !== claim.productId))
-          throw validationError('productId', 'INVALID');
-        const total = totalsByProduct(lines).get(claim.productId)!;
-        if (total.plus(claim.returnedQty).gt(claim.claimedQty))
-          throw exceedsOrdered();
-        const warehouseId = await this.checkLocations(tx, lines);
-        await this.checkLots(tx, lines);
-        const source = await this.repo.virtualLocation(
-          tx,
-          warehouseId,
-          'CUSTOMER',
+    const found = await this.repo.findClaim(tx, claimId);
+    if (!found) throw notFoundError();
+    const create = async () => {
+      await this.repo.lockClaim(tx, found.id);
+      const claim = (await this.repo.findClaim(tx, claimId))!;
+      if (CLOSED_CLAIMS.has(claim.status))
+        throw conflictError(
+          'warrantyClaimId',
+          t('errors.inventory.claimClosed'),
         );
-        const { picking } = await this.repo.createPicking(tx, {
-          publicId: input.publicId ?? undefined,
-          pickingNumber: pickingNumber(
-            'DEV',
-            await this.repo.nextPickingSequence(tx),
-          ),
-          pickingType: 'INCOMING_RETURN',
-          sourceLocationId: source,
-          destLocationId: input.destLocationId ?? lines[0].locationId,
-          purchaseId: null,
-          warrantyClaimId: claim.id,
-          reasonId: await this.repo.reasonId(tx, 'WARRANTY_CUSTODY'),
-          createdBy: actor.userId,
-          moves: [
-            {
-              productId: claim.productId,
-              sourceLocationId: source,
-              destLocationId: lines[0].locationId,
-              expectedQty: new Prisma.Decimal(claim.claimedQty)
-                .minus(claim.returnedQty)
-                .toFixed(3),
-              doneQty: total.toFixed(3),
-              unitCostUsd: '0',
-              purchaseLineId: null,
-              lines: this.moveLines(lines, claim.productId, source),
-            },
-          ],
-        });
-        await this.inventory.receive(
-          tx,
-          lines.map((l) => ({
-            productId: l.productId,
-            locationId: l.locationId,
-            lotId: l.lotId,
-            condition: l.condition,
-            qty: l.doneQty,
-          })),
-        );
-        await this.audit.record(
-          actor,
+      if (lines.some((l) => l.productId !== claim.productId))
+        throw validationError('productId', 'INVALID');
+      const total = totalsByProduct(lines).get(claim.productId)!;
+      if (total.plus(claim.returnedQty).gt(claim.claimedQty))
+        throw exceedsOrdered();
+      const warehouseId = await this.checkLocations(tx, lines);
+      await this.checkLots(tx, lines);
+      const source = await this.repo.virtualLocation(
+        tx,
+        warehouseId,
+        'CUSTOMER',
+      );
+      const { picking } = await this.repo.createPicking(tx, {
+        publicId: input.publicId ?? undefined,
+        pickingNumber: pickingNumber(
+          'DEV',
+          await this.repo.nextPickingSequence(tx),
+        ),
+        pickingType: 'INCOMING_RETURN',
+        sourceLocationId: source,
+        destLocationId: input.destLocationId ?? lines[0].locationId,
+        purchaseId: null,
+        warrantyClaimId: claim.id,
+        reasonId: await this.repo.reasonId(tx, 'WARRANTY_CUSTODY'),
+        createdBy: actor.userId,
+        moves: [
           {
-            action: 'CREATE',
-            entityName: 'StockPicking',
-            entityPublicId: picking.publicId,
-            newValues: { ...picking, lines },
+            productId: claim.productId,
+            sourceLocationId: source,
+            destLocationId: lines[0].locationId,
+            expectedQty: new Prisma.Decimal(claim.claimedQty)
+              .minus(claim.returnedQty)
+              .toFixed(3),
+            doneQty: total.toFixed(3),
+            unitCostUsd: '0',
+            purchaseLineId: null,
+            lines: this.moveLines(lines, claim.productId, source),
           },
-          tx,
-        );
-        return picking;
-      };
-      if (!input.publicId) return create();
-      return idempotent(input.publicId, {
-        find: () => this.repo.findPickingByPublicId(input.publicId!, tx),
-        create,
-        same: (p) =>
-          p.pickingType === 'INCOMING_RETURN' && p.warrantyClaimId === found.id,
+        ],
       });
+      await this.inventory.receive(
+        tx,
+        lines.map((l) => ({
+          productId: l.productId,
+          locationId: l.locationId,
+          lotId: l.lotId,
+          condition: l.condition,
+          qty: l.doneQty,
+        })),
+      );
+      await this.audit.record(
+        actor,
+        {
+          action: 'CREATE',
+          entityName: 'StockPicking',
+          entityPublicId: picking.publicId,
+          newValues: { ...picking, lines },
+        },
+        tx,
+      );
+      return picking;
+    };
+    if (!input.publicId) return create();
+    return idempotent(input.publicId, {
+      find: () => this.repo.findPickingByPublicId(input.publicId!, tx),
+      create,
+      same: (p) =>
+        p.pickingType === 'INCOMING_RETURN' && p.warrantyClaimId === found.id,
     });
   }
 

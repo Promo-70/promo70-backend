@@ -26,6 +26,7 @@ export interface NewCreditNote {
   documentNumber: string;
   parentId: bigint;
   saleId: bigint;
+  warrantyClaimId?: bigint | null;
   partnerId: bigint;
   issueDate: Date;
   rateId: bigint;

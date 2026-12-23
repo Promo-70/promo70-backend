@@ -63,6 +63,10 @@ export class PrismaAfterSalesRepository implements AfterSalesRepository {
     await tx.$queryRaw`SELECT id FROM "SaleLine" WHERE id = ${saleLineId} FOR UPDATE`;
   }
 
+  async lockClaim(tx: Tx, claimId: bigint): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "WarrantyClaim" WHERE id = ${claimId} FOR UPDATE`;
+  }
+
   async sumActiveClaimedQty(
     saleLineId: bigint,
     tx: Tx,
@@ -91,6 +95,56 @@ export class PrismaAfterSalesRepository implements AfterSalesRepository {
   ): Promise<WarrantyClaim | null> {
     const client = tx ?? this.prisma;
     return client.warrantyClaim.findUnique({ where: { publicId } });
+  }
+
+  async findClaimWithContext(publicId: string, tx: Tx) {
+    const row = await tx.warrantyClaim.findUnique({
+      where: { publicId },
+      include: {
+        sale: { select: { publicId: true } },
+        saleLine: { select: { unitPriceUsd: true } },
+      },
+    });
+    if (!row) return null;
+    const { sale, saleLine, ...claim } = row;
+    return {
+      claim,
+      salePublicId: sale.publicId,
+      unitPriceUsd: saleLine.unitPriceUsd,
+    };
+  }
+
+  findPickingByPublicId(publicId: string, tx: Tx) {
+    return tx.stockPicking.findUnique({
+      where: { publicId },
+      select: { id: true, pickingType: true, warrantyClaimId: true },
+    });
+  }
+
+  findInvoiceByPublicId(publicId: string, tx: Tx) {
+    return tx.invoice.findUnique({
+      where: { publicId },
+      select: { id: true, warrantyClaimId: true },
+    });
+  }
+
+  updateClaim(
+    tx: Tx,
+    claimId: bigint,
+    data: {
+      status?: WarrantyClaim['status'];
+      verifiedTechnicalCause?: string;
+      resolutionType?: string;
+      resolutionNotes?: string;
+      evaluatedBy?: bigint;
+      resolvedAt?: Date;
+      updatedAt: Date;
+    },
+  ): Promise<WarrantyClaim> {
+    return tx.warrantyClaim.update({
+      where: { id: claimId },
+      data,
+    });
   }
 
   createClaim(tx: Tx, data: NewWarrantyClaim): Promise<WarrantyClaim> {

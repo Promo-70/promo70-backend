@@ -20,7 +20,13 @@ import {
   AfterSalesService,
   type AfterSalesCaller,
 } from './after-sales.service.js';
-import { OpenWarrantyClaimInput } from './after-sales.types.js';
+import {
+  EvaluateWarrantyClaimInput,
+  OpenWarrantyClaimInput,
+  ReceiveWarrantyItemInput,
+  ResolveWarrantyClaimInput,
+} from './after-sales.types.js';
+import { ClaimEvaluationService } from './claim-evaluation.service.js';
 
 const SKIP = { type: () => Int, nullable: true };
 const TAKE = {
@@ -35,6 +41,7 @@ type GqlContext = Parameters<typeof auditActor>[1];
 export class AfterSalesResolver {
   constructor(
     private readonly service: AfterSalesService,
+    private readonly evaluation: ClaimEvaluationService,
     private readonly rbac: RbacService,
   ) {}
 
@@ -49,6 +56,45 @@ export class AfterSalesResolver {
     @Context() ctx: GqlContext,
   ) {
     return this.service.openWarrantyClaim(input, await this.caller(user, ctx));
+  }
+
+  @Mutation(() => WarrantyClaim, {
+    description:
+      'Receives a claimed part into a CUSTODY stock location via INCOMING_RETURN picking and moves claim to IN_CUSTODY. Idempotent by pickingPublicId (SC-02)',
+  })
+  receiveWarrantyItem(
+    @Args('input', { type: () => ReceiveWarrantyItemInput })
+    input: ReceiveWarrantyItemInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.evaluation.receiveWarrantyItem(input, auditActor(user, ctx));
+  }
+
+  @Mutation(() => WarrantyClaim, {
+    description:
+      'Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02)',
+  })
+  evaluateWarrantyClaim(
+    @Args('input', { type: () => EvaluateWarrantyClaimInput })
+    input: EvaluateWarrantyClaimInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.evaluation.evaluateWarrantyClaim(input, auditActor(user, ctx));
+  }
+
+  @Mutation(() => WarrantyClaim, {
+    description:
+      'Resolves a warranty claim with CREDIT_NOTE (preserving original sale rate), REPLACEMENT, or REJECTED. Idempotent by creditNotePublicId (SC-02)',
+  })
+  resolveWarrantyClaim(
+    @Args('input', { type: () => ResolveWarrantyClaimInput })
+    input: ResolveWarrantyClaimInput,
+    @CurrentUser() user: AuthUser,
+    @Context() ctx: GqlContext,
+  ) {
+    return this.evaluation.resolveWarrantyClaim(input, auditActor(user, ctx));
   }
 
   @Query(() => [WarrantyClaim], {
