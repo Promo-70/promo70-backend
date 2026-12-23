@@ -18,7 +18,7 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
   let prisma: PrismaService;
   const s = `gc04${Date.now().toString(36)}`;
   const tokens = { ana: '', beto: '', vendedor: '', gerente: '' };
-  const ids = { product: 0n, maker: 0n, supplier: 0n };
+  const ids = { product: 0n, maker: 0n, supplier: 0n, warehouse: 0n };
 
   type Body = {
     data?: Record<string, any>;
@@ -116,6 +116,23 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
         },
       })
     ).id;
+    // Converting a quotation reserves its units (GC-05): stock on a sellable shelf.
+    ids.warehouse = (
+      await prisma.warehouse.create({
+        data: { code: s.toUpperCase().slice(0, 20), name: 'Almacén e2e' },
+      })
+    ).id;
+    const shelf = await prisma.stockLocation.create({
+      data: {
+        warehouseId: ids.warehouse,
+        code: `${s}-A`,
+        name: 'Estante e2e',
+        locationType: 'INTERNAL',
+      },
+    });
+    await prisma.stockQuant.create({
+      data: { productId: ids.product, locationId: shelf.id, qtyOnHand: '10' },
+    });
 
     tokens.ana = await signUp('ana');
     tokens.beto = await signUp('beto');
@@ -138,8 +155,20 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
           select: { id: true },
         })
       ).map((x) => x.id);
+      await prisma.stockReservation.deleteMany({
+        where: { saleId: { in: sales } },
+      });
       await prisma.saleLine.deleteMany({ where: { saleId: { in: sales } } });
       await prisma.sale.deleteMany({ where: { id: { in: sales } } });
+      await prisma.stockQuant.deleteMany({
+        where: { productId: ids.product || -1n },
+      });
+      await prisma.stockLocation.deleteMany({
+        where: { warehouseId: ids.warehouse || -1n },
+      });
+      await prisma.warehouse.deleteMany({
+        where: { id: ids.warehouse || -1n },
+      });
       await prisma.product.deleteMany({ where: { id: ids.product || -1n } });
       await prisma.manufacturer.deleteMany({ where: { id: ids.maker || -1n } });
       await prisma.partner.deleteMany({
@@ -278,7 +307,7 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
     );
   });
 
-  it('a customer quotes in both currencies, converts with the quoted prices and rate, and nothing is reserved', async () => {
+  it('a customer quotes in both currencies, converts with the quoted prices and rate, and the order reserves its units', async () => {
     const publicId = randomUUID();
     const quote = (
       await ok(
@@ -369,8 +398,10 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
       select: { id: true },
     });
     expect(
-      await prisma.stockReservation.count({ where: { saleId: sale.id } }),
-    ).toBe(0);
+      await prisma.stockReservation.count({
+        where: { saleId: sale.id, status: 'ACTIVE' },
+      }),
+    ).toBe(1);
   });
 
   it('an expired quotation is refused with an offer to quote again', async () => {

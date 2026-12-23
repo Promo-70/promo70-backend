@@ -8,9 +8,20 @@ import {
 import type {
   ClaimForReceipt,
   InventoryRepository,
+  LockedQuant,
   NewPicking,
   PurchaseForReceipt,
 } from '../inventory.repository.js';
+
+/** A sellable AVAILABLE quant for reservation tests. */
+export interface FakeQuant {
+  id: bigint;
+  productId: bigint;
+  locationId: bigint;
+  lotId: bigint | null;
+  qtyOnHand: string;
+  qtyReserved: string;
+}
 
 const location = (
   id: bigint,
@@ -85,6 +96,8 @@ export class FakeInventoryRepository implements InventoryRepository {
     bigint,
     { available: string; inCustody: string; damaged: string }
   >();
+  /** Sellable AVAILABLE quants used by reserve, release and issue (separate from `quants`). */
+  sellable: FakeQuant[] = [];
   sequence = 0n;
   /** Set to make the next quant update fail, to test that nothing is kept. */
   failOnQuant = false;
@@ -168,7 +181,7 @@ export class FakeInventoryRepository implements InventoryRepository {
       sourceLocationId: data.sourceLocationId,
       destLocationId: data.destLocationId,
       purchaseId: data.purchaseId,
-      saleId: null,
+      saleId: data.saleId ?? null,
       warrantyClaimId: data.warrantyClaimId,
       inventoryCountId: null,
       reasonId: data.reasonId,
@@ -180,12 +193,19 @@ export class FakeInventoryRepository implements InventoryRepository {
       updatedAt: new Date(),
       moves: data.moves,
     } as StockPicking & { moves: NewPicking['moves'] };
+    if (
+      data.pickingType === 'OUTGOING_SALE' &&
+      this.pickings.some(
+        (p) => p.pickingType === 'OUTGOING_SALE' && p.saleId === data.saleId,
+      )
+    )
+      return Promise.reject(new Error('picking_salida_unica'));
     this.pickings.push(picking);
+    const moveIdList = data.moves.map((_m, i) => id * 100n + BigInt(i));
     return Promise.resolve({
       picking: strip(picking),
-      moveIds: new Map(
-        data.moves.map((m, i) => [m.productId, id * 100n + BigInt(i)]),
-      ),
+      moveIds: new Map(data.moves.map((m, i) => [m.productId, moveIdList[i]])),
+      moveIdList,
     });
   }
 
@@ -255,6 +275,62 @@ export class FakeInventoryRepository implements InventoryRepository {
       });
     }
     return Promise.resolve();
+  }
+
+  lockSellableQuants(
+    _tx: Tx,
+    productId: bigint,
+    locationId?: bigint,
+    warehouseId?: bigint,
+  ): Promise<LockedQuant[]> {
+    const warehouseOf = (id: bigint) =>
+      this.locations.find((l) => l.id === id)?.warehouseId;
+    return Promise.resolve(
+      this.sellable
+        .filter(
+          (q) =>
+            q.productId === productId &&
+            (locationId == null || q.locationId === locationId) &&
+            (warehouseId == null || warehouseOf(q.locationId) === warehouseId),
+        )
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map(({ productId: _p, ...q }) => ({ ...q })),
+    );
+  }
+
+  changeReserved(_tx: Tx, quantId: bigint, qty: string) {
+    const quant = this.sellable.find((q) => q.id === quantId)!;
+    const reserved = new Prisma.Decimal(quant.qtyReserved).plus(qty);
+    if (reserved.lt(0) || reserved.gt(quant.qtyOnHand))
+      return Promise.resolve(false);
+    quant.qtyReserved = reserved.toString();
+    return Promise.resolve(true);
+  }
+
+  takeReserved(
+    _tx: Tx,
+    row: { quantId: bigint; productId: bigint; qty: string },
+  ) {
+    const quant = this.sellable.find((q) => q.id === row.quantId)!;
+    if (new Prisma.Decimal(quant.qtyReserved).lt(row.qty))
+      return Promise.reject(new Error('INSUFFICIENT_STOCK'));
+    quant.qtyReserved = new Prisma.Decimal(quant.qtyReserved)
+      .minus(row.qty)
+      .toString();
+    quant.qtyOnHand = new Prisma.Decimal(quant.qtyOnHand)
+      .minus(row.qty)
+      .toString();
+    return Promise.resolve();
+  }
+
+  locationWarehouses(_tx: Tx, ids: bigint[]) {
+    return Promise.resolve(
+      new Map(
+        this.locations
+          .filter((l) => ids.includes(l.id))
+          .map((l) => [l.id, l.warehouseId]),
+      ),
+    );
   }
 }
 

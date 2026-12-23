@@ -1,11 +1,16 @@
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  caracasDay,
+  counterPaymentFields,
+  invoiceNumber,
   isExpired,
   lineAmounts,
+  paymentBalance,
   quoteLines,
   quoteTotals,
   saleNumber,
+  usdEquivalent,
   validUntil,
 } from './sales.rules.js';
 
@@ -99,5 +104,91 @@ describe('validity and numbers', () => {
 
   it('formats the sale number', () => {
     expect(saleNumber(42n)).toBe('V-000042');
+  });
+});
+
+describe('counterPaymentFields', () => {
+  const base = {
+    publicId: 'p',
+    orderPublicId: 'o',
+    paymentMethodId: 1n,
+    amountOriginal: '10.50',
+  };
+
+  it('takes the amount with up to 2 decimals and trims the reference', () => {
+    expect(
+      counterPaymentFields({ ...base, referenceNumber: ' 123 ' }, true),
+    ).toEqual({
+      ...base,
+      amountOriginal: D('10.50'),
+      referenceNumber: '123',
+    });
+    expect(counterPaymentFields(base, false).referenceNumber).toBeNull();
+  });
+
+  it('requires the reference for electronic methods', async () => {
+    await expectValidationError(
+      sync(() => counterPaymentFields({ ...base, referenceNumber: ' ' }, true)),
+      'referenceNumber',
+      'REQUIRED',
+    );
+  });
+
+  it('rejects zero, negative, 3 decimals and missing amounts', async () => {
+    for (const amount of ['0', '-1', '1.005', 'abc'])
+      await expectValidationError(
+        sync(() =>
+          counterPaymentFields({ ...base, amountOriginal: amount }, false),
+        ),
+        'amountOriginal',
+        'INVALID',
+      );
+    await expectValidationError(
+      sync(() => counterPaymentFields({ ...base, amountOriginal: '' }, false)),
+      'amountOriginal',
+      'REQUIRED',
+    );
+  });
+});
+
+describe('usdEquivalent', () => {
+  it('keeps USD and converts VES with the rate, to the cent', () => {
+    expect(usdEquivalent(D('12.34'), true, D('100')).toString()).toBe('12.34');
+    expect(usdEquivalent(D('1256.25'), false, D('100.5')).toString()).toBe(
+      '12.5',
+    );
+    // 1000 / 36.123456 = 27.6828... -> 27.68
+    expect(usdEquivalent(D('1000'), false, D('36.123456')).toString()).toBe(
+      '27.68',
+    );
+  });
+});
+
+describe('paymentBalance', () => {
+  it('is exact only when the payments add up to the total to the cent', () => {
+    expect(paymentBalance('25.00', ['10.00', '15.00'])).toMatchObject({
+      exact: true,
+    });
+    const short = paymentBalance('25.00', ['10.00', '14.99']);
+    expect(short.exact).toBe(false);
+    expect(short.pending.toFixed(2)).toBe('0.01');
+    const over = paymentBalance(D('25'), ['25.01']);
+    expect(over.exact).toBe(false);
+    expect(over.paid.gt(over.total)).toBe(true);
+    expect(paymentBalance('0.30', ['0.10', '0.20']).exact).toBe(true);
+    expect(paymentBalance('25.00', []).paid.toFixed(2)).toBe('0.00');
+  });
+});
+
+describe('invoiceNumber and caracasDay', () => {
+  it('numbers receipts FC-000001 and dates them on the Caracas day', () => {
+    expect(invoiceNumber(1n)).toBe('FC-000001');
+    expect(invoiceNumber(1234567n)).toBe('FC-1234567');
+    expect(caracasDay(new Date('2026-12-23T03:59:00Z'))).toEqual(
+      new Date('2026-12-22T00:00:00Z'),
+    );
+    expect(caracasDay(new Date('2026-12-23T04:00:00Z'))).toEqual(
+      new Date('2026-12-23T00:00:00Z'),
+    );
   });
 });
