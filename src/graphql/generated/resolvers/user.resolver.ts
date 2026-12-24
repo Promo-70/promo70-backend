@@ -4,7 +4,7 @@ import { Args, Int, Parent, Query, ResolveField, Resolver } from '@nestjs/graphq
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
 import { UserWhereInput } from '../inputs.js';
-import { User, Partner, UserRole, SystemParameter, AuditLog, ImportBatch, UserDevice, NotificationLog, SyncQueueLog, Rate, TechnicalSource, ProductAlternateCode, ProductEquivalence, ProductCompatibility, ControlQuery, AssistantQuery, StockPicking, StockInventoryCount, Purchase, PriceList, PriceListRule, Promotion, Sale, Payment, POSSession, WarrantyClaim, ProcedureDocument, SupervisedPractice } from '../models.js';
+import { User, Partner, UserRole, SystemParameter, AuditLog, ImportBatch, SyncQueueLog, Rate, TechnicalSource, ProductAlternateCode, ProductEquivalence, ProductCompatibility, ControlQuery, AssistantQuery, StockPicking, StockInventoryCount, Purchase, PriceList, PriceListRule, Promotion, Sale, Payment, POSSession, WarrantyClaim, ProcedureDocument, SupervisedPractice } from '../models.js';
 
 // Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
 @Resolver(() => User)
@@ -87,24 +87,6 @@ export class UserResolver {
     @Args('take', { type: () => Int, nullable: true }) take?: number,
   ) {
     return this.crud.findMany("importBatch", { where: { approvedBy: parent.id }, skip, take });
-  }
-
-  @ResolveField("userDevices", () => [UserDevice])
-  userDevices(
-    @Parent() parent: User,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true }) take?: number,
-  ) {
-    return this.crud.findMany("userDevice", { where: { userId: parent.id }, skip, take });
-  }
-
-  @ResolveField("notificationLogs", () => [NotificationLog])
-  notificationLogs(
-    @Parent() parent: User,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true }) take?: number,
-  ) {
-    return this.crud.findMany("notificationLog", { where: { userId: parent.id }, skip, take });
   }
 
   @ResolveField("syncQueueLogsAsUser", () => [SyncQueueLog])

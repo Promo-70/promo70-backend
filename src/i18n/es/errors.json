@@ -205,5 +205,8 @@
   "customers": {
     "plateTaken": "Ya tienes un vehículo activo registrado con esa placa.",
     "profileForbidden": "No tienes permiso para consultar la ficha de este cliente."
+  },
+  "notifications": {
+    "staffOnly": "Solo el personal del negocio con un rol activo puede registrar dispositivos o consultar avisos."
   }
 }

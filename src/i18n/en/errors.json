@@ -205,5 +205,8 @@
   "customers": {
     "plateTaken": "You already have an active vehicle registered with that license plate.",
     "profileForbidden": "You do not have permission to view this customer's profile."
+  },
+  "notifications": {
+    "staffOnly": "Only business staff with an active role can register devices or view notifications."
   }
 }

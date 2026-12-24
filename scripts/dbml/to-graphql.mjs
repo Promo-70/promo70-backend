@@ -35,6 +35,7 @@ const MODULE_OWNED = new Set([
   'Promotion', 'PromotionLine', // src/promotions (SC-03)
   'WarrantyClaim', // src/after-sales (SC-01 / SC-02)
   'ClientCar', // src/customers (SC-04)
+  'UserDevice', 'NotificationLog', // src/notifications (PL-18)
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
 // generic `<module>.<entity>.<action>` codes are emitted for them (they would guard nothing).
@@ -47,6 +48,7 @@ const OWN_PERMISSIONS = new Set([
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
   'WarrantyClaim', // aftersales.claim.* (SC-01 / SC-02)
   'ClientCar', // customers.profile.read (SC-04); a customer's own cars need only a token
+  'UserDevice', 'NotificationLog', // staff-owned notifications & devices (PL-18)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's
@@ -61,6 +63,9 @@ const OWN_READ_PERMISSION = {
   WarrantyClaim: 'aftersales.claim.read',
   ClientCar: 'customers.profile.read',
 };
+// Inverse lists not exposed in GraphQL: they would hand out other users' data (FCM tokens and
+// inbox notices, PL-18). Each user reads their own through the module (myNotifications).
+const HIDDEN_BACK_RELATIONS = new Set(['User.userDevices', 'User.notificationLogs']);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([
@@ -266,7 +271,7 @@ for (const t of model.tables) {
   const del = delegateOf(t.name);
   const touch = t.fields.some((f) => f.name === 'updated_at');
   const outgoing = relations.filter((r) => r.fromTable === t.name);
-  const incoming = relations.filter((r) => r.toTable === t.name);
+  const incoming = relations.filter((r) => r.toTable === t.name && !HIDDEN_BACK_RELATIONS.has(`${t.name}.${r.back}`));
   const related = [...new Set([t.name, ...outgoing.map((r) => r.toTable), ...incoming.map((r) => r.fromTable)])];
   const propOf = (table, col) => model.tables.find((x) => x.name === table).fields.find((f) => f.name === col).prop;
 

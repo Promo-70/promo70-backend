@@ -277,4 +277,11 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.saveMyCar': ANY_AUTHENTICATED,
   'Mutation.updateMyCar': ANY_AUTHENTICATED,
   'Mutation.deactivateMyCar': ANY_AUTHENTICATED,
+  // Push notifications & staff inbox (PL-18: authenticated staff with at least one role; verified in service)
+  'Mutation.registerDevice': ANY_AUTHENTICATED,
+  'Mutation.unregisterDevice': ANY_AUTHENTICATED,
+  'Query.myNotifications': ANY_AUTHENTICATED,
+  'Query.unreadNotificationsCount': ANY_AUTHENTICATED,
+  'Mutation.markNotificationRead': ANY_AUTHENTICATED,
+  'Mutation.markAllNotificationsRead': ANY_AUTHENTICATED,
 };

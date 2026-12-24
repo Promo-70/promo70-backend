@@ -186,6 +186,7 @@ enum DevicePlatform {
 enum NotificationType {
   STOCK_ALERT
   APPROVAL_PENDING
+  APPROVAL_DECISION
 }
 
 enum AssistantQueryStatus {
@@ -453,9 +454,12 @@ model NotificationLog {
   referenceId      String?          @map("reference_id") @db.Uuid
   dataPayload      Json?            @map("data_payload")
   isRead           Boolean          @default(false) @map("is_read")
+  /// Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs
   sentAt           DateTime         @default(now()) @map("sent_at") @db.Timestamptz(6)
   readAt           DateTime?        @map("read_at") @db.Timestamptz(6)
   user             User             @relation("NotificationLog_user_id", fields: [userId], references: [id])
+
+  @@index([userId, isRead, sentAt], map: "notification_log_inbox_idx")
 }
 
 model SyncQueueLog {

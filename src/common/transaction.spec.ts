@@ -150,6 +150,115 @@ describe('TransactionService.run', () => {
   });
 });
 
+/**
+ * A fake client whose $transaction runs fn with a new tx per attempt and then "commits"; `afterFn`
+ * scripts a failure raised after fn ran (a conflict at commit time or a business error).
+ */
+function setupCommit(afterFn: unknown[] = []) {
+  const events: string[] = [];
+  const prisma = {
+    $transaction: vi.fn(
+      async (fn: (tx: unknown) => Promise<unknown>, _options?: unknown) => {
+        const result = await fn({
+          attempt: prisma.$transaction.mock.calls.length,
+        });
+        const failure = afterFn.shift();
+        if (failure) throw failure;
+        events.push('commit');
+        return result;
+      },
+    ),
+  };
+  const service = new TransactionService(
+    prisma as unknown as PrismaService,
+    new ConfigService({}),
+  );
+  (service as unknown as { sleep: (ms: number) => Promise<void> }).sleep =
+    async () => {};
+  return { service, prisma, events };
+}
+
+/** Lets the hooks scheduled with Promise.resolve().then(...) run. */
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe('TransactionService.afterCommit', () => {
+  it('runs the hooks only after the commit and keeps the result of run()', async () => {
+    const { service, events } = setupCommit();
+    const result = await service.run(async (tx) => {
+      service.afterCommit(tx, () => {
+        events.push('hook');
+      });
+      events.push('inside');
+      return 42;
+    });
+    expect(result).toBe(42);
+    await tick();
+    expect(events).toEqual(['inside', 'commit', 'hook']);
+  });
+
+  it('drops the hooks of a transaction that rolls back', async () => {
+    const { service } = setupCommit();
+    const hook = vi.fn();
+    await expect(
+      service.run(async (tx) => {
+        service.afterCommit(tx, hook);
+        throw new GraphQLError('No hay stock', {
+          extensions: { code: 'INSUFFICIENT_STOCK' },
+        });
+      }),
+    ).rejects.toThrow('No hay stock');
+    await tick();
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('drops the hooks of an attempt that failed at commit and runs only those of the retry', async () => {
+    const { service, prisma } = setupCommit([
+      new Prisma.PrismaClientKnownRequestError('conflict', {
+        code: 'P2034',
+        clientVersion: 'test',
+      }),
+    ]);
+    const calls: unknown[] = [];
+    await service.run(async (tx) => {
+      service.afterCommit(tx, () => {
+        calls.push(tx);
+      });
+      return 'ok';
+    });
+    await tick();
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(calls).toEqual([{ attempt: 2 }]);
+  });
+
+  it('logs a failing hook without failing the committed transaction', async () => {
+    const { service } = setupCommit();
+    const second = vi.fn();
+    await expect(
+      service.run(async (tx) => {
+        service.afterCommit(tx, () => {
+          throw new Error('push down');
+        });
+        service.afterCommit(tx, second);
+        return 'ok';
+      }),
+    ).resolves.toBe('ok');
+    await tick();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps isolation and timeout options while tracking hooks', async () => {
+    const { service, prisma } = setupCommit();
+    await service.run(async () => 1, {
+      isolationLevel: 'Serializable',
+      timeoutMs: 300,
+    });
+    expect(prisma.$transaction.mock.calls[0][1]).toEqual({
+      isolationLevel: 'Serializable',
+      timeout: 300,
+    });
+  });
+});
+
 describe('isRetryable', () => {
   it('accepts write conflicts, deadlocks and publicId races only', () => {
     expect(isRetryable(known('P2034'))).toBe(true);

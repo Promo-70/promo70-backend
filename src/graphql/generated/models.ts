@@ -330,7 +330,7 @@ export class NotificationLog {
   @Field(() => Boolean, { name: "isRead" })
   isRead!: boolean;
 
-  @Field(() => GraphQLISODateTime, { name: "sentAt" })
+  @Field(() => GraphQLISODateTime, { name: "sentAt", description: "Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs" })
   sentAt!: Date;
 
   @Field(() => GraphQLISODateTime, { name: "readAt", nullable: true })
