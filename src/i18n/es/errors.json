@@ -185,5 +185,8 @@
     "notInConflict": "Solo se pueden resolver operaciones en estado CONFLICT_DETECTED.",
     "notApplicable": "Este tipo de operación todavía no se puede aplicar: solo se puede descartar.",
     "operationForbidden": "No tienes permiso para realizar esta operación offline."
+  },
+  "notifications": {
+    "staffOnly": "Solo el personal del negocio con un rol activo puede registrar dispositivos o consultar avisos."
   }
 }

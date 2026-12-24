@@ -1,0 +1,46 @@
+meta {
+  name: Register device
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation RegisterDevice($input: RegisterDeviceInput!) {
+    registerDevice(input: $input) {
+      id
+      publicId
+      deviceId
+      platform
+      appVersion
+      isActive
+      lastActiveAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "fcmToken": "sample-fcm-token-replace-me",
+      "deviceId": "android-device-01",
+      "platform": "ANDROID",
+      "appVersion": "1.0.0"
+    }
+  }
+}
+
+docs {
+  # registerDevice(input)
+
+  Staff only (active user with at least one role); a customer gets `FORBIDDEN`. Upserts by `fcmToken` and assigns it to the signed-in user (`isActive = true`, `lastActiveAt = now`). In the same transaction, any other active token with the same `deviceId` is deactivated: a rotated FCM token or another user signing in on the same phone leaves a single active row, so the phone gets one push and only for whoever is signed in. Registrations on the same `deviceId` are serialized (`pg_advisory_xact_lock`), so two at once cannot both stay active. `deviceId` is client-supplied and not a secret: it only decides which row is the phone's current one, so the app should call `registerDevice` again on every sign-in and token rotation. Invalid `fcmToken`, `deviceId` or `platform`: `VAL-001` with `details.field`.
+}

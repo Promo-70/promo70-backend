@@ -1378,7 +1378,6 @@ type Mutation {
   createImportBatch(input: CreateImportBatchInput!): ImportBatch!
   createLot(data: LotCreateInput!): Lot!
   createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
-  createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
   createPOS(data: POSCreateInput!): POS!
   createPOSSession(data: POSSessionCreateInput!): POSSession!
   createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
@@ -1418,7 +1417,6 @@ type Mutation {
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
-  createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
   createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
   deleteCar(id: BigInt!): Car!
@@ -1431,7 +1429,6 @@ type Mutation {
   deleteEngine(id: BigInt!): Engine!
   deleteLot(id: BigInt!): Lot!
   deleteManufacturer(id: BigInt!): Manufacturer!
-  deleteNotificationLog(id: BigInt!): NotificationLog!
   deletePOS(id: BigInt!): POS!
   deletePOSSession(id: BigInt!): POSSession!
   deletePOSSessionLine(id: BigInt!): POSSessionLine!
@@ -1472,7 +1469,6 @@ type Mutation {
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
-  deleteUserDevice(id: BigInt!): UserDevice!
   deleteWarehouse(id: BigInt!): Warehouse!
   deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
 
@@ -1502,6 +1498,19 @@ type Mutation {
 
   """Signs out all sessions of the signed-in user across every device"""
   logoutAll: Boolean!
+
+  """
+  Marks all unread notifications of the signed-in staff user as read; returns count updated (PL-18)
+  """
+  markAllNotificationsRead: Int!
+
+  """
+  Marks a single notification owned by the signed-in staff user as read (PL-18)
+  """
+  markNotificationRead(
+    """Notification publicId (UUID)"""
+    id: String!
+  ): NotificationLog!
 
   """
   SENT to DELIVERED (or RECEIVED to DELIVERED for a pickup) with the date the customer received it. A credit order gets its due date
@@ -1553,6 +1562,11 @@ type Mutation {
   Creates a customer account pending email confirmation and sends a verification link
   """
   register(input: RegisterInput!): RegisterResult!
+
+  """
+  Registers or updates a staff device FCM token (upserts by fcmToken and reassigns to signed-in user, PL-18)
+  """
+  registerDevice(input: RegisterDeviceInput!): UserDevice!
 
   """
   Collects a payment for a counter order draft, VERIFIED by the cashier, at the official rate of the day. Cannot exceed the total (VAL-001 on payments). Idempotent by publicId
@@ -1673,6 +1687,11 @@ type Mutation {
   Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01). Each operation also needs the permission of its online mutation (RECEIPT: inventory.receipt.create); refused operations come back as REJECTED with their error
   """
   syncOperations(input: SyncBatchInput!): [SyncOperationResult!]!
+
+  """
+  Deactivates a staff device by deviceId so it no longer receives push notifications (PL-18)
+  """
+  unregisterDevice(deviceId: String!): Boolean!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
   updateCarModel(data: CarModelUpdateInput!, id: BigInt!): CarModel!
@@ -1688,7 +1707,6 @@ type Mutation {
   The signed-in user edits their own contact data, tax id and marketing consent. Audited
   """
   updateMyPartner(input: MyPartnerUpdateInput!): Partner!
-  updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
   updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
   updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
   updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
@@ -1737,7 +1755,6 @@ type Mutation {
   updateSystemParameter(input: UpdateSystemParameterInput!): SystemParameter!
   updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
-  updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
   updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
 
@@ -1777,6 +1794,10 @@ type NotificationLog {
 
   """public_id del registro para abrirlo desde el aviso"""
   referenceId: String
+
+  """
+  Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs
+  """
   sentAt: DateTime!
   title: String!
   user: User!
@@ -1785,57 +1806,8 @@ type NotificationLog {
   userId: BigInt!
 }
 
-input NotificationLogCreateInput {
-  body: String!
-  dataPayload: JSON
-  isRead: Boolean
-  notificationType: NotificationType!
-
-  """UUIDv7"""
-  publicId: String
-  readAt: DateTime
-
-  """Product, Purchase, StockInventoryCount, Sale"""
-  referenceEntity: String
-
-  """public_id del registro para abrirlo desde el aviso"""
-  referenceId: String
-  sentAt: DateTime
-  title: String!
-
-  """Solo personal del negocio"""
-  userId: BigInt!
-}
-
-input NotificationLogUpdateInput {
-  body: String
-  dataPayload: JSON
-  isRead: Boolean
-  notificationType: NotificationType
-  readAt: DateTime
-  referenceEntity: String
-  referenceId: String
-  sentAt: DateTime
-  title: String
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input NotificationLogWhereInput {
-  body: String
-  id: BigInt
-  isRead: Boolean
-  notificationType: NotificationType
-  publicId: String
-  readAt: DateTime
-  referenceEntity: String
-  referenceId: String
-  sentAt: DateTime
-  title: String
-  userId: BigInt
-}
-
 enum NotificationType {
+  APPROVAL_DECISION
   APPROVAL_PENDING
   STOCK_ALERT
 }
@@ -3690,6 +3662,15 @@ type Query {
   """
   myMarketingConsent: MarketingConsentStatus!
 
+  """Paginated notification inbox of the signed-in staff user (PL-18)"""
+  myNotifications(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    unreadOnly: Boolean
+  ): [NotificationLog!]!
+
   """
   One of the signed-in customer's orders with its status timeline. Someone else's answers NOT_FOUND
   """
@@ -3751,15 +3732,6 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): VehicleSearchResult!
-  notificationLog(id: BigInt!): NotificationLog
-  notificationLogs(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: NotificationLogWhereInput
-  ): [NotificationLog!]!
-  notificationLogsCount(where: NotificationLogWhereInput): Int!
 
   """An order. Someone else's answers NOT_FOUND"""
   order(publicId: String!): Sale!
@@ -4111,16 +4083,10 @@ type Query {
     where: UnitMeasureWhereInput
   ): [UnitMeasure!]!
   unitMeasuresCount(where: UnitMeasureWhereInput): Int!
-  user(id: BigInt!): User
-  userDevice(id: BigInt!): UserDevice
-  userDevices(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: UserDeviceWhereInput
-  ): [UserDevice!]!
-  userDevicesCount(where: UserDeviceWhereInput): Int!
+  """Count of unread notifications for the signed-in staff user (PL-18)"""
+  unreadNotificationsCount: Int!
+  user(id: BigInt!): User
   users(
     skip: Int
 
@@ -4329,6 +4295,23 @@ input RecordSupervisedPracticeInput {
   """APPROVED or NEEDS_REINFORCEMENT"""
   result: String!
   traineeUserId: BigInt!
+}
+
+"""
+Registers or reassigns a staff mobile/web device FCM token for push notifications (PL-18 RT-06)
+"""
+input RegisterDeviceInput {
+  """Optional application version string (up to 30 chars)"""
+  appVersion: String
+
+  """Stable device identifier (up to 100 chars)"""
+  deviceId: String
+
+  """Firebase Cloud Messaging registration token (UNIQUE)"""
+  fcmToken: String
+
+  """Device platform: ANDROID, IOS, or WEB"""
+  platform: DevicePlatform
 }
 
 """Public sign-up of a customer account"""
@@ -5470,7 +5453,6 @@ type User {
   importBatchesAsApprovedBy(skip: Int, take: Int): [ImportBatch!]!
   importBatchesAsUploadedBy(skip: Int, take: Int): [ImportBatch!]!
   isActive: Boolean!
-  notificationLogs(skip: Int, take: Int): [NotificationLog!]!
   partner: Partner
 
   """
@@ -5511,7 +5493,6 @@ type User {
   technicalSourcesAsPublishedBy(skip: Int, take: Int): [TechnicalSource!]!
   technicalSourcesAsUploadedBy(skip: Int, take: Int): [TechnicalSource!]!
   updatedAt: DateTime!
-  userDevices(skip: Int, take: Int): [UserDevice!]!
   userRolesAsAssignedBy(skip: Int, take: Int): [UserRole!]!
   userRolesAsUser(skip: Int, take: Int): [UserRole!]!
   username: String!
@@ -5538,49 +5519,6 @@ type UserDevice {
   publicId: String!
   user: User!
   userId: BigInt!
-}
-
-input UserDeviceCreateInput {
-  appVersion: String
-
-  """Vinculable con SyncQueueLog"""
-  deviceId: String!
-
-  """Token de registro de Firebase Cloud Messaging"""
-  fcmToken: String!
-
-  """false si FCM informa token inválido"""
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform!
-
-  """UUIDv7"""
-  publicId: String
-  userId: BigInt!
-}
-
-input UserDeviceUpdateInput {
-  appVersion: String
-  deviceId: String
-  fcmToken: String
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input UserDeviceWhereInput {
-  appVersion: String
-  createdAt: DateTime
-  deviceId: String
-  fcmToken: String
-  id: BigInt
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform
-  publicId: String
-  userId: BigInt
 }
 
 type UserRole {

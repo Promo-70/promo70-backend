@@ -1,5 +1,7 @@
 allowBuilds:
   '@apollo/protobufjs': true
+  '@firebase/util': false
   '@prisma/engines': true
   esbuild: true
   prisma: true
+  protobufjs: false

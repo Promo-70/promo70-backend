@@ -189,6 +189,7 @@ Enum DevicePlatform {
 Enum NotificationType {
   STOCK_ALERT
   APPROVAL_PENDING
+  APPROVAL_DECISION [note: 'Aprobación o rechazo comunicado a quien originó la solicitud']
 }
 
 Enum AssistantQueryStatus {
@@ -376,8 +377,12 @@ Table NotificationLog {
   reference_id uuid [note: 'public_id del registro para abrirlo desde el aviso']
   data_payload jsonb
   is_read bool [not null, default: false]
-  sent_at timestamptz [not null, default: `now()`]
+  sent_at timestamptz [not null, default: `now()`, note: 'Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs']
   read_at timestamptz
+
+  indexes {
+    (user_id, is_read, sent_at) [name: 'notification_log_inbox_idx', note: 'Contador de no leídos y bandeja con unreadOnly: con is_read fijo, PostgreSQL lo recorre hacia atrás para ORDER BY sent_at DESC. La bandeja completa (sin filtrar is_read) usa user_id pero ordena las filas del usuario; si se vuelve lenta, agregar un índice en (user_id, sent_at)']
+  }
 }
 
 Table SyncQueueLog {

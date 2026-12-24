@@ -185,5 +185,8 @@
     "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
     "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
     "operationForbidden": "You do not have permission to perform this offline operation."
+  },
+  "notifications": {
+    "staffOnly": "Only business staff with an active role can register devices or view notifications."
   }
 }
