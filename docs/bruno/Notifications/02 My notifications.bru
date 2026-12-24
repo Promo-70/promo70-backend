@@ -38,3 +38,9 @@ body:graphql:vars {
     "take": 20
   }
 }
+
+docs {
+  # myNotifications(unreadOnly, skip, take)
+
+  Inbox of the signed-in staff user, newest first (`sentAt DESC`). `sentAt` is when the notice entered the inbox, together with the operation that raised it; the FCM push leaves after the commit. `notificationType`: `STOCK_ALERT`, `APPROVAL_PENDING` or `APPROVAL_DECISION` (approval or rejection sent to whoever raised the request). `referenceEntity` + `referenceId` (a UUID, or null) open the related record. A customer gets `FORBIDDEN`.
+}

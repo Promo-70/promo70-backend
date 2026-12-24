@@ -89,6 +89,7 @@ describe(
           return {
             invalidTokens,
             retryableTokens: [],
+            failedTokens: [],
             sentCount: tokens.length - invalidTokens.length,
           };
         },
@@ -275,6 +276,67 @@ describe(
       });
       expect(mgrPermLogs).toBe(1);
       expect(selPermLogs).toBe(0);
+    });
+
+    it('keeps one active token per device: rotation and a new owner deactivate the previous row', async () => {
+      const deviceId = `dev-shared-${s}`;
+      const register = (fcmToken: string, bearer: string) =>
+        gql(
+          `mutation($input: RegisterDeviceInput!) {
+            registerDevice(input: $input) { publicId isActive }
+          }`,
+          { input: { fcmToken, deviceId, platform: 'ANDROID' } },
+          bearer,
+        ).expect(200);
+
+      const first = await register(`fcm-rot-1-${s}`, managerToken);
+      expect(first.body.errors).toBeUndefined();
+      await register(`fcm-rot-2-${s}`, managerToken);
+      // The seller signs in on the same phone
+      await register(`fcm-rot-3-${s}`, sellerToken);
+
+      const rows = await prisma.userDevice.findMany({
+        where: { deviceId },
+        select: { fcmToken: true, userId: true, isActive: true },
+      });
+      const active = rows.filter((r) => r.isActive);
+      expect(rows).toHaveLength(3);
+      expect(active).toEqual([
+        { fcmToken: `fcm-rot-3-${s}`, userId: sellerId, isActive: true },
+      ]);
+    });
+
+    it('does not expose other users devices or notices through User (rbac.manage holders included)', async () => {
+      const res = await gql(
+        `{ users(take: 1) { id userDevices { fcmToken } notificationLogs { title } } }`,
+        {},
+        managerToken,
+      );
+      expect(res.body.errors?.[0]?.extensions?.code).toBe(
+        'GRAPHQL_VALIDATION_FAILED',
+      );
+    });
+
+    it('keeps a referenceId that is not a UUID out of the row without failing the transaction', async () => {
+      const marker = `nt-ref-${s}`;
+      const result = await transactions.run(async (tx) => {
+        const logs = await notifications.notify(
+          {
+            userIds: [managerId],
+            type: 'STOCK_ALERT',
+            referenceEntity: 'Product',
+            referenceId: 'not-a-uuid',
+            title: marker,
+          },
+          tx,
+        );
+        return logs.length;
+      });
+      expect(result).toBe(1);
+      const row = await prisma.notificationLog.findFirstOrThrow({
+        where: { userId: managerId, title: marker },
+      });
+      expect(row.referenceId).toBeNull();
     });
   },
 );

@@ -25,7 +25,7 @@ export class NotificationsResolver {
     input: RegisterDeviceInput,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.registerDevice(user.id, input);
+    return this.service.registerDevice(user, input);
   }
 
   @Mutation(() => Boolean, {
@@ -36,7 +36,7 @@ export class NotificationsResolver {
     @Args('deviceId', { type: () => String }) deviceId: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.unregisterDevice(user.id, deviceId);
+    return this.service.unregisterDevice(user, deviceId);
   }
 
   @Query(() => [NotificationLog], {
@@ -50,7 +50,7 @@ export class NotificationsResolver {
     @Args('skip', SKIP) skip?: number,
     @Args('take', TAKE) take?: number,
   ) {
-    return this.service.myNotifications(user.id, unreadOnly, skip, take);
+    return this.service.myNotifications(user, unreadOnly, skip, take);
   }
 
   @Query(() => Int, {
@@ -58,7 +58,7 @@ export class NotificationsResolver {
       'Count of unread notifications for the signed-in staff user (PL-18)',
   })
   unreadNotificationsCount(@CurrentUser() user: AuthUser) {
-    return this.service.unreadNotificationsCount(user.id);
+    return this.service.unreadNotificationsCount(user);
   }
 
   @Mutation(() => NotificationLog, {
@@ -73,7 +73,7 @@ export class NotificationsResolver {
     id: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.markNotificationRead(user.id, id);
+    return this.service.markNotificationRead(user, id);
   }
 
   @Mutation(() => Int, {
@@ -81,6 +81,6 @@ export class NotificationsResolver {
       'Marks all unread notifications of the signed-in staff user as read; returns count updated (PL-18)',
   })
   markAllNotificationsRead(@CurrentUser() user: AuthUser) {
-    return this.service.markAllNotificationsRead(user.id);
+    return this.service.markAllNotificationsRead(user);
   }
 }

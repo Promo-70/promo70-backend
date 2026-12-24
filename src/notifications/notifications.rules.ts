@@ -9,12 +9,54 @@ const UUID_RE =
 
 const VALID_PLATFORMS = new Set<DevicePlatform>(['ANDROID', 'IOS', 'WEB']);
 
-const INVALID_FCM_CODES = new Set([
+/**
+ * FCM error codes (firebase-admin `MessagingErrorCode`, reported as `messaging/<code>`) that mean the
+ * registration token will never work again: the device is deactivated (RT-05).
+ */
+const INVALID_TOKEN_CODES = new Set([
   'registration-token-not-registered',
   'invalid-registration-token',
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
+  'installation-id-not-registered',
 ]);
+
+/**
+ * Credentials of the Firebase project or of APNs are wrong: retrying cannot help, ops must act.
+ * firebase-admin also maps FCM's per-token `SENDER_ID_MISMATCH` to `mismatched-credential`; pass the
+ * raw FCM code to `classifyFcmError` to tell it apart (`SENDER_MISMATCH`).
+ */
+const CREDENTIAL_CODES = new Set([
+  'third-party-auth-error',
+  'mismatched-credential',
+  'authentication-error',
+]);
+
+/** The message itself is rejected: sending it again would fail the same way. */
+const PERMANENT_CODES = new Set([
+  'invalid-argument',
+  'invalid-recipient',
+  'invalid-payload',
+  'invalid-data-payload-key',
+  'payload-size-limit-exceeded',
+  'invalid-options',
+  'invalid-package-name',
+]);
+
+/** What to do with one token after FCM rejected it. */
+export type FcmErrorKind =
+  /** The token is dead: deactivate the device and do not retry. */
+  | 'INVALID_TOKEN'
+  /** Firebase/APNs credentials are wrong: do not retry, log an error. */
+  | 'CREDENTIALS'
+  /**
+   * FCM `SENDER_ID_MISMATCH`: the token was issued for another Firebase project. Not retried. It is
+   * the token's fault only if these credentials can send at all (a wrong service account makes every
+   * token mismatch), so the gateway decides whether to deactivate it.
+   */
+  | 'SENDER_MISMATCH'
+  /** The message was rejected: do not retry. */
+  | 'PERMANENT'
+  /** Network, 5xx, quota: retry with backoff. */
+  | 'RETRYABLE';
 
 export interface NotificationTemplateInput {
   type: NotificationType;
@@ -32,12 +74,47 @@ export interface NotificationTemplateOutput {
   dataPayload: Record<string, string | number | boolean | null>;
 }
 
+function fcmCode(code: string | null | undefined): string {
+  return (code ?? '').trim().toLowerCase().replace(/^messaging\//, '');
+}
+
 /**
  * Returns true for permanent FCM registration token errors that must deactivate `UserDevice` (RT-05).
  */
-export function isInvalidFcmTokenError(code: string | null | undefined): boolean {
-  if (!code) return false;
-  return INVALID_FCM_CODES.has(code.trim().toLowerCase());
+export function isInvalidFcmTokenError(
+  code: string | null | undefined,
+): boolean {
+  return INVALID_TOKEN_CODES.has(fcmCode(code));
+}
+
+/**
+ * Classifies an FCM send error for one token (RT-05). `invalid-argument` is what FCM v1 answers for a
+ * malformed registration token, but also for other invalid fields: it deactivates the device only
+ * when the message is about the token, otherwise it is a permanent failure of the message.
+ */
+export function classifyFcmError(
+  code: string | null | undefined,
+  message?: string | null,
+  /** Raw FCM v1 `FcmError.errorCode` from the response details, when known (e.g. `SENDER_ID_MISMATCH`). */
+  fcmErrorCode?: string | null,
+): FcmErrorKind {
+  const clean = fcmCode(code);
+  if (INVALID_TOKEN_CODES.has(clean)) return 'INVALID_TOKEN';
+  if (
+    clean === 'mismatched-credential' &&
+    fcmErrorCode?.trim().toUpperCase() === 'SENDER_ID_MISMATCH'
+  )
+    return 'SENDER_MISMATCH';
+  if (CREDENTIAL_CODES.has(clean)) return 'CREDENTIALS';
+  if (clean === 'invalid-argument' && /registration token|\btoken\b/i.test(message ?? ''))
+    return 'INVALID_TOKEN';
+  if (PERMANENT_CODES.has(clean)) return 'PERMANENT';
+  return 'RETRYABLE';
+}
+
+/** True when `raw` is a UUID, the type of `NotificationLog.reference_id`. */
+export function isUuid(raw: string | null | undefined): boolean {
+  return typeof raw === 'string' && UUID_RE.test(raw.trim());
 }
 
 /**
@@ -68,6 +145,16 @@ export function buildNotificationContent(
     case 'APPROVAL_PENDING': {
       defaultTitle = approvalTitleFor(entity);
       defaultBody = approvalBodyFor(entity, meta);
+      break;
+    }
+    case 'APPROVAL_DECISION': {
+      const approved = meta.decision === 'APPROVED';
+      const refLabel =
+        typeof meta.orderNumber === 'string' && meta.orderNumber.trim()
+          ? ` ${meta.orderNumber.trim()}`
+          : '';
+      defaultTitle = approved ? 'Solicitud aprobada' : 'Solicitud rechazada';
+      defaultBody = `Tu solicitud${refLabel} fue ${approved ? 'aprobada' : 'rechazada'}.`;
       break;
     }
   }

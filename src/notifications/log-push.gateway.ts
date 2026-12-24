@@ -20,6 +20,7 @@ export class LogPushGateway implements PushGateway {
     return {
       invalidTokens: [],
       retryableTokens: [],
+      failedTokens: [],
       sentCount: tokens.length,
     };
   }

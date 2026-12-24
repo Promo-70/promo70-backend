@@ -1794,6 +1794,10 @@ type NotificationLog {
 
   """public_id del registro para abrirlo desde el aviso"""
   referenceId: String
+
+  """
+  Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs
+  """
   sentAt: DateTime!
   title: String!
   user: User!
@@ -1803,6 +1807,7 @@ type NotificationLog {
 }
 
 enum NotificationType {
+  APPROVAL_DECISION
   APPROVAL_PENDING
   STOCK_ALERT
 }
@@ -5448,7 +5453,6 @@ type User {
   importBatchesAsApprovedBy(skip: Int, take: Int): [ImportBatch!]!
   importBatchesAsUploadedBy(skip: Int, take: Int): [ImportBatch!]!
   isActive: Boolean!
-  notificationLogs(skip: Int, take: Int): [NotificationLog!]!
   partner: Partner
 
   """
@@ -5489,7 +5493,6 @@ type User {
   technicalSourcesAsPublishedBy(skip: Int, take: Int): [TechnicalSource!]!
   technicalSourcesAsUploadedBy(skip: Int, take: Int): [TechnicalSource!]!
   updatedAt: DateTime!
-  userDevices(skip: Int, take: Int): [UserDevice!]!
   userRolesAsAssignedBy(skip: Int, take: Int): [UserRole!]!
   userRolesAsUser(skip: Int, take: Int): [UserRole!]!
   username: String!

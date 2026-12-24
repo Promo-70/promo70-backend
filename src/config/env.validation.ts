@@ -332,6 +332,8 @@ export function validateNotifications(
       'FIREBASE_SERVICE_ACCOUNT_JSON (or FIREBASE_SERVICE_ACCOUNT_PATH) is required when NODE_ENV=production.',
     );
   }
+  // Fails at boot with a message that never repeats the credential (it holds the private key).
+  if (json) parseFirebaseServiceAccount(json, 'FIREBASE_SERVICE_ACCOUNT_JSON');
   return {
     ...(json ? { FIREBASE_SERVICE_ACCOUNT_JSON: json } : {}),
     ...(path ? { FIREBASE_SERVICE_ACCOUNT_PATH: path } : {}),
@@ -341,4 +343,45 @@ export function validateNotifications(
       DEFAULT_NOTIFICATIONS_SEND_RETRIES,
     ),
   };
+}
+
+/** The fields of a Firebase service account that `cert()` needs (PL-18 RT-02). */
+export interface FirebaseServiceAccount {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+/**
+ * Parses a Firebase service account given as plain JSON or base64-encoded JSON. Error messages name
+ * the variable only: the content holds the private key and must never reach the logs.
+ */
+export function parseFirebaseServiceAccount(value: string, name: string): FirebaseServiceAccount {
+  const trimmed = value.trim();
+  let text = trimmed;
+  if (!trimmed.startsWith('{')) {
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed.replace(/\s+/g, ''))) {
+      throw new Error(`${name} must be the service account JSON, plain or base64-encoded.`);
+    }
+    text = Buffer.from(trimmed, 'base64').toString('utf8');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${name} must be the service account JSON, plain or base64-encoded.`);
+  }
+  const field = (key: string): string => {
+    const v = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>)[key] : undefined;
+    return typeof v === 'string' ? v.trim() : '';
+  };
+  const account = {
+    projectId: field('project_id'),
+    clientEmail: field('client_email'),
+    privateKey: field('private_key'),
+  };
+  if (!account.projectId || !account.clientEmail || !account.privateKey) {
+    throw new Error(`${name} must contain project_id, client_email and private_key.`);
+  }
+  return account;
 }

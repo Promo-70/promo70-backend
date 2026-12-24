@@ -10,6 +10,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 /** Transaction client the services receive inside `TransactionService.run()`. */
 export type Tx = Prisma.TransactionClient;
 
+/** Work to do once the transaction committed (e.g. a push notification), never inside it. */
+export type AfterCommitHook = () => void | Promise<void>;
+
 export interface TransactionOptions {
   /** Extra attempts after a write conflict or deadlock. Default TRANSACTION_MAX_RETRIES (3). */
   retries?: number;
@@ -44,10 +47,7 @@ export class TransactionService {
   private readonly logger = new Logger(TransactionService.name);
   private readonly maxRetries: number;
   private readonly timeoutMs: number;
-  private readonly afterCommitHooks = new WeakMap<
-    Tx,
-    Array<() => void | Promise<void>>
-  >();
+  private readonly afterCommitHooks = new WeakMap<Tx, AfterCommitHook[]>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -74,14 +74,18 @@ export class TransactionService {
    * Registers a callback to run only after `tx` commits (PL-18 RT-04).
    * If the transaction rolls back or retries, callbacks from the aborted attempt are discarded.
    * Callback failures are logged and never turn a committed transaction into an error.
+   * A `tx` that does not come from `run()` cannot be tracked: the callback is then scheduled
+   * on the next tick (with a warning), so prefer passing the `tx` of `run()`.
    */
-  afterCommit(tx: Tx, fn: () => void | Promise<void>): void {
+  afterCommit(tx: Tx, fn: AfterCommitHook): void {
     const list = this.afterCommitHooks.get(tx);
     if (list) {
       list.push(fn);
       return;
     }
-    // Outside a tracked TransactionService.run() (e.g. a standalone mock tx): run asynchronously.
+    this.logger.warn(
+      'afterCommit called with a transaction not started by TransactionService.run(); running it now',
+    );
     this.runAfterCommit([fn]);
   }
 
@@ -98,10 +102,10 @@ export class TransactionService {
     };
 
     for (let attempt = 0; ; attempt++) {
-      let hooks: Array<() => void | Promise<void>> = [];
+      // Hooks of this attempt only: a rolled-back or retried attempt drops its own list.
+      const hooks: AfterCommitHook[] = [];
       try {
         const result = await this.prisma.$transaction(async (tx) => {
-          hooks = [];
           this.afterCommitHooks.set(tx, hooks);
           try {
             return await fn(tx);
@@ -109,12 +113,11 @@ export class TransactionService {
             this.afterCommitHooks.delete(tx);
           }
         }, transactionOptions);
-        if (hooks.length > 0) {
-          this.runAfterCommit(hooks);
-        }
+        // $transaction resolved: the commit succeeded.
+        if (hooks.length > 0) this.runAfterCommit(hooks);
         return result;
       } catch (error) {
-        hooks = [];
+        hooks.length = 0;
         if (error instanceof GraphQLError) throw error;
         if (!isRetryable(error)) throw toGraphQLError(error);
         if (attempt >= retries) {
@@ -130,7 +133,7 @@ export class TransactionService {
     }
   }
 
-  private runAfterCommit(hooks: Array<() => void | Promise<void>>): void {
+  private runAfterCommit(hooks: AfterCommitHook[]): void {
     for (const hook of hooks) {
       void Promise.resolve()
         .then(() => hook())

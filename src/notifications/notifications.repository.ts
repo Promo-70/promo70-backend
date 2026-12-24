@@ -30,12 +30,13 @@ export interface NewNotificationLog {
 }
 
 export interface NotificationsRepository {
-  /** True when user is active and holds at least one active role (RF-05). */
-  isStaffUser(userId: bigint): Promise<boolean>;
   /** Filters explicit userIds down to active staff with at least one active role (RF-05). */
-  filterActiveStaffIds(userIds: bigint[]): Promise<bigint[]>;
-  /** Upserts by unique `fcmToken`, reassigning ownership to `userId` and marking active (RT-06). */
-  upsertDevice(data: UpsertDeviceData): Promise<UserDevice>;
+  filterActiveStaffIds(userIds: bigint[], tx?: Tx): Promise<bigint[]>;
+  /**
+   * Upserts by unique `fcmToken`, reassigning ownership to `userId` and marking active (RT-06), and
+   * deactivates the other active tokens of the same `deviceId` (token rotation, new owner).
+   */
+  upsertDevice(data: UpsertDeviceData, tx: Tx): Promise<UserDevice>;
   /** Deactivates the user's device matching `deviceId`. Returns true if any row was updated. */
   deactivateDevice(
     userId: bigint,
@@ -46,6 +47,12 @@ export interface NotificationsRepository {
   deactivateDevicesByTokens(tokens: string[]): Promise<number>;
   /** Returns active FCM tokens grouped by `userId`. */
   findActiveTokensByUserIds(userIds: bigint[]): Promise<Map<bigint, string[]>>;
+  /**
+   * Runs `fn` inside a savepoint of `tx`: if it fails, only its writes are undone and the error is
+   * rethrown, leaving the caller's transaction usable (PostgreSQL rejects every later statement of
+   * a transaction whose statement failed).
+   */
+  inSavepoint<T>(tx: Tx, fn: () => Promise<T>): Promise<T>;
   /** Inserts one NotificationLog per recipient, inside `tx` when provided (RT-04). */
   createLogs(
     logs: NewNotificationLog[],

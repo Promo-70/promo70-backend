@@ -15,20 +15,9 @@ import type {
 export class PrismaNotificationsRepository implements NotificationsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async isStaffUser(userId: bigint): Promise<boolean> {
-    const count = await this.prisma.userRole.count({
-      where: {
-        userId,
-        user: { isActive: true },
-        role: { isActive: true },
-      },
-    });
-    return count > 0;
-  }
-
-  async filterActiveStaffIds(userIds: bigint[]): Promise<bigint[]> {
+  async filterActiveStaffIds(userIds: bigint[], tx?: Tx): Promise<bigint[]> {
     if (userIds.length === 0) return [];
-    const rows = await this.prisma.userRole.findMany({
+    const rows = await (tx ?? this.prisma).userRole.findMany({
       where: {
         userId: { in: userIds },
         user: { isActive: true },
@@ -40,8 +29,22 @@ export class PrismaNotificationsRepository implements NotificationsRepository {
     return rows.map((r) => r.userId);
   }
 
-  upsertDevice(data: UpsertDeviceData): Promise<UserDevice> {
-    return this.prisma.userDevice.upsert({
+  async upsertDevice(data: UpsertDeviceData, tx: Tx): Promise<UserDevice> {
+    // One active token per physical device: a rotated token or another user signing in on the same
+    // phone leaves the previous row inactive, so pushes are neither duplicated nor misdelivered.
+    // The lock serializes registrations on one deviceId: under READ COMMITTED two concurrent ones
+    // would each miss the other's new row and both stay active. deviceId is client-supplied and not
+    // a secret (see docs/notificaciones.md): it only decides which row is the device's current one.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`user_device:${data.deviceId}`}, 0))`;
+    await tx.userDevice.updateMany({
+      where: {
+        deviceId: data.deviceId,
+        isActive: true,
+        fcmToken: { not: data.fcmToken },
+      },
+      data: { isActive: false, lastActiveAt: data.now },
+    });
+    return tx.userDevice.upsert({
       where: { fcmToken: data.fcmToken },
       create: {
         userId: data.userId,
@@ -106,26 +109,30 @@ export class PrismaNotificationsRepository implements NotificationsRepository {
     tx?: Tx,
   ): Promise<NotificationLog[]> {
     if (logs.length === 0) return [];
-    const client = tx ?? this.prisma;
-    const created: NotificationLog[] = [];
-    for (const log of logs) {
-      created.push(
-        await client.notificationLog.create({
-          data: {
-            userId: log.userId,
-            notificationType: log.notificationType,
-            title: log.title,
-            body: log.body,
-            referenceEntity: log.referenceEntity,
-            referenceId: log.referenceId,
-            dataPayload: log.dataPayload,
-            isRead: false,
-            sentAt: log.sentAt,
-          },
-        }),
-      );
+    const data = logs.map((log) => ({
+      userId: log.userId,
+      notificationType: log.notificationType,
+      title: log.title,
+      body: log.body,
+      referenceEntity: log.referenceEntity,
+      referenceId: log.referenceId,
+      dataPayload: log.dataPayload,
+      isRead: false,
+      sentAt: log.sentAt,
+    }));
+    return (tx ?? this.prisma).notificationLog.createManyAndReturn({ data });
+  }
+
+  async inSavepoint<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
+    await tx.$executeRaw`SAVEPOINT notifications`;
+    try {
+      const result = await fn();
+      await tx.$executeRaw`RELEASE SAVEPOINT notifications`;
+      return result;
+    } catch (error) {
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT notifications`;
+      throw error;
     }
-    return created;
   }
 
   listForUser(

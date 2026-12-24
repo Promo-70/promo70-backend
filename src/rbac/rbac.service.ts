@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../auth/auth.repository.js';
+import type { Tx } from '../common/transaction.js';
 import { DEFAULT_RBAC_CACHE_TTL } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type CacheStamp, PERMISSION_CACHE, type PermissionCache } from './cache/permission-cache.interface.js';
@@ -112,10 +113,11 @@ export class RbacService {
 
   /**
    * Resolves all active staff user IDs whose active roles grant `permission` (wildcards expanded,
-   * PL-18 RT-03). Customers without roles are never returned.
+   * PL-18 RT-03). Customers without roles are never returned. With `tx`, it reads on the caller's
+   * transaction connection instead of taking another one from the pool.
    */
-  async findUserIdsByPermission(permission: string): Promise<bigint[]> {
-    const rows = await this.prisma.userRole.findMany({
+  async findUserIdsByPermission(permission: string, tx?: Tx): Promise<bigint[]> {
+    const rows = await (tx ?? this.prisma).userRole.findMany({
       where: { user: { isActive: true }, role: { isActive: true } },
       select: {
         userId: true,

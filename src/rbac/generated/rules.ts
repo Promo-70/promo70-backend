@@ -155,8 +155,6 @@ export const GENERATED_FIELD_RULES: RuleMap = {
   "User.auditLogs": [P.security.auditLog.read],
   "User.importBatchesAsUploadedBy": [P.security.importBatch.read],
   "User.importBatchesAsApprovedBy": [P.security.importBatch.read],
-  "User.userDevices": ["rbac.manage"],
-  "User.notificationLogs": ["rbac.manage"],
   "User.syncQueueLogsAsUser": [P.security.syncQueueLog.read],
   "User.syncQueueLogsAsReviewedBy": [P.security.syncQueueLog.read],
   "User.rates": [P.finance.rate.read],

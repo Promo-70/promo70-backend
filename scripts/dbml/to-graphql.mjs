@@ -56,9 +56,10 @@ const OWN_READ_PERMISSION = {
   PromotionLine: 'promotions.promotion.read',
   StockInventoryCount: 'inventory.count.read',
   StockInventoryCountLine: 'inventory.count.read',
-  UserDevice: 'rbac.manage',
-  NotificationLog: 'rbac.manage',
 };
+// Inverse lists not exposed in GraphQL: they would hand out other users' data (FCM tokens and
+// inbox notices, PL-18). Each user reads their own through the module (myNotifications).
+const HIDDEN_BACK_RELATIONS = new Set(['User.userDevices', 'User.notificationLogs']);
 // Sensitive read fields exposed as nullable in GraphQL so unauthorized callers receive `null`
 // (RF-04) while keeping the underlying database column NOT NULL.
 const SENSITIVE_NULLABLE_FIELDS = new Set([
@@ -264,7 +265,7 @@ for (const t of model.tables) {
   const del = delegateOf(t.name);
   const touch = t.fields.some((f) => f.name === 'updated_at');
   const outgoing = relations.filter((r) => r.fromTable === t.name);
-  const incoming = relations.filter((r) => r.toTable === t.name);
+  const incoming = relations.filter((r) => r.toTable === t.name && !HIDDEN_BACK_RELATIONS.has(`${t.name}.${r.back}`));
   const related = [...new Set([t.name, ...outgoing.map((r) => r.toTable), ...incoming.map((r) => r.fromTable)])];
   const propOf = (table, col) => model.tables.find((x) => x.name === table).fields.find((f) => f.name === col).prop;
 

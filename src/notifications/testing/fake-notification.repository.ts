@@ -10,6 +10,14 @@ import type {
   UpsertDeviceData,
 } from '../notifications.repository.js';
 
+/**
+ * A fake transaction: notices created with it stay staged until `commit()`, as rows written in a
+ * real transaction are invisible (and lost on rollback) until it commits.
+ */
+export class FakeNotificationTx {
+  readonly staged: NotificationLog[] = [];
+}
+
 /** In-memory NotificationsRepository for PL-18 unit tests. */
 export class FakeNotificationRepository implements NotificationsRepository {
   private deviceSeq = 1n;
@@ -22,15 +30,30 @@ export class FakeNotificationRepository implements NotificationsRepository {
     this.staffUserIds.add(userId);
   }
 
-  async isStaffUser(userId: bigint): Promise<boolean> {
-    return this.staffUserIds.has(userId);
-  }
-
-  async filterActiveStaffIds(userIds: bigint[]): Promise<bigint[]> {
+  async filterActiveStaffIds(
+    userIds: bigint[],
+    _tx?: unknown,
+  ): Promise<bigint[]> {
     return [...new Set(userIds)].filter((id) => this.staffUserIds.has(id));
   }
 
-  async upsertDevice(data: UpsertDeviceData): Promise<UserDevice> {
+  async upsertDevice(
+    data: UpsertDeviceData,
+    _tx?: unknown,
+  ): Promise<UserDevice> {
+    for (const [token, dev] of this.devices.entries()) {
+      if (
+        dev.deviceId === data.deviceId &&
+        dev.isActive &&
+        token !== data.fcmToken
+      ) {
+        this.devices.set(token, {
+          ...dev,
+          isActive: false,
+          lastActiveAt: data.now,
+        });
+      }
+    }
     const existing = this.devices.get(data.fcmToken);
     if (existing) {
       const updated: UserDevice = {
@@ -107,7 +130,26 @@ export class FakeNotificationRepository implements NotificationsRepository {
     return map;
   }
 
-  async createLogs(logs: NewNotificationLog[]): Promise<NotificationLog[]> {
+  /** Undoes the notices staged by `fn` in `tx` when it fails, as a savepoint would. */
+  async inSavepoint<T>(tx: unknown, fn: () => Promise<T>): Promise<T> {
+    const staged = tx instanceof FakeNotificationTx ? tx.staged.length : 0;
+    try {
+      return await fn();
+    } catch (error) {
+      if (tx instanceof FakeNotificationTx) tx.staged.length = staged;
+      throw error;
+    }
+  }
+
+  /** Makes the notices staged in `tx` visible, as a commit would. */
+  commit(tx: FakeNotificationTx): void {
+    for (const row of tx.staged.splice(0)) this.logs.set(row.publicId, row);
+  }
+
+  async createLogs(
+    logs: NewNotificationLog[],
+    tx?: unknown,
+  ): Promise<NotificationLog[]> {
     const created: NotificationLog[] = [];
     for (const log of logs) {
       const row: NotificationLog = {
@@ -124,7 +166,8 @@ export class FakeNotificationRepository implements NotificationsRepository {
         sentAt: log.sentAt,
         readAt: null,
       };
-      this.logs.set(row.publicId, row);
+      if (tx instanceof FakeNotificationTx) tx.staged.push(row);
+      else this.logs.set(row.publicId, row);
       created.push(row);
     }
     return created;

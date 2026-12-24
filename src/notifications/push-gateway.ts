@@ -12,6 +12,11 @@ export interface PushSendResult {
   invalidTokens: string[];
   /** FCM tokens that failed due to transient errors (network/5xx); caller may retry (RT-05). */
   retryableTokens: string[];
+  /**
+   * FCM tokens that failed permanently without being invalid (rejected message, wrong Firebase or
+   * APNs credentials): not retried and the device stays active.
+   */
+  failedTokens: string[];
   /** Number of devices that accepted the message. */
   sentCount: number;
 }
