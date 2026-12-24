@@ -85,7 +85,8 @@ describe('AfterSalesService (SC-01)', () => {
     const first = await service.openWarrantyClaim(input, customer1);
     expect(first.status).toBe('UNDER_REVIEW');
     expect(first.claimedQty.toFixed(3)).toBe('2.000');
-    expect(repo.lockedSaleLineIds).toContain(100n);
+    // The Sale first (as its annulment, GC-10), then the SaleLine
+    expect(repo.locks.slice(0, 2)).toEqual(['Sale:50', 'SaleLine:100']);
     expect(audits).toHaveLength(1);
 
     const retry = await service.openWarrantyClaim(input, customer1);
@@ -106,7 +107,62 @@ describe('AfterSalesService (SC-01)', () => {
     ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
   });
 
-  it('rejects foreign sale with FORBIDDEN, cancelled sale and out-of-coverage with CONFLICT', async () => {
+  it('reads the sale status after locking the sale: an annulment that won the lock blocks the claim', async () => {
+    const { service, repo } = makeService();
+    // The annulment committed while this request waited for the Sale lock.
+    repo.onLockSale = () => {
+      repo.saleLines.set(lineUuid, {
+        ...repo.saleLines.get(lineUuid)!,
+        saleStatus: 'CANCELLED',
+      });
+    };
+    await expect(
+      service.openWarrantyClaim(
+        {
+          publicId: claimUuid1,
+          saleLinePublicId: lineUuid,
+          claimedQty: '1',
+          reason: 'Carrera con la anulación',
+        },
+        customer1,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'saleLine' } },
+    });
+    expect(repo.claims.size).toBe(0);
+  });
+
+  it("someone else's claim answers NOT_FOUND; staff with aftersales.claim.read sees it", async () => {
+    const { service } = makeService();
+    const claim = await service.openWarrantyClaim(
+      {
+        publicId: claimUuid1,
+        saleLinePublicId: lineUuid,
+        claimedQty: '1',
+        reason: 'Pieza con defecto de fábrica',
+      },
+      customer1,
+    );
+    expect((await service.warrantyClaim(claimUuid1, customer1)).id).toBe(
+      claim.id,
+    );
+    await expect(
+      service.warrantyClaim(claimUuid1, customer2),
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    await expect(
+      service.warrantyClaim(claimUuid2, customer1),
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    expect(
+      (
+        await service.warrantyClaim(claimUuid1, {
+          ...customer2,
+          canReadAny: true,
+        })
+      ).id,
+    ).toBe(claim.id);
+  });
+
+  it('rejects foreign sale with NOT_FOUND, cancelled sale and out-of-coverage with CONFLICT', async () => {
     const { service } = makeService();
 
     await expect(
@@ -119,7 +175,7 @@ describe('AfterSalesService (SC-01)', () => {
         },
         customer2,
       ),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
 
     await expect(
       service.openWarrantyClaim(

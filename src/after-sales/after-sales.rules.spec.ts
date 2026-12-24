@@ -57,6 +57,7 @@ describe('after-sales.rules (SC-01 & SC-02)', () => {
     ];
     const allowed = new Set([
       'UNDER_REVIEW->IN_CUSTODY',
+      'UNDER_REVIEW->REJECTED',
       'IN_CUSTODY->APPROVED',
       'IN_CUSTODY->REJECTED',
       'APPROVED->RESOLVED',

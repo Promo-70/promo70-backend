@@ -249,7 +249,12 @@ export class ReceivingService {
     );
   }
 
-  /** Runs return receipt inside a caller-managed transaction (used by after-sales SC-02). */
+  /**
+   * Runs return receipt inside a caller-managed transaction (used by after-sales SC-02). Whichever
+   * mutation brings the units back (this one, SE-07, or receiveWarrantyItem, SC-02), the claim moves
+   * UNDER_REVIEW -> IN_CUSTODY once every claimed unit has been received (see syncClaimCustody); a
+   * partial receipt leaves it UNDER_REVIEW until the rest arrives.
+   */
   async receiveReturnInTx(
     tx: Tx,
     input: ReceiveReturn,
@@ -333,13 +338,57 @@ export class ReceivingService {
       );
       return picking;
     };
-    if (!input.publicId) return create();
-    return idempotent(input.publicId, {
-      find: () => this.repo.findPickingByPublicId(input.publicId!, tx),
-      create,
-      same: (p) =>
-        p.pickingType === 'INCOMING_RETURN' && p.warrantyClaimId === found.id,
-    });
+    const picking = !input.publicId
+      ? await create()
+      : await idempotent(input.publicId, {
+          find: () => this.repo.findPickingByPublicId(input.publicId!, tx),
+          create,
+          same: (p) =>
+            p.pickingType === 'INCOMING_RETURN' &&
+            p.warrantyClaimId === found.id,
+        });
+    await this.syncClaimCustody(tx, claimId, actor);
+    return picking;
+  }
+
+  /**
+   * UNDER_REVIEW -> IN_CUSTODY (SC-02 RF-01) once the claim's INCOMING_RETURN pickings (not
+   * cancelled) hold every claimed unit, with its audit entry. Locks the claim; true when it moved.
+   */
+  async syncClaimCustody(
+    tx: Tx,
+    claimPublicId: string,
+    actor: AuditActor,
+  ): Promise<boolean> {
+    const found = await this.repo.findClaim(tx, claimPublicId);
+    if (!found) throw notFoundError();
+    await this.repo.lockClaim(tx, found.id);
+    const claim = (await this.repo.findClaim(tx, claimPublicId))!;
+    if (claim.status !== 'UNDER_REVIEW') return false;
+    if (new Prisma.Decimal(claim.returnedQty).lt(claim.claimedQty))
+      return false;
+    if (
+      !(await this.repo.setClaimStatus(
+        tx,
+        claim.id,
+        'UNDER_REVIEW',
+        'IN_CUSTODY',
+        new Date(),
+      ))
+    )
+      return false;
+    await this.audit.record(
+      actor,
+      {
+        action: 'UPDATE',
+        entityName: 'WarrantyClaim',
+        entityPublicId: claim.publicId,
+        oldValues: { status: 'UNDER_REVIEW' },
+        newValues: { status: 'IN_CUSTODY', returnedQty: claim.returnedQty },
+      },
+      tx,
+    );
+    return true;
   }
 
   /** Every location exists, is active, fits its line's condition, and all are in one warehouse. */

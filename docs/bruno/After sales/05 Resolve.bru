@@ -38,3 +38,11 @@ body:graphql:vars {
     }
   }
 }
+
+docs {
+  Exige la evaluación previa (verifiedTechnicalCause) y venta CONFIRMED (si no, CONFLICT en claimPublicId; también los errores de la NC: sin FC o sin línea del producto).
+  CREDIT_NOTE: APPROVED -> NC desde la línea de la FC (tasa original) -> RESOLVED; la pieza pasa a DAMAGED.
+  REPLACEMENT: APPROVED -> unidad nueva desde stock disponible (OUTGOING_WARRANTY) -> RESOLVED; la pieza pasa a DAMAGED.
+  REJECTED: la pieza se devuelve al cliente (OUTGOING_WARRANTY). Repetir la misma decisión devuelve el expediente.
+  REJECTED desde UNDER_REVIEW (la pieza no llegó o llegó en parte): no exige evaluación; lo recibido vuelve al cliente y el expediente se cierra (auditoría REJECT con withoutCustody). Así una venta con un reclamo sin pieza puede anularse después.
+}

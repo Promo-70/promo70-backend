@@ -76,10 +76,18 @@ export class FakeCustomersRepository implements CustomersRepository {
     return null;
   }
 
+  /** Partner ids locked, in order. */
+  readonly lockedPartnerIds: bigint[] = [];
+
+  async lockPartner(_tx: unknown, partnerId: bigint): Promise<void> {
+    this.lockedPartnerIds.push(partnerId);
+  }
+
   async findActiveCarByPlate(
     partnerId: bigint,
     licensePlate: string,
     excludeId?: bigint,
+    _tx?: unknown,
   ): Promise<ClientCar | null> {
     for (const c of this.clientCars.values()) {
       if (
@@ -94,7 +102,10 @@ export class FakeCustomersRepository implements CustomersRepository {
     return null;
   }
 
-  async createClientCar(data: NewClientCarData): Promise<ClientCar> {
+  async createClientCar(
+    data: NewClientCarData,
+    _tx?: unknown,
+  ): Promise<ClientCar> {
     const now = new Date();
     const row: ClientCar = {
       id: this.seq++,
@@ -116,6 +127,7 @@ export class FakeCustomersRepository implements CustomersRepository {
   async updateClientCar(
     id: bigint,
     data: UpdateClientCarData,
+    _tx?: unknown,
   ): Promise<ClientCar> {
     const current = this.clientCars.get(id)!;
     const updated: ClientCar = {

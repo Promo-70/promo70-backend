@@ -36,6 +36,9 @@ export interface CancelSaleResult {
   creditNote: Invoice | null;
 }
 
+/** Warranty claims still being handled: the sale cannot be annulled under them (SC-02). */
+const OPEN_CLAIMS = new Set(['UNDER_REVIEW', 'IN_CUSTODY', 'APPROVED']);
+
 /**
  * Annulment of a confirmed sale (GC-10), by a supervisor (sales.order.cancel) with a reason. In one
  * transaction, or not at all: active reservations are released, the stock-out is reversed move by
@@ -44,6 +47,11 @@ export interface CancelSaleResult {
  * sale becomes CANCELLED and both are audited. The sale row is locked first: of two annulments at
  * once one does the work and the other gets the cancelled sale. The same creditNotePublicId
  * returns the same result.
+ *
+ * Warranty claims (SC-02): a sale with an open claim (UNDER_REVIEW, IN_CUSTODY, APPROVED) is not
+ * annulled (CONFLICT). Units of claims resolved with a credit note are already back (in DAMAGED)
+ * and credited, so they are not returned to AVAILABLE and the annulment NC leaves out what earlier
+ * warranty NCs credited. Opening and resolving a claim lock the sale first too.
  */
 @Injectable()
 export class CancelSaleService {
@@ -67,7 +75,7 @@ export class CancelSaleService {
     return this.transactions.run(async (tx) => {
       await this.repo.lock(tx, found.id);
       const used = await this.repo.findInvoice(creditNotePublicId, tx);
-      if (used && used.saleId !== found.id)
+      if (used && (used.saleId !== found.id || used.warrantyClaimId != null))
         throw conflictError(
           'creditNotePublicId',
           t('errors.sales.creditNoteInUse'),
@@ -86,18 +94,38 @@ export class CancelSaleService {
           );
       }
 
+      const claims = await this.repo.claims(tx, sale.id);
+      if (claims.some((c) => OPEN_CLAIMS.has(c.status)))
+        throw conflictError('salePublicId', t('errors.sales.openClaims'));
+      // Units a credited claim took back (custody, then DAMAGED) do not return to AVAILABLE.
+      const keep = new Map<bigint, Prisma.Decimal>();
+      for (const c of claims)
+        if (c.status === 'RESOLVED' && c.resolutionType === 'CREDIT_NOTE')
+          keep.set(
+            c.saleLineId,
+            (keep.get(c.saleLineId) ?? new Prisma.Decimal(0)).plus(
+              c.claimedQty,
+            ),
+          );
+
       const now = new Date();
       const released = await this.releaseReservations(tx, sale.id, now);
-      const returned = await this.inventory.returnSale(tx, {
-        saleId: sale.id,
-        orderNumber: sale.orderNumber,
-        userId: actor.userId,
-      });
+      const returned = await this.inventory.returnSale(
+        tx,
+        {
+          saleId: sale.id,
+          orderNumber: sale.orderNumber,
+          userId: actor.userId,
+        },
+        keep,
+      );
       const collected = await this.repo.collectedUsd(tx, sale.id);
+      const warrantyCredited = await this.repo.warrantyCreditUsd(tx, sale.id);
       const creditNote = await this.issueCreditNote(
         tx,
         sale,
         collected,
+        warrantyCredited,
         creditNotePublicId,
         now,
       );
@@ -140,6 +168,10 @@ export class CancelSaleService {
             releasedReservations: released,
             returnedMoves: returned.length,
             collectedUsd: collected,
+            warrantyCreditedUsd: warrantyCredited,
+            keptByClaims: Object.fromEntries(
+              [...keep].map(([line, qty]) => [line.toString(), qty.toFixed(3)]),
+            ),
             creditNote: creditNote?.documentNumber ?? null,
             writtenOffUsd: writtenOff.toFixed(2),
           },
@@ -188,21 +220,39 @@ export class CancelSaleService {
     return products.length;
   }
 
-  /** NC for what was collected, against the receipt and at its rate (RN-13). */
+  /**
+   * NC for what was collected, against the receipt and at its rate (RN-13). When warranty NCs
+   * already credited part of the receipt (SC-02), it credits at most what is left of the receipt
+   * once those and the balance still due (written off apart) are taken out.
+   */
   private async issueCreditNote(
     tx: Tx,
     sale: Sale,
     collectedUsd: string,
+    warrantyCreditedUsd: string,
     publicId: string,
     now: Date,
   ): Promise<Invoice | null> {
     if (new Prisma.Decimal(collectedUsd).lte(0)) return null;
     const receipt = await this.repo.receipt(tx, sale.id);
     if (!receipt) return null;
+    let amount = new Prisma.Decimal(collectedUsd);
+    const credited = new Prisma.Decimal(warrantyCreditedUsd);
+    if (credited.gt(0))
+      amount = Prisma.Decimal.min(
+        amount,
+        Prisma.Decimal.max(
+          new Prisma.Decimal(receipt.totalUsd)
+            .minus(credited)
+            .minus(sale.balanceDueUsd),
+          0,
+        ),
+      );
+    if (amount.lte(0)) return null;
     const { lines, totalUsd } = creditNoteLines(
       receipt.lines,
       receipt.totalUsd.toString(),
-      collectedUsd,
+      amount.toFixed(2),
     );
     return this.repo.createCreditNote(tx, {
       publicId,
@@ -220,10 +270,16 @@ export class CancelSaleService {
   }
 
   /**
-   * Partial credit note for an approved warranty claim (SC-02 RT-05 / RN-13).
-   * Reuses the original FC receipt's `parentId`, `rateId`, and `rate` (never today's rate),
-   * prices the claimed quantity at the original `SaleLine.unitPriceUsd`, updates the customer
-   * balance, and audits the NC inside the caller's transaction.
+   * Partial credit note for an approved warranty claim (SC-02 RT-05 / RN-13), inside the caller's
+   * transaction (which holds the sale lock). The NC hangs from the original FC (`parentId`) at its
+   * `rateId` and `rate` (never today's rate) and credits the claimed quantity at the FC line of the
+   * product: its subtotal per unit and its VAT per unit (when the FC has several lines of the product,
+   * those at the sale line's price). Fails with CONFLICT when the sale is no longer CONFIRMED or
+   * the FC or that line is missing; `details.field` is `claimPublicId`, the input of
+   * resolveWarrantyClaim (the mutation that reaches it) that names the sale.
+   * Balances mirror GC-10: only a credit sale lowers them, by min(NC total, balance due), on both
+   * Sale.balanceDueUsd and Partner.currentBalanceUsd; a cash sale leaves them alone (what was paid
+   * is refunded outside this flow). Idempotent by `creditNotePublicId`; audited.
    */
   async issueWarrantyCreditNoteInTx(
     tx: Tx,
@@ -234,7 +290,8 @@ export class CancelSaleService {
       warrantyClaimPublicId: string;
       productId: bigint;
       claimedQty: Prisma.Decimal;
-      unitPriceUsd: Prisma.Decimal;
+      /** SaleLine.unitPriceUsd of the claimed line, to pick among FC lines of the same product. */
+      saleLineUnitPriceUsd: Prisma.Decimal;
       creditNotePublicId: string;
       reason: string;
       actor: AuditActor;
@@ -252,36 +309,55 @@ export class CancelSaleService {
       );
     }
 
+    const sale = await this.repo.findById(tx, params.saleId);
+    if (!sale) throw notFoundError();
+    if (sale.status !== 'CONFIRMED') {
+      throw conflictError(
+        'claimPublicId',
+        t('errors.afterSales.saleNotClaimable'),
+      );
+    }
     const receipt = await this.repo.receipt(tx, params.saleId);
     if (!receipt) {
       throw conflictError(
-        'saleId',
+        'claimPublicId',
         t('errors.afterSales.missingOriginalReceipt'),
       );
     }
 
-    const subtotal = params.claimedQty
-      .mul(params.unitPriceUsd)
-      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    // Preserve original line tax ratio if the receipt line carried tax
-    const origLine = receipt.lines.find(
+    const ofProduct = receipt.lines.filter(
       (l) => l.productId === params.productId,
     );
-    let taxAmount = new Prisma.Decimal(0);
-    if (origLine) {
-      const origSub = new Prisma.Decimal(origLine.subtotalUsd);
-      const origTax = new Prisma.Decimal(origLine.taxAmountUsd);
-      if (origSub.gt(0) && origTax.gt(0)) {
-        taxAmount = subtotal
-          .mul(origTax)
-          .div(origSub)
-          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      }
+    const atPrice = ofProduct.filter((l) =>
+      new Prisma.Decimal(l.unitPriceUsd).equals(params.saleLineUnitPriceUsd),
+    );
+    const fcLines = atPrice.length ? atPrice : ofProduct;
+    const sum = (pick: (l: (typeof fcLines)[number]) => string) =>
+      fcLines.reduce(
+        (total, l) => total.plus(pick(l)),
+        new Prisma.Decimal(0),
+      );
+    const fcQty = sum((l) => l.qty);
+    if (!fcLines.length || fcQty.lte(0)) {
+      throw conflictError(
+        'claimPublicId',
+        t('errors.afterSales.missingReceiptLine'),
+      );
     }
-    const total = subtotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    const totalVes = total
-      .mul(receipt.rate)
-      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const fcSubtotal = sum((l) => l.subtotalUsd);
+    const fcTax = sum((l) => l.taxAmountUsd);
+    const half = Prisma.Decimal.ROUND_HALF_UP;
+    const subtotal = params.claimedQty
+      .mul(fcSubtotal)
+      .div(fcQty)
+      .toDecimalPlaces(2, half);
+    const taxAmount = params.claimedQty
+      .mul(fcTax)
+      .div(fcQty)
+      .toDecimalPlaces(2, half);
+    const unitPrice = fcSubtotal.div(fcQty).toDecimalPlaces(2, half);
+    const total = subtotal.plus(taxAmount);
+    const totalVes = total.mul(receipt.rate).toDecimalPlaces(2, half);
 
     const creditNote = await this.repo.createCreditNote(tx, {
       publicId: params.creditNotePublicId,
@@ -299,7 +375,7 @@ export class CancelSaleService {
         {
           productId: params.productId,
           qty: params.claimedQty.toFixed(3),
-          unitPriceUsd: params.unitPriceUsd.toFixed(2),
+          unitPriceUsd: unitPrice.toFixed(2),
           subtotalUsd: subtotal.toFixed(2),
           taxAmountUsd: taxAmount.toFixed(2),
           totalUsd: total.toFixed(2),
@@ -307,11 +383,25 @@ export class CancelSaleService {
       ],
     });
 
-    await this.repo.reduceCustomerBalance(
-      tx,
-      receipt.partnerId,
-      total.toFixed(2),
-    );
+    // Same rule as the annulment (GC-10): only what is still owed on a credit sale is written down.
+    const balanceReduced = sale.isCreditSale
+      ? Prisma.Decimal.min(
+          total,
+          Prisma.Decimal.max(new Prisma.Decimal(sale.balanceDueUsd), 0),
+        )
+      : new Prisma.Decimal(0);
+    if (balanceReduced.gt(0)) {
+      await this.repo.reduceSaleBalance(
+        tx,
+        sale.id,
+        balanceReduced.toFixed(2),
+      );
+      await this.repo.reduceCustomerBalance(
+        tx,
+        sale.customerId,
+        balanceReduced.toFixed(2),
+      );
+    }
 
     await this.audit.record(
       params.actor,
@@ -327,6 +417,7 @@ export class CancelSaleService {
           totalUsd: creditNote.totalUsd.toString(),
           totalVes: creditNote.totalVes.toString(),
           rate: creditNote.rate.toString(),
+          balanceReducedUsd: balanceReduced.toFixed(2),
         },
         reason: params.reason,
       },

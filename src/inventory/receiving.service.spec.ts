@@ -15,6 +15,7 @@ function setup() {
     run: vi.fn(async <T>(fn: (t: Tx) => Promise<T>) => {
       const snapshot = structuredClone({
         purchases: repo.purchases,
+        claims: repo.claims,
         pickings: repo.pickings,
         quants: repo.quants,
         layers: repo.layers,
@@ -325,6 +326,50 @@ describe('ReceivingService.receiveReturn', () => {
         ),
       ),
     ).toMatchObject({ details: { field: 'productId' } });
+  });
+
+  it('moves the claim to IN_CUSTODY once every claimed unit is back, whichever receipt completes it', async () => {
+    const { service, repo, audit } = setup();
+    // 1 of 2 claimed units: the claim waits for the rest.
+    await service.receiveReturn(ret(), ACTOR);
+    expect(repo.claims[0].status).toBe('UNDER_REVIEW');
+    expect(audit.record).not.toHaveBeenCalledWith(
+      ACTOR,
+      expect.objectContaining({ entityName: 'WarrantyClaim' }),
+      expect.anything(),
+    );
+    // The second unit (received as damaged) completes it: IN_CUSTODY, audited.
+    await service.receiveReturn(
+      ret({
+        publicId: PICK_ID,
+        destLocationId: 2n,
+        lines: [{ productId: 100n, doneQty: '1', condition: 'DAMAGED' }],
+      }),
+      ACTOR,
+    );
+    expect(repo.claims[0].status).toBe('IN_CUSTODY');
+    expect(audit.record).toHaveBeenCalledWith(
+      ACTOR,
+      expect.objectContaining({
+        action: 'UPDATE',
+        entityName: 'WarrantyClaim',
+        oldValues: { status: 'UNDER_REVIEW' },
+        newValues: { status: 'IN_CUSTODY', returnedQty: '2' },
+      }),
+      expect.anything(),
+    );
+    // A retry of the same receipt changes nothing and audits nothing more.
+    const calls = audit.record.mock.calls.length;
+    await service.receiveReturn(
+      ret({
+        publicId: PICK_ID,
+        destLocationId: 2n,
+        lines: [{ productId: 100n, doneQty: '1', condition: 'DAMAGED' }],
+      }),
+      ACTOR,
+    );
+    expect(repo.claims[0].status).toBe('IN_CUSTODY');
+    expect(audit.record.mock.calls.length).toBe(calls);
   });
 
   it('without the claim it is rejected; a closed claim is CONFLICT', async () => {

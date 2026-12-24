@@ -186,14 +186,14 @@ describe(
         'ProductSearchResult',
       );
 
-      // 4. Other customer cannot view Alice's profile (FORBIDDEN) or modify/deactivate Alice's car
+      // 4. Other customer cannot view Alice's profile or modify/deactivate Alice's car: NOT_FOUND
       const foreignProfile = await gql(
         `query($id: String!) { customerProfile(publicId: $id) { partner { publicId } } }`,
         { id: customerPartnerPublicId },
         otherCustomerToken,
       );
       expect(foreignProfile.body.errors?.[0]?.extensions?.code).toBe(
-        'FORBIDDEN',
+        'NOT_FOUND',
       );
 
       const foreignUpdate = await gql(
@@ -203,7 +203,16 @@ describe(
         { id: savedCar.publicId, input: { alias: 'Hack' } },
         otherCustomerToken,
       );
-      expect(foreignUpdate.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+      expect(foreignUpdate.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+
+      const foreignDeactivate = await gql(
+        `mutation($id: String!) { deactivateMyCar(publicId: $id) { publicId } }`,
+        { id: savedCar.publicId },
+        otherCustomerToken,
+      );
+      expect(foreignDeactivate.body.errors?.[0]?.extensions?.code).toBe(
+        'NOT_FOUND',
+      );
 
       // 5. Staff (VENDEDOR with customers.profile.read) can open customerProfile
       const staffProfile = await gql(

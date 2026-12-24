@@ -1383,7 +1383,7 @@ export class ReasonStockMoveCreateInput {
   @Field(() => String, { name: "publicId", nullable: true, description: "UUIDv7" })
   publicId?: string;
 
-  @Field(() => String, { name: "code", description: "PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF" })
+  @Field(() => String, { name: "code", description: "PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF" })
   code!: string;
 
   @Field(() => String, { name: "name" })

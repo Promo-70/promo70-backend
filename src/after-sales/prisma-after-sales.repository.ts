@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { lockRow } from '../common/audit.js';
 import { Prisma, type WarrantyClaim } from '../generated/prisma/client.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -59,6 +60,10 @@ export class PrismaAfterSalesRepository implements AfterSalesRepository {
     };
   }
 
+  lockSale(tx: Tx, saleId: bigint): Promise<void> {
+    return lockRow(tx, 'Sale', saleId);
+  }
+
   async lockSaleLine(tx: Tx, saleLineId: bigint): Promise<void> {
     await tx.$queryRaw`SELECT id FROM "SaleLine" WHERE id = ${saleLineId} FOR UPDATE`;
   }
@@ -101,7 +106,7 @@ export class PrismaAfterSalesRepository implements AfterSalesRepository {
     const row = await tx.warrantyClaim.findUnique({
       where: { publicId },
       include: {
-        sale: { select: { publicId: true } },
+        sale: { select: { publicId: true, status: true } },
         saleLine: { select: { unitPriceUsd: true } },
       },
     });
@@ -110,8 +115,23 @@ export class PrismaAfterSalesRepository implements AfterSalesRepository {
     return {
       claim,
       salePublicId: sale.publicId,
+      saleStatus: sale.status,
       unitPriceUsd: saleLine.unitPriceUsd,
     };
+  }
+
+  async returnedQty(claimId: bigint, tx: Tx): Promise<Prisma.Decimal> {
+    const agg = await tx.stockMove.aggregate({
+      where: {
+        picking: {
+          warrantyClaimId: claimId,
+          pickingType: 'INCOMING_RETURN',
+          status: { not: 'CANCELLED' },
+        },
+      },
+      _sum: { doneQty: true },
+    });
+    return new Prisma.Decimal(agg._sum.doneQty ?? 0);
   }
 
   findPickingByPublicId(publicId: string, tx: Tx) {

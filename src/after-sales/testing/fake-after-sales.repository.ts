@@ -1,4 +1,8 @@
-import { Prisma, type WarrantyClaim } from '../../generated/prisma/client.js';
+import {
+  Prisma,
+  type SaleStatus,
+  type WarrantyClaim,
+} from '../../generated/prisma/client.js';
 import type {
   AfterSalesRepository,
   ClaimResolutionContext,
@@ -25,8 +29,17 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
     string,
     { id: bigint; warrantyClaimId: bigint | null }
   >();
+  readonly lockedSaleIds: bigint[] = [];
   readonly lockedSaleLineIds: bigint[] = [];
   readonly lockedClaimIds: bigint[] = [];
+  /** Every lock, in order ("Sale:10", "WarrantyClaim:1"...), to check the lock order. */
+  readonly locks: string[] = [];
+  /** Status of each sale for resolutions (default CONFIRMED). */
+  readonly saleStatuses = new Map<bigint, SaleStatus>();
+  /** Units already received per claim id. */
+  readonly returned = new Map<bigint, Prisma.Decimal>();
+  /** Runs when a sale is locked: simulates what another transaction committed before the lock. */
+  onLockSale?: (saleId: bigint) => void;
 
   seedSaleLine(line: SaleLineForClaim) {
     this.saleLines.set(line.publicId, line);
@@ -52,12 +65,24 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
     return this.saleLines.get(saleLinePublicId) ?? null;
   }
 
+  async lockSale(_tx: unknown, saleId: bigint): Promise<void> {
+    this.lockedSaleIds.push(saleId);
+    this.locks.push(`Sale:${saleId}`);
+    this.onLockSale?.(saleId);
+  }
+
   async lockSaleLine(_tx: unknown, saleLineId: bigint): Promise<void> {
     this.lockedSaleLineIds.push(saleLineId);
+    this.locks.push(`SaleLine:${saleLineId}`);
   }
 
   async lockClaim(_tx: unknown, claimId: bigint): Promise<void> {
     this.lockedClaimIds.push(claimId);
+    this.locks.push(`WarrantyClaim:${claimId}`);
+  }
+
+  async returnedQty(claimId: bigint): Promise<Prisma.Decimal> {
+    return this.returned.get(claimId) ?? new Prisma.Decimal(0);
   }
 
   async sumActiveClaimedQty(saleLineId: bigint): Promise<Prisma.Decimal> {
@@ -90,6 +115,7 @@ export class FakeAfterSalesRepository implements AfterSalesRepository {
     return {
       claim,
       salePublicId: ctx.salePublicId,
+      saleStatus: this.saleStatuses.get(claim.saleId) ?? 'CONFIRMED',
       unitPriceUsd: ctx.unitPriceUsd,
     };
   }

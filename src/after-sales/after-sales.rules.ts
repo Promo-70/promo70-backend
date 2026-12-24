@@ -26,10 +26,14 @@ export type WarrantyResolutionType = (typeof WARRANTY_RESOLUTION_TYPES)[number];
 
 /**
  * Allowed state machine transitions for WarrantyClaim (SC-02 RT-03):
- * UNDER_REVIEW -> IN_CUSTODY -> APPROVED | REJECTED; APPROVED -> RESOLVED.
+ * UNDER_REVIEW -> IN_CUSTODY -> APPROVED | REJECTED; APPROVED -> RESOLVED. Every step is persisted:
+ * an approved CREDIT_NOTE / REPLACEMENT is stored APPROVED before it is executed and RESOLVED.
+ * UNDER_REVIEW -> REJECTED closes a claim whose part never (fully) arrived: the customer withdrew it
+ * or never handed it in. Without it such a claim could never close, and its sale never be annulled
+ * (GC-10 refuses a sale with open claims).
  */
 const ALLOWED_TRANSITIONS: Record<WarrantyStatus, readonly WarrantyStatus[]> = {
-  UNDER_REVIEW: ['IN_CUSTODY'],
+  UNDER_REVIEW: ['IN_CUSTODY', 'REJECTED'],
   IN_CUSTODY: ['APPROVED', 'REJECTED'],
   APPROVED: ['RESOLVED'],
   REJECTED: [],
@@ -132,14 +136,19 @@ export function parseUuid(raw: unknown, field: string): string {
 }
 
 export function parseClaimedQty(raw: unknown): Prisma.Decimal {
+  return parseQty(raw, 'claimedQty');
+}
+
+/** A quantity > 0 with up to 3 decimals, as VAL-001 on `field` otherwise. */
+export function parseQty(raw: unknown, field: string): Prisma.Decimal {
   if (raw === undefined || raw === null || raw === '') {
-    throw validationError('claimedQty', 'REQUIRED');
+    throw validationError(field, 'REQUIRED');
   }
   const text = String(raw).trim();
-  if (!QTY_RE.test(text)) throw validationError('claimedQty', 'INVALID');
+  if (!QTY_RE.test(text)) throw validationError(field, 'INVALID');
   const dec = new Prisma.Decimal(text);
   if (!dec.isFinite() || dec.lte(0)) {
-    throw validationError('claimedQty', 'INVALID');
+    throw validationError(field, 'INVALID');
   }
   return dec.toDecimalPlaces(3, Prisma.Decimal.ROUND_HALF_UP);
 }

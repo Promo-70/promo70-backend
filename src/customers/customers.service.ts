@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import { conflictError, notFoundError, page } from '../common/errors.js';
+import { TransactionService } from '../common/transaction.js';
 import { validationError } from '../common/validation-error.js';
 import type {
   ClientCar,
@@ -41,6 +42,7 @@ export class CustomersService {
   constructor(
     @Inject(CUSTOMERS_REPOSITORY)
     private readonly repo: CustomersRepository,
+    private readonly transactions: TransactionService,
   ) {}
 
   /** Signed-in customer's own profile (RF-01, RT-04). */
@@ -57,7 +59,8 @@ export class CustomersService {
   /**
    * Customer profile by publicId (RF-01, RF-03).
    * Staff with `customers.profile.read` can open any customer (NOT_FOUND if absent).
-   * A regular customer can only open their own profile; any other publicId returns FORBIDDEN, never NOT_FOUND.
+   * Anyone else can only open their own profile: any other publicId answers NOT_FOUND, as if it did
+   * not exist, so the API never tells which customers exist (same rule as orders).
    */
   async customerProfile(
     publicId: string,
@@ -66,12 +69,7 @@ export class CustomersService {
     const cleanId = parseUuid(publicId, 'publicId');
     const partner = await this.repo.findPartnerByPublicId(cleanId);
 
-    if (!canViewProfile(viewer, partner?.id ?? null)) {
-      throw new GraphQLError(t('errors.customers.profileForbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
-    }
-    if (!partner) throw notFoundError();
+    if (!partner || !canViewProfile(viewer, partner.id)) throw notFoundError();
 
     const cars = await this.repo.listActiveCars(partner.id);
     return { partner, cars };
@@ -95,7 +93,11 @@ export class CustomersService {
     return this.repo.listClaims(partnerId, p.skip, p.take);
   }
 
-  /** Registers a new active ClientCar for the signed-in customer (RF-02, RF-05). */
+  /**
+   * Registers a new active ClientCar for the signed-in customer (RF-02, RF-05). The duplicate plate
+   * check and the insert run in one transaction holding the customer's Partner row, so two saves
+   * of the same plate at once cannot both pass the check.
+   */
   async saveMyCar(
     input: SaveMyCarInput,
     viewer: ProfileViewer,
@@ -117,27 +119,33 @@ export class CustomersService {
     const alias = normalizeAlias(input.alias);
     const notes = normalizeNotes(input.notes);
 
-    if (licensePlate) {
-      const duplicate = await this.repo.findActiveCarByPlate(
-        viewer.partnerId,
-        licensePlate,
-      );
-      if (duplicate) {
-        throw conflictError('licensePlate', t('errors.customers.plateTaken'));
+    const partnerId = viewer.partnerId;
+    const carId = input.carId;
+    return this.transactions.run(async (tx) => {
+      await this.repo.lockPartner(tx, partnerId);
+      if (licensePlate) {
+        const duplicate = await this.repo.findActiveCarByPlate(
+          partnerId,
+          licensePlate,
+          undefined,
+          tx,
+        );
+        if (duplicate) {
+          throw conflictError('licensePlate', t('errors.customers.plateTaken'));
+        }
       }
-    }
 
-    return this.repo.createClientCar({
-      partnerId: viewer.partnerId,
-      carId: input.carId,
-      licensePlate,
-      vin,
-      alias,
-      notes,
+      return this.repo.createClientCar(
+        { partnerId, carId, licensePlate, vin, alias, notes },
+        tx,
+      );
     });
   }
 
-  /** Updates a ClientCar owned by the signed-in customer (RF-02, RF-05). */
+  /**
+   * Updates a ClientCar owned by the signed-in customer (RF-02, RF-05); someone else's car answers
+   * NOT_FOUND. A new plate is checked and written under the Partner lock, as in saveMyCar.
+   */
   async updateMyCar(
     publicId: string,
     input: UpdateMyCarInput,
@@ -145,12 +153,14 @@ export class CustomersService {
   ): Promise<ClientCar> {
     const cleanId = parseUuid(publicId, 'publicId');
     const existing = await this.repo.findClientCarByPublicId(cleanId);
-    if (!existing) throw notFoundError();
-    if (viewer.partnerId === null || existing.partnerId !== viewer.partnerId) {
-      throw new GraphQLError(t('errors.customers.profileForbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
+    if (
+      !existing ||
+      viewer.partnerId === null ||
+      existing.partnerId !== viewer.partnerId
+    ) {
+      throw notFoundError();
     }
+    const partnerId = viewer.partnerId;
 
     if (input.carId !== undefined && input.carId !== null) {
       if (!(await this.repo.carExists(input.carId))) {
@@ -168,41 +178,53 @@ export class CustomersService {
     const notes =
       input.notes !== undefined ? normalizeNotes(input.notes) : undefined;
 
-    if (licensePlate) {
-      const duplicate = await this.repo.findActiveCarByPlate(
-        viewer.partnerId,
-        licensePlate,
-        existing.id,
-      );
-      if (duplicate) {
-        throw conflictError('licensePlate', t('errors.customers.plateTaken'));
+    return this.transactions.run(async (tx) => {
+      await this.repo.lockPartner(tx, partnerId);
+      if (licensePlate) {
+        const duplicate = await this.repo.findActiveCarByPlate(
+          partnerId,
+          licensePlate,
+          existing.id,
+          tx,
+        );
+        if (duplicate) {
+          throw conflictError('licensePlate', t('errors.customers.plateTaken'));
+        }
       }
-    }
 
-    return this.repo.updateClientCar(existing.id, {
-      ...(input.carId !== undefined && input.carId !== null
-        ? { carId: input.carId }
-        : {}),
-      ...(licensePlate !== undefined ? { licensePlate } : {}),
-      ...(vin !== undefined ? { vin } : {}),
-      ...(alias !== undefined ? { alias } : {}),
-      ...(notes !== undefined ? { notes } : {}),
-      updatedAt: this.now(),
+      return this.repo.updateClientCar(
+        existing.id,
+        {
+          ...(input.carId !== undefined && input.carId !== null
+            ? { carId: input.carId }
+            : {}),
+          ...(licensePlate !== undefined ? { licensePlate } : {}),
+          ...(vin !== undefined ? { vin } : {}),
+          ...(alias !== undefined ? { alias } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+          updatedAt: this.now(),
+        },
+        tx,
+      );
     });
   }
 
-  /** Soft-deactivates (`isActive = false`) a ClientCar owned by the signed-in customer (RF-02). */
+  /**
+   * Soft-deactivates (`isActive = false`) a ClientCar owned by the signed-in customer (RF-02);
+   * someone else's car answers NOT_FOUND.
+   */
   async deactivateMyCar(
     publicId: string,
     viewer: ProfileViewer,
   ): Promise<ClientCar> {
     const cleanId = parseUuid(publicId, 'publicId');
     const existing = await this.repo.findClientCarByPublicId(cleanId);
-    if (!existing) throw notFoundError();
-    if (viewer.partnerId === null || existing.partnerId !== viewer.partnerId) {
-      throw new GraphQLError(t('errors.customers.profileForbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
+    if (
+      !existing ||
+      viewer.partnerId === null ||
+      existing.partnerId !== viewer.partnerId
+    ) {
+      throw notFoundError();
     }
     return this.repo.deactivateClientCar(existing.id, this.now());
   }

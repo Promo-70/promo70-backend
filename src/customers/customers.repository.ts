@@ -1,3 +1,4 @@
+import type { Tx } from '../common/transaction.js';
 import type {
   ClientCar,
   Partner,
@@ -37,12 +38,22 @@ export interface CustomersRepository {
   ): Promise<WarrantyClaim[]>;
   carExists(carId: bigint): Promise<boolean>;
   findClientCarByPublicId(publicId: string): Promise<ClientCar | null>;
+  /**
+   * Locks the customer's Partner row until the transaction ends, so two saves of the same plate
+   * run one after the other and the second sees the first (RF-05).
+   */
+  lockPartner(tx: Tx, partnerId: bigint): Promise<void>;
   findActiveCarByPlate(
     partnerId: bigint,
     licensePlate: string,
     excludeId?: bigint,
+    tx?: Tx,
   ): Promise<ClientCar | null>;
-  createClientCar(data: NewClientCarData): Promise<ClientCar>;
-  updateClientCar(id: bigint, data: UpdateClientCarData): Promise<ClientCar>;
+  createClientCar(data: NewClientCarData, tx?: Tx): Promise<ClientCar>;
+  updateClientCar(
+    id: bigint,
+    data: UpdateClientCarData,
+    tx?: Tx,
+  ): Promise<ClientCar>;
   deactivateClientCar(id: bigint, now: Date): Promise<ClientCar>;
 }

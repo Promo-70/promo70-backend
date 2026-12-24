@@ -141,7 +141,7 @@ describe('After-Sales Warranty Claims (SC-01 e2e)', { timeout: 120_000 }, () => 
   `;
 
   it('opens a claim idempotently, serializes concurrent claims against bought qty, and enforces ownership/RBAC', async () => {
-    // 1. Foreign customer gets FORBIDDEN
+    // 1. Foreign customer gets NOT_FOUND (someone else's sale line does not exist for them)
     const foreign = await gql(
       OPEN_CLAIM,
       {
@@ -154,7 +154,7 @@ describe('After-Sales Warranty Claims (SC-01 e2e)', { timeout: 120_000 }, () => 
       },
       otherCustomerToken,
     );
-    expect(foreign.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(foreign.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
 
     // 2. Owner opens claim for 1 unit (idempotent on retry)
     const c1Id = randomUUID();
@@ -190,6 +190,17 @@ describe('After-Sales Warranty Claims (SC-01 e2e)', { timeout: 120_000 }, () => 
     expect(retry.body.data.openWarrantyClaim.id).toBe(
       first.body.data.openWarrantyClaim.id,
     );
+
+    // The owner reads the claim; another customer gets NOT_FOUND
+    const CLAIM_QUERY = `query($id: String!) { warrantyClaim(publicId: $id) { publicId status } }`;
+    const ownClaim = await gql(CLAIM_QUERY, { id: c1Id }, customerToken);
+    expect(ownClaim.body.data.warrantyClaim.publicId).toBe(c1Id);
+    const foreignClaim = await gql(
+      CLAIM_QUERY,
+      { id: c1Id },
+      otherCustomerToken,
+    );
+    expect(foreignClaim.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
 
     // 3. Only 1 unit remains: two concurrent claims for 1 unit each -> ONLY ONE succeeds (RT-05)
     const [r1, r2] = await Promise.all([

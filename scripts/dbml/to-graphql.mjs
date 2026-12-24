@@ -46,7 +46,7 @@ const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
   'WarrantyClaim', // aftersales.claim.* (SC-01 / SC-02)
-  'ClientCar', // customers.profile.read / customers.car.manage.own (SC-04)
+  'ClientCar', // customers.profile.read (SC-04); a customer's own cars need only a token
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
 // another RBAC module: whoever may read the parent through the module sees them (e.g. a customer's

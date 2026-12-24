@@ -102,6 +102,7 @@ enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   INCOMING_CANCELLATION
+  OUTGOING_WARRANTY
 }
 
 enum PickingStatus {
@@ -1182,7 +1183,7 @@ model ReasonStockMove {
   id                       BigInt                    @id @default(autoincrement())
   /// UUIDv7
   publicId                 String                    @unique @default(uuid(7)) @map("public_id") @db.Uuid
-  /// PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF
+  /// PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF
   code                     String                    @unique @db.VarChar(50)
   name                     String                    @db.VarChar(150)
   /// true para ajustes y mermas según RN-10

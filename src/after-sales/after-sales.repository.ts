@@ -42,6 +42,7 @@ export interface WarrantyClaimFilter {
 export interface ClaimResolutionContext {
   claim: WarrantyClaim;
   salePublicId: string;
+  saleStatus: SaleStatus;
   unitPriceUsd: Prisma.Decimal;
 }
 
@@ -60,6 +61,11 @@ export interface AfterSalesRepository {
     saleLinePublicId: string,
     tx: Tx,
   ): Promise<SaleLineForClaim | null>;
+  /**
+   * Acquires SELECT ... FOR UPDATE on the Sale. Opening and resolving a claim lock the sale first,
+   * as the annulment of the sale does (GC-10), so a claim and an annulment never interleave.
+   */
+  lockSale(tx: Tx, saleId: bigint): Promise<void>;
   /** Acquires SELECT ... FOR UPDATE on SaleLine so concurrent claims serialize (RT-05). */
   lockSaleLine(tx: Tx, saleLineId: bigint): Promise<void>;
   /** Acquires SELECT ... FOR UPDATE on WarrantyClaim so concurrent transitions serialize (SC-02 RT-06). */
@@ -76,6 +82,8 @@ export interface AfterSalesRepository {
     publicId: string,
     tx: Tx,
   ): Promise<ClaimResolutionContext | null>;
+  /** Units already received on the claim's INCOMING_RETURN pickings (not cancelled). */
+  returnedQty(claimId: bigint, tx: Tx): Promise<Prisma.Decimal>;
   findPickingByPublicId(
     publicId: string,
     tx: Tx,

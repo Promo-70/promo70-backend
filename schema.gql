@@ -1544,7 +1544,9 @@ type Mutation {
   """Receives goods of a purchase order and shows ordered against received"""
   receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
 
-  """Receives goods returned under warranty, in custody or damaged"""
+  """
+  Receives goods returned under warranty, in custody or damaged. The claim moves UNDER_REVIEW -> IN_CUSTODY once every claimed unit is received (SC-02)
+  """
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
 
   """
@@ -2544,6 +2546,7 @@ enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   OUTGOING_SALE
+  OUTGOING_WARRANTY
 }
 
 """
@@ -4263,7 +4266,9 @@ type RateRegistration {
 }
 
 type ReasonStockMove {
-  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  """
+  PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF
+  """
   code: String!
   createdAt: DateTime!
   id: BigInt!
@@ -4279,7 +4284,9 @@ type ReasonStockMove {
 }
 
 input ReasonStockMoveCreateInput {
-  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  """
+  PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF
+  """
   code: String!
   name: String!
 
@@ -4389,6 +4396,11 @@ input ReceiveWarrantyItemInput {
 
   """Client-generated UUIDv7 idempotency key for the StockPicking"""
   pickingPublicId: String
+
+  """
+  Units received now (> 0, up to 3 decimals). Default: every unit still pending. The claim moves to IN_CUSTODY once all claimed units are received
+  """
+  qty: String
 }
 
 """Append-only supervised practice evaluation input (TH-02)"""

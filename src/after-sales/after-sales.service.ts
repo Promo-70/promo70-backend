@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
-import { GraphQLError } from 'graphql';
 import {
   AUDIT_RECORDER,
   type AuditActor,
@@ -36,7 +35,8 @@ export interface AfterSalesCaller {
 
 /**
  * Post-sale warranty/return claim intake and tracking (SC-01).
- * Locks the SaleLine inside the transaction so concurrent claims never exceed bought quantity.
+ * Locks the Sale and then the SaleLine inside the transaction so concurrent claims never exceed
+ * bought quantity and never race the annulment of the sale (GC-10).
  */
 @Injectable()
 export class AfterSalesService {
@@ -68,18 +68,24 @@ export class AfterSalesService {
     const evidenceUrls = parseEvidenceUrls(input.evidenceUrls);
 
     return this.transactions.run(async (tx) => {
-      const line = await this.repo.findSaleLineForClaim(saleLinePublicId, tx);
-      if (!line) throw notFoundError();
+      const found = await this.repo.findSaleLineForClaim(saleLinePublicId, tx);
+      if (!found) throw notFoundError();
 
-      // Lock SaleLine before checking idempotency/available qty so concurrent claims serialize (RT-05)
-      await this.repo.lockSaleLine(tx, line.id);
-
-      // RF-04: customer can only claim on their own sales; staff with aftersales.claim.create can act on behalf
-      if (!caller.canCreateAny && line.saleCustomerId !== caller.partnerId) {
-        throw new GraphQLError(t('errors.auth.forbidden'), {
-          extensions: { code: 'FORBIDDEN' },
-        });
+      // RF-04: customer can only claim on their own sales; staff with aftersales.claim.create can
+      // act on behalf. Someone else's sale line answers NOT_FOUND, as if it did not exist.
+      if (!caller.canCreateAny && found.saleCustomerId !== caller.partnerId) {
+        throw notFoundError();
       }
+
+      // Lock the Sale (same order as its annulment, GC-10) and then the SaleLine before checking
+      // idempotency/available qty, so concurrent claims serialize (RT-05) and a claim never opens
+      // on a sale being annulled. The status is read again after the locks.
+      await this.repo.lockSale(tx, found.saleId);
+      await this.repo.lockSaleLine(tx, found.id);
+      const line = (await this.repo.findSaleLineForClaim(
+        saleLinePublicId,
+        tx,
+      ))!;
 
       return idempotent(publicId, {
         find: () => this.repo.findClaimByPublicId(publicId, tx),
@@ -189,12 +195,9 @@ export class AfterSalesService {
   ): Promise<WarrantyClaim> {
     const cleanId = parseUuid(publicId, 'publicId');
     const claim = await this.repo.findClaimByPublicId(cleanId);
-    if (!claim) throw notFoundError();
-    if (!caller.canReadAny && claim.customerId !== caller.partnerId) {
-      throw new GraphQLError(t('errors.auth.forbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
-    }
+    // Someone else's claim answers NOT_FOUND, as if it did not exist.
+    if (!claim || (!caller.canReadAny && claim.customerId !== caller.partnerId))
+      throw notFoundError();
     return claim;
   }
 

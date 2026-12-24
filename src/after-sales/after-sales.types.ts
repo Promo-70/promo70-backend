@@ -73,6 +73,13 @@ export class ReceiveWarrantyItemInput {
     description: 'Optional Lot ID of the returned part',
   })
   lotId?: bigint | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Units received now (> 0, up to 3 decimals). Default: every unit still pending. The claim moves to IN_CUSTODY once all claimed units are received',
+  })
+  qty?: string | null;
 }
 
 @InputType({

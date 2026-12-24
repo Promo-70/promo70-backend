@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { lockRow } from '../common/audit.js';
+import type { Tx } from '../common/transaction.js';
 import type {
   ClientCar,
   Partner,
@@ -65,12 +67,17 @@ export class PrismaCustomersRepository implements CustomersRepository {
     return this.prisma.clientCar.findUnique({ where: { publicId } });
   }
 
+  lockPartner(tx: Tx, partnerId: bigint): Promise<void> {
+    return lockRow(tx, 'Partner', partnerId);
+  }
+
   findActiveCarByPlate(
     partnerId: bigint,
     licensePlate: string,
     excludeId?: bigint,
+    tx?: Tx,
   ): Promise<ClientCar | null> {
-    return this.prisma.clientCar.findFirst({
+    return (tx ?? this.prisma).clientCar.findFirst({
       where: {
         partnerId,
         licensePlate,
@@ -80,8 +87,8 @@ export class PrismaCustomersRepository implements CustomersRepository {
     });
   }
 
-  createClientCar(data: NewClientCarData): Promise<ClientCar> {
-    return this.prisma.clientCar.create({
+  createClientCar(data: NewClientCarData, tx?: Tx): Promise<ClientCar> {
+    return (tx ?? this.prisma).clientCar.create({
       data: {
         partnerId: data.partnerId,
         carId: data.carId,
@@ -94,8 +101,12 @@ export class PrismaCustomersRepository implements CustomersRepository {
     });
   }
 
-  updateClientCar(id: bigint, data: UpdateClientCarData): Promise<ClientCar> {
-    return this.prisma.clientCar.update({
+  updateClientCar(
+    id: bigint,
+    data: UpdateClientCarData,
+    tx?: Tx,
+  ): Promise<ClientCar> {
+    return (tx ?? this.prisma).clientCar.update({
       where: { id },
       data,
     });

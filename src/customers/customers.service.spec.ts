@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TransactionService, Tx } from '../common/transaction.js';
 import { Prisma, type Partner } from '../generated/prisma/client.js';
 import { CustomersService } from './customers.service.js';
 import { FakeCustomersRepository } from './testing/fake-customers.repository.js';
@@ -33,12 +34,24 @@ function makePartner(id: bigint, publicId: string, name: string): Partner {
   };
 }
 
+/** Runs the work and records each transaction, so tests see what ran inside one. */
+function fakeTransactions() {
+  const runs: string[] = [];
+  const transactions = {
+    run: async <T>(fn: (tx: Tx) => Promise<T>) => {
+      runs.push('run');
+      return fn({} as Tx);
+    },
+  } as unknown as TransactionService;
+  return { transactions, runs };
+}
+
 describe('CustomersService (SC-04)', () => {
-  it('returns own profile and enforces FORBIDDEN (not NOT_FOUND) when customer queries another or unknown publicId', async () => {
+  it("returns own profile; another customer's or an unknown publicId answers NOT_FOUND", async () => {
     const repo = new FakeCustomersRepository();
     repo.seedPartner(makePartner(1n, P1_PUBLIC, 'Alice'));
     repo.seedPartner(makePartner(2n, P2_PUBLIC, 'Bob'));
-    const service = new CustomersService(repo);
+    const service = new CustomersService(repo, fakeTransactions().transactions);
 
     const own = await service.myProfile({ partnerId: 1n, canReadAny: false });
     expect(own.partner.publicId).toBe(P1_PUBLIC);
@@ -51,18 +64,26 @@ describe('CustomersService (SC-04)', () => {
     });
     expect(ownById.partner.id).toBe(1n);
 
-    // Customer opening another customer's profile -> FORBIDDEN
+    // Customer opening another customer's profile -> NOT_FOUND (it does not reveal it exists)
     await expect(
       service.customerProfile(P2_PUBLIC, { partnerId: 1n, canReadAny: false }),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
 
-    // Customer opening unknown publicId -> FORBIDDEN (not NOT_FOUND, RF-03)
+    // Customer opening unknown publicId -> the same NOT_FOUND
     await expect(
       service.customerProfile(MISSING_PUBLIC, {
         partnerId: 1n,
         canReadAny: false,
       }),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+
+    // A user without permission and without customer record -> NOT_FOUND too
+    await expect(
+      service.customerProfile(P2_PUBLIC, {
+        partnerId: null,
+        canReadAny: false,
+      }),
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
 
     // Staff with customers.profile.read can open any customer, and gets NOT_FOUND for unknown
     const staffView = await service.customerProfile(P2_PUBLIC, {
@@ -85,7 +106,7 @@ describe('CustomersService (SC-04)', () => {
     repo.seedPartner(makePartner(2n, P2_PUBLIC, 'Bob'));
     repo.seedCatalogCar(100n);
     repo.seedCatalogCar(101n);
-    const service = new CustomersService(repo);
+    const service = new CustomersService(repo, fakeTransactions().transactions);
 
     // Unknown catalog carId -> VAL-001
     await expect(
@@ -118,21 +139,22 @@ describe('CustomersService (SC-04)', () => {
       ),
     ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
 
-    // Other customer cannot update or deactivate Alice's car -> FORBIDDEN
+    // Other customer cannot update or deactivate Alice's car -> NOT_FOUND
     await expect(
       service.updateMyCar(
         car.publicId,
         { alias: 'Robado' },
         { partnerId: 2n, canReadAny: false },
       ),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
 
     await expect(
       service.deactivateMyCar(car.publicId, {
         partnerId: 2n,
         canReadAny: false,
       }),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    expect(repo.clientCars.get(car.id)!.alias).toBe('Corolla Blanco');
 
     // Owner updates and soft-deactivates
     const updated = await service.updateMyCar(
@@ -155,5 +177,45 @@ describe('CustomersService (SC-04)', () => {
       canReadAny: false,
     });
     expect(profile.cars).toHaveLength(0);
+  });
+
+  it('checks the duplicate plate and inserts inside one transaction, after locking the partner', async () => {
+    const repo = new FakeCustomersRepository();
+    repo.seedPartner(makePartner(1n, P1_PUBLIC, 'Alice'));
+    repo.seedCatalogCar(100n);
+    const { transactions, runs } = fakeTransactions();
+    const service = new CustomersService(repo, transactions);
+    const order: string[] = [];
+    const lock = repo.lockPartner.bind(repo);
+    const find = repo.findActiveCarByPlate.bind(repo);
+    const create = repo.createClientCar.bind(repo);
+    repo.lockPartner = async (tx, id) => {
+      order.push(`lock:${id}`);
+      return lock(tx, id);
+    };
+    repo.findActiveCarByPlate = async (...args) => {
+      order.push(`check:${args[1]}:${args[3] ? 'tx' : 'no-tx'}`);
+      return find(...args);
+    };
+    repo.createClientCar = async (data, tx) => {
+      order.push(`insert:${tx ? 'tx' : 'no-tx'}`);
+      return create(data, tx);
+    };
+
+    const car = await service.saveMyCar(
+      { carId: 100n, licensePlate: 'ab-1' },
+      { partnerId: 1n, canReadAny: false },
+    );
+    expect(runs).toHaveLength(1);
+    expect(order).toEqual(['lock:1', 'check:AB-1:tx', 'insert:tx']);
+
+    order.length = 0;
+    await service.updateMyCar(
+      car.publicId,
+      { licensePlate: 'ab-2' },
+      { partnerId: 1n, canReadAny: false },
+    );
+    expect(runs).toHaveLength(2);
+    expect(order).toEqual(['lock:1', 'check:AB-2:tx']);
   });
 });

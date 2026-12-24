@@ -1,5 +1,9 @@
 import type { Tx } from '../common/transaction.js';
-import type { Invoice, Sale } from '../generated/prisma/client.js';
+import type {
+  Invoice,
+  Sale,
+  WarrantyStatus,
+} from '../generated/prisma/client.js';
 
 export const CANCEL_SALE_REPOSITORY = Symbol('CANCEL_SALE_REPOSITORY');
 
@@ -36,6 +40,14 @@ export interface NewCreditNote {
   lines: InvoiceLineRow[];
 }
 
+/** A warranty claim of the sale (SC-02), as the annulment needs it. */
+export interface SaleClaim {
+  saleLineId: bigint;
+  status: WarrantyStatus;
+  resolutionType: string | null;
+  claimedQty: string;
+}
+
 export interface SaleAnnulment {
   cancelledBy: bigint;
   cancelReason: string;
@@ -55,8 +67,12 @@ export interface CancelSaleRepository {
   collectedUsd(tx: Tx, saleId: bigint): Promise<string>;
   /** The sale's FC receipt with its lines, or null when none was issued. */
   receipt(tx: Tx, saleId: bigint): Promise<InvoiceWithLines | null>;
-  /** The sale's credit note, or null. */
+  /** The sale's annulment credit note (not one of a warranty claim), or null. */
   creditNote(saleId: bigint, tx?: Tx): Promise<Invoice | null>;
+  /** The sale's warranty claims (SC-02). */
+  claims(tx: Tx, saleId: bigint): Promise<SaleClaim[]>;
+  /** USD already credited by warranty credit notes (NC with warrantyClaimId) of the sale. */
+  warrantyCreditUsd(tx: Tx, saleId: bigint): Promise<string>;
   findInvoice(publicId: string, tx?: Tx): Promise<Invoice | null>;
   nextInvoiceSequence(tx: Tx): Promise<bigint>;
   createCreditNote(tx: Tx, data: NewCreditNote): Promise<Invoice>;
@@ -65,6 +81,8 @@ export interface CancelSaleRepository {
    * 0; false when another request changed it first.
    */
   annul(tx: Tx, id: bigint, data: SaleAnnulment): Promise<boolean>;
+  /** Subtracts a warranty credit from the balance due of a credit sale (SC-02). */
+  reduceSaleBalance(tx: Tx, saleId: bigint, amountUsd: string): Promise<void>;
   /** Subtracts the cancelled balance from the customer's current balance. */
   reduceCustomerBalance(
     tx: Tx,

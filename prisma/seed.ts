@@ -902,11 +902,6 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Abrir expedientes de garantía o devolución en nombre de clientes',
   },
   {
-    code: 'aftersales.claim.read.own',
-    module: 'aftersales',
-    description: 'Consultar los expedientes de garantía propios',
-  },
-  {
     code: 'aftersales.claim.read',
     module: 'aftersales',
     description: 'Consultar todos los expedientes de garantía y postventa',
@@ -936,11 +931,6 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     code: 'customers.profile.read',
     module: 'customers',
     description: 'Consultar la ficha consolidada, vehículos e historial de clientes',
-  },
-  {
-    code: 'customers.car.manage.own',
-    module: 'customers',
-    description: 'Gestionar los vehículos propios del cliente',
   },
   {
     code: 'customers.*',
