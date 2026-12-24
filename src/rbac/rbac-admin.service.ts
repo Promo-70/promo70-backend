@@ -72,8 +72,6 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'credit.limit.update',
   'credit.limit.override',
   'credit.status.read',
-  'credit.account.read.own',
-  'payments.payment.report.own',
   'payments.payment.read',
   'payments.payment.verify',
   'payments.payment.reject',
@@ -81,11 +79,11 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'cashclosing.session.close',
   'cashclosing.difference.authorize',
   'cashclosing.report.read',
+  'cashclosing.pos.manage',
   'reports.purchases.read',
   'reports.stock.read',
   'reports.sales.read',
   'reports.cash.read',
-  'receipt.read.own',
 ] as const;
 
 /** Optional reason of a permission change, up to 500 characters. */

@@ -96,7 +96,10 @@ describe('CashClosingService (AF-05)', () => {
 
   it('starts closing (OPEN -> CLOSING_CONTROL) with USD and VES separated and pending count', async () => {
     const { service } = makeService();
-    const preview = await service.startCashClosing(sessionUuid, cashier);
+    const preview = await service.startCashClosing(sessionUuid, {
+      actor: cashier,
+      canAuthorize: false,
+    });
     expect(preview.status).toBe('CLOSING_CONTROL');
     expect(preview.pendingPaymentsCount).toBe(1);
     expect(preview.lines).toEqual([
@@ -117,7 +120,10 @@ describe('CashClosingService (AF-05)', () => {
 
   it('closes as CLOSED_MATCHED when USD and VES differences are within their respective tolerances', async () => {
     const { service, audits } = makeService();
-    await service.startCashClosing(sessionUuid, cashier);
+    await service.startCashClosing(sessionUuid, {
+      actor: cashier,
+      canAuthorize: false,
+    });
     const report = await service.confirmCashClosing(
       {
         posSessionPublicId: sessionUuid,
@@ -136,7 +142,10 @@ describe('CashClosingService (AF-05)', () => {
 
   it('requires management authorization on shortage/surplus over tolerance and rejects same-cashier authorization', async () => {
     const { service, notifier, audits } = makeService();
-    await service.startCashClosing(sessionUuid, cashier);
+    await service.startCashClosing(sessionUuid, {
+      actor: cashier,
+      canAuthorize: false,
+    });
 
     // Without authorization -> DIFFERENCE_AUTHORIZATION_REQUIRED + notifies management
     await expect(
@@ -192,7 +201,10 @@ describe('CashClosingService (AF-05)', () => {
 
   it('fails clearly when tolerance parameters are missing (RT-04)', async () => {
     const { service } = makeService({ missingTolerance: true });
-    await service.startCashClosing(sessionUuid, cashier);
+    await service.startCashClosing(sessionUuid, {
+      actor: cashier,
+      canAuthorize: false,
+    });
     await expect(
       service.confirmCashClosing(
         {
@@ -204,5 +216,42 @@ describe('CashClosingService (AF-05)', () => {
         { actor: cashier, canAuthorize: false },
       ),
     ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
+  });
+
+  it('only lets the session cashier close it, unless the caller can authorize differences', async () => {
+    const { service } = makeService();
+    const other: AuditActor = { userId: 30n, traceId: 't-other' };
+    await expect(
+      service.startCashClosing(sessionUuid, { actor: other, canAuthorize: false }),
+    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+
+    await service.startCashClosing(sessionUuid, {
+      actor: cashier,
+      canAuthorize: false,
+    });
+    await expect(
+      service.confirmCashClosing(
+        {
+          posSessionPublicId: sessionUuid,
+          lines: [
+            { paymentMethodCode: 'CASH_USD', currencyCode: 'USD', countedAmount: '100.00' },
+            { paymentMethodCode: 'PAGO_MOVIL', currencyCode: 'VES', countedAmount: '5000.00' },
+          ],
+        },
+        { actor: other, canAuthorize: false },
+      ),
+    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+
+    const report = await service.confirmCashClosing(
+      {
+        posSessionPublicId: sessionUuid,
+        lines: [
+          { paymentMethodCode: 'CASH_USD', currencyCode: 'USD', countedAmount: '100.00' },
+          { paymentMethodCode: 'PAGO_MOVIL', currencyCode: 'VES', countedAmount: '5000.00' },
+        ],
+      },
+      { actor: manager, canAuthorize: true },
+    );
+    expect(report.status).toBe('CLOSED_MATCHED');
   });
 });

@@ -309,7 +309,11 @@ export class CounterOrdersService {
     const isCredit = Boolean(options?.isCredit || options?.creditOverride);
 
     let creditApproval: CreditApproval | null = null;
-    let paidUsd = '0.00';
+    const balance = paymentBalance(
+      order.totalUsd.toString(),
+      await this.repo.appliedUsd(tx, order.id),
+    );
+    const paidUsd = balance.paid.toFixed(2);
 
     if (isCredit) {
       if (!this.credit) {
@@ -317,9 +321,14 @@ export class CounterOrdersService {
           extensions: { code: 'INTERNAL_SERVER_ERROR' },
         });
       }
+      // Only what was not paid at the till is financed: it is the amount checked against the
+      // limit, the order's balanceDueUsd and what the customer's balance grows by. A sale already
+      // paid in full has nothing to finance.
+      const financed = balance.total.minus(balance.paid);
+      if (financed.lte(0)) throw validationError('isCredit', 'INVALID');
       creditApproval = await this.credit.assertWithinLimit(
         order.customerId,
-        order.totalUsd,
+        financed,
         tx,
         {
           actor,
@@ -329,13 +338,8 @@ export class CounterOrdersService {
           override: options?.creditOverride ?? null,
         },
       );
-    } else {
-      const balance = paymentBalance(
-        order.totalUsd.toString(),
-        await this.repo.appliedUsd(tx, order.id),
-      );
-      if (!balance.exact) throw mismatch(balance);
-      paidUsd = balance.paid.toFixed(2);
+    } else if (!balance.exact) {
+      throw mismatch(balance);
     }
 
     await this.issueStock(tx, order, session, actor);

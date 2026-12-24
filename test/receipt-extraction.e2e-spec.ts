@@ -59,6 +59,8 @@ describe('AI Receipt Extraction (AF-04 e2e)', { timeout: 120_000 }, () => {
   }
 
   beforeAll(async () => {
+    // Receipt images are read only from the configured storage/CDN hosts (SSRF guard).
+    process.env.RECEIPT_IMAGE_HOSTS = 'cdn.example.test';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PasswordHasher)
       .useValue(new PasswordHasher({ logN: 10 }))
@@ -259,13 +261,33 @@ describe('AI Receipt Extraction (AF-04 e2e)', { timeout: 120_000 }, () => {
     expect(dbPay.status).toBe('REPORTED');
     expect(dbPay.aiExtraction).toBeTruthy();
 
-    // Another customer gets FORBIDDEN
+    // Another customer does not see the payment (NOT_FOUND)
     const foreign = await gql(
       EXTRACT,
       { input: { paymentPublicId } },
       otherCustomerToken,
     );
-    expect(foreign.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(foreign.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+
+    // With a payment only its stored receipt is read; other hosts are refused (SSRF)
+    const otherUrl = await gql(
+      EXTRACT,
+      { input: { paymentPublicId, receiptImageUrl: 'https://cdn.example.test/receipts/other.jpg' } },
+      customerToken,
+    );
+    expect(otherUrl.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'receiptImageUrl', reason: 'INVALID' },
+    });
+    const internal = await gql(
+      EXTRACT,
+      { input: { receiptImageUrl: 'http://169.254.169.254/latest/meta-data' } },
+      customerToken,
+    );
+    expect(internal.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'receiptImageUrl', reason: 'INVALID' },
+    });
 
     // Unreadable image degrades gracefully without GraphQL error
     fakeGateway.nextResponse = { readable: false };
@@ -277,5 +299,11 @@ describe('AI Receipt Extraction (AF-04 e2e)', { timeout: 120_000 }, () => {
     expect(unreadable.body.errors).toBeUndefined();
     expect(unreadable.body.data.extractReceipt.readable).toBe(false);
     expect(unreadable.body.data.extractReceipt.message).toBeTruthy();
+
+    // Extraction is audited on the payment it was saved to
+    const audit = await prisma.auditLog.findFirst({
+      where: { entityName: 'Payment', entityPublicId: paymentPublicId, action: 'UPDATE' },
+    });
+    expect(audit).toBeTruthy();
   });
 });

@@ -54,3 +54,11 @@ body:graphql:vars {
     }
   }
 }
+
+docs {
+  # confirmCashClosing
+
+  Declares the counted amounts. Differences over the tolerance of their currency need `authorization { reason }`
+  from another user with `cashclosing.difference.authorize`. Only the session cashier, or a user with
+  `cashclosing.difference.authorize`, can confirm (FORBIDDEN otherwise).
+}

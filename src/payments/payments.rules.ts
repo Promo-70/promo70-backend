@@ -127,6 +127,68 @@ export function parseOptionalReceiptUrl(raw: unknown): string | null {
   return clean;
 }
 
+/**
+ * Hosts receipt images may be read from (AF-04): the file storage endpoints and the extra hosts of
+ * RECEIPT_IMAGE_HOSTS (comma-separated host names, or URLs, e.g. the public bucket domain or CDN).
+ */
+export function receiptImageHosts(
+  values: ReadonlyArray<string | null | undefined>,
+): Set<string> {
+  const hosts = new Set<string>();
+  for (const value of values) {
+    for (const part of (value ?? '').split(',')) {
+      const entry = part.trim().toLowerCase();
+      if (!entry) continue;
+      try {
+        hosts.add(
+          /^https?:\/\//.test(entry) ? new URL(entry).host : new URL(`http://${entry}`).host,
+        );
+      } catch {
+        // A malformed entry allows nothing.
+      }
+    }
+  }
+  return hosts;
+}
+
+/**
+ * Hosts receipt images may be stored on and read from (AF-02 RF-02, AF-04): RECEIPT_IMAGE_HOSTS and
+ * the storage address clients are given. That is STORAGE_PUBLIC_ENDPOINT when it is set (then
+ * STORAGE_ENDPOINT is the API's own, possibly internal, address and is not allowed), otherwise
+ * STORAGE_ENDPOINT, the same rule the upload URL signer follows (storage.options.ts).
+ */
+export function configuredReceiptHosts(env: {
+  RECEIPT_IMAGE_HOSTS?: string | null;
+  STORAGE_PUBLIC_ENDPOINT?: string | null;
+  STORAGE_ENDPOINT?: string | null;
+}): Set<string> {
+  const publicEndpoint = env.STORAGE_PUBLIC_ENDPOINT?.trim();
+  return receiptImageHosts([
+    env.RECEIPT_IMAGE_HOSTS,
+    publicEndpoint ? publicEndpoint : env.STORAGE_ENDPOINT,
+  ]);
+}
+
+/**
+ * Whether a receipt image URL points at one of the allowed hosts (host and port), over http(s) and
+ * without credentials. Anything else is refused so the extraction gateway is never sent to an
+ * arbitrary or internal address (SSRF).
+ */
+export function isAllowedReceiptUrl(
+  raw: string,
+  allowedHosts: ReadonlySet<string>,
+): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  if (url.username || url.password) return false;
+  return allowedHosts.has(url.host.toLowerCase());
+}
+
 export type VerifyEligibility =
   | { ok: true }
   | { ok: false; reason: 'ALREADY_PROCESSED' | 'SAME_USER' };

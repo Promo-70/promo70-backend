@@ -49,13 +49,14 @@ export class PartnerCreateInput {
   @Field(() => String, {
     nullable: true,
     description:
-      'Customers only, USD with 2 decimals; needs partners.credit.update',
+      'Customers only, USD with 2 decimals; needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)',
   })
   creditLimitUsd?: string | null;
 
   @Field(() => BigIntScalar, {
     nullable: true,
-    description: 'Needs partners.credit.update',
+    description:
+      'Needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)',
   })
   paymentTermId?: bigint | null;
 

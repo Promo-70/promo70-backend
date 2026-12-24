@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ConfigService } from '@nestjs/config';
 import type { AuditActor, AuditEntry, AuditRecorder } from '../common/audit.js';
 import type { TransactionService, Tx } from '../common/transaction.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -18,7 +19,10 @@ describe('PaymentsService (AF-02)', () => {
   const payUuid1 = '0195a000-0000-7000-8000-000000000601';
   const payUuid2 = '0195a000-0000-7000-8000-000000000602';
 
-  function makeService(notifierOverride?: PaymentNotifier) {
+  function makeService(
+    notifierOverride?: PaymentNotifier,
+    ratesOverride?: Partial<RateService>,
+  ) {
     const repo = new FakePaymentsRepository();
     repo.seedSale({
       id: 100n,
@@ -66,6 +70,8 @@ describe('PaymentsService (AF-02)', () => {
         id: 5n,
         rateValue: new Prisma.Decimal('50.000000'),
       })),
+      list: vi.fn(async () => []),
+      ...ratesOverride,
     } as unknown as RateService;
     const transactions = {
       run: vi.fn(async <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
@@ -82,12 +88,22 @@ describe('PaymentsService (AF-02)', () => {
       paymentReported: vi.fn(async () => undefined),
     };
 
+    const settings: Record<string, string> = {
+      RECEIPT_IMAGE_HOSTS: 'cdn.example.test',
+      STORAGE_ENDPOINT: 'http://minio:9000',
+      STORAGE_PUBLIC_ENDPOINT: 'https://files.example.test',
+    };
+    const config = {
+      get: vi.fn((key: string) => settings[key]),
+    } as unknown as ConfigService;
+
     const service = new PaymentsService(
       repo,
       rates,
       transactions,
       audit,
       notifier,
+      config,
     );
     service.now = () => new Date('2026-12-23T12:00:00Z');
     return { service, repo, audits, notifier };
@@ -177,7 +193,7 @@ describe('PaymentsService (AF-02)', () => {
     expect(cash.status).toBe('REPORTED');
   });
 
-  it('rejects foreign orders with FORBIDDEN, non-credit orders with CONFLICT, and amount > balance with CONFLICT', async () => {
+  it('rejects foreign orders with NOT_FOUND, non-credit orders with CONFLICT, and amount > balance with CONFLICT', async () => {
     const { service } = makeService();
     await expect(
       service.reportCreditPayment(
@@ -191,7 +207,7 @@ describe('PaymentsService (AF-02)', () => {
         },
         caller2,
       ),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
 
     await expect(
       service.reportCreditPayment(
@@ -247,5 +263,156 @@ describe('PaymentsService (AF-02)', () => {
       (audits[1].entry.newValues as Record<string, unknown>)
         .duplicateReferenceWarning,
     ).toBe(true);
+  });
+
+  const base = {
+    salePublicId: saleUuid,
+    paymentMethodCode: 'CASH_USD',
+    description: 'Abono',
+    paymentDate: new Date('2026-12-23T11:00:00Z'),
+  };
+
+  it('links the payment to the indicated order at report time (provisional PaymentPartial)', async () => {
+    const { service, repo } = makeService();
+    const payment = await service.reportCreditPayment(
+      { ...base, publicId: payUuid1, amountOriginal: '30.00' },
+      caller1,
+    );
+    expect([...repo.partials.values()]).toEqual([
+      expect.objectContaining({
+        paymentId: payment.id,
+        saleId: 100n,
+        amountAppliedUsd: '30.00',
+      }),
+    ]);
+  });
+
+  it('treats a retry for another order or another payment date as a different request (CONFLICT)', async () => {
+    const { service, repo } = makeService();
+    repo.seedSale({
+      ...repo.sales.get(saleUuid)!,
+      id: 102n,
+      publicId: '0195a000-0000-7000-8000-000000000503',
+      orderNumber: 'ORD-0003',
+    });
+    const input = { ...base, publicId: payUuid1, amountOriginal: '30.00' };
+    await service.reportCreditPayment(input, caller1);
+    await expect(
+      service.reportCreditPayment(
+        { ...input, salePublicId: '0195a000-0000-7000-8000-000000000503' },
+        caller1,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'publicId' } },
+    });
+    await expect(
+      service.reportCreditPayment(
+        { ...input, paymentDate: new Date('2026-12-22T11:00:00Z') },
+        caller1,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'publicId' } },
+    });
+  });
+
+  it('refuses a report above the balance minus the payments still waiting for verification', async () => {
+    const { service, repo } = makeService();
+    await service.reportCreditPayment(
+      { ...base, publicId: payUuid1, amountOriginal: '60.00' },
+      caller1,
+    );
+    await expect(
+      service.reportCreditPayment(
+        { ...base, publicId: payUuid2, amountOriginal: '50.00' },
+        caller1,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'amountOriginal' } },
+    });
+    expect(repo.lockedSaleIds).toContain(100n);
+    const fits = await service.reportCreditPayment(
+      { ...base, publicId: payUuid2, amountOriginal: '40.00' },
+      caller1,
+    );
+    expect(fits.status).toBe('REPORTED');
+  });
+
+  it('reports a USD payment without a rate in force at its date; a VES one needs it', async () => {
+    const newest = { id: 9n, rateValue: new Prisma.Decimal('60.000000') };
+    const { service } = makeService(undefined, {
+      at: vi.fn(async () => null),
+      list: vi.fn(async () => [newest]),
+    } as unknown as Partial<RateService>);
+    const usd = await service.reportCreditPayment(
+      { ...base, publicId: payUuid1, amountOriginal: '20.00' },
+      caller1,
+    );
+    expect(usd.amountUsdEquivalent.toFixed(2)).toBe('20.00');
+    expect(usd.rateId).toBe(9n);
+
+    await expect(
+      service.reportCreditPayment(
+        {
+          ...base,
+          publicId: payUuid2,
+          paymentMethodCode: 'PAGO_MOVIL',
+          referenceNumber: 'PM-1',
+          amountOriginal: '100.00',
+        },
+        caller1,
+      ),
+    ).rejects.toMatchObject({ extensions: { code: 'SERVICE_UNAVAILABLE' } });
+  });
+
+  it('stores only receipt URLs of the storage hosts, the same ones extractReceipt reads', async () => {
+    const { service, repo } = makeService();
+    for (const url of [
+      'https://evil.example.com/r.jpg',
+      'http://minio:9000/karsys-files/r.jpg',
+      'http://169.254.169.254/latest/meta-data',
+    ]) {
+      await expect(
+        service.reportCreditPayment(
+          {
+            ...base,
+            publicId: payUuid1,
+            amountOriginal: '30.00',
+            receiptImageUrl: url,
+          },
+          caller1,
+        ),
+      ).rejects.toMatchObject({
+        extensions: {
+          code: 'VAL-001',
+          details: { field: 'receiptImageUrl', reason: 'INVALID' },
+        },
+      });
+    }
+    expect(repo.payments.size).toBe(0);
+
+    const onCdn = await service.reportCreditPayment(
+      {
+        ...base,
+        publicId: payUuid1,
+        amountOriginal: '30.00',
+        receiptImageUrl: 'https://cdn.example.test/receipts/1.jpg',
+      },
+      caller1,
+    );
+    expect(onCdn.receiptImageUrl).toBe(
+      'https://cdn.example.test/receipts/1.jpg',
+    );
+    const onStorage = await service.reportCreditPayment(
+      {
+        ...base,
+        publicId: payUuid2,
+        amountOriginal: '1.00',
+        receiptImageUrl: 'https://files.example.test/karsys-files/2.jpg',
+      },
+      caller1,
+    );
+    expect(onStorage.receiptImageUrl).toBe(
+      'https://files.example.test/karsys-files/2.jpg',
+    );
   });
 });

@@ -289,6 +289,30 @@ describe('Payment Verification, Application & Rejection (AF-03 e2e)', { timeout:
     expect(saleAfter.balanceDueUsd.toFixed(2)).toBe(expectedBalance);
     expect(partnerAfter.currentBalanceUsd.toFixed(2)).toBe(expectedBalance);
 
+    // The verifier sees the duplicate-reference warning and the AI discrepancies; a customer does not.
+    const staffView = await gql(
+      `{ pendingPayments(take: 500) { publicId duplicateReference aiDiscrepancies } }`,
+      {},
+      managerToken,
+    ).expect(200);
+    expect(staffView.body.errors).toBeUndefined();
+    expect(
+      staffView.body.data.pendingPayments.find((p: { publicId: string }) => p.publicId === pay2Id),
+    ).toEqual({ publicId: pay2Id, duplicateReference: false, aiDiscrepancies: [] });
+    const customerView = await gql(
+      `{ myPayments { publicId duplicateReference aiDiscrepancies posSession { id } verifiedByUser { id } } }`,
+      {},
+      customerToken,
+    ).expect(200);
+    const own = customerView.body.data.myPayments.find((p: { publicId: string }) => p.publicId === pay1Id);
+    expect(own).toEqual({
+      publicId: pay1Id,
+      duplicateReference: null,
+      aiDiscrepancies: null,
+      posSession: null,
+      verifiedByUser: null,
+    });
+
     // Reject pay2Id with reason; balances stay at expectedBalance and customer sees reason in myPayments
     const rejRes = await gql(
       `mutation($input: RejectPaymentInput!) { rejectPayment(input: $input) { publicId status rejectionReason } }`,

@@ -4,7 +4,10 @@ import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { hasAnyPermission } from '../rbac/wildcards.js';
-import { CashClosingService } from './cash-closing.service.js';
+import {
+  CashClosingService,
+  type CashClosingCaller,
+} from './cash-closing.service.js';
 import {
   CashClosingPreview,
   CashClosingReport,
@@ -24,7 +27,7 @@ export class CashClosingResolver {
     description:
       'Moves an OPEN POS session to CLOSING_CONTROL and returns expected amounts per currency and payment method (AF-05)',
   })
-  startCashClosing(
+  async startCashClosing(
     @Args('posSessionPublicId', { type: () => String })
     posSessionPublicId: string,
     @CurrentUser() user: AuthUser,
@@ -32,7 +35,7 @@ export class CashClosingResolver {
   ): Promise<CashClosingPreview> {
     return this.service.startCashClosing(
       posSessionPublicId,
-      auditActor(user, ctx),
+      await this.caller(user, ctx),
     );
   }
 
@@ -46,17 +49,7 @@ export class CashClosingResolver {
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
   ): Promise<CashClosingReport> {
-    const granted = await this.rbac.getPermissionsForContext(
-      ctx as object,
-      user,
-    );
-    const canAuthorize = hasAnyPermission(granted, [
-      'cashclosing.difference.authorize',
-    ]);
-    return this.service.confirmCashClosing(input, {
-      actor: auditActor(user, ctx),
-      canAuthorize,
-    });
+    return this.service.confirmCashClosing(input, await this.caller(user, ctx));
   }
 
   @Query(() => CashClosingReport, {
@@ -68,5 +61,21 @@ export class CashClosingResolver {
     posSessionPublicId: string,
   ): Promise<CashClosingReport> {
     return this.service.cashClosingReport(posSessionPublicId);
+  }
+
+  private async caller(
+    user: AuthUser,
+    ctx: GqlContext,
+  ): Promise<CashClosingCaller> {
+    const granted = await this.rbac.getPermissionsForContext(
+      ctx as object,
+      user,
+    );
+    return {
+      actor: auditActor(user, ctx),
+      canAuthorize: hasAnyPermission(granted, [
+        'cashclosing.difference.authorize',
+      ]),
+    };
   }
 }

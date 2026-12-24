@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Payment, Prisma } from '../generated/prisma/client.js';
+import { Prisma, type Payment } from '../generated/prisma/client.js';
 import type { Tx } from '../common/transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -9,6 +9,7 @@ import type {
   PaymentMethodRow,
   PaymentsListFilter,
   PaymentsRepository,
+  PaymentWithSales,
 } from './payments.repository.js';
 
 @Injectable()
@@ -133,6 +134,44 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
     return client.payment.findUnique({ where: { publicId } });
   }
 
+  async findPaymentWithSales(
+    publicId: string,
+    tx?: Tx,
+  ): Promise<PaymentWithSales | null> {
+    const client = tx ?? this.prisma;
+    const row = await client.payment.findUnique({
+      where: { publicId },
+      include: { paymentPartials: { select: { saleId: true } } },
+    });
+    if (!row) return null;
+    const { paymentPartials, ...payment } = row;
+    return { ...payment, saleIds: paymentPartials.map((p) => p.saleId) };
+  }
+
+  async reportedPendingUsd(tx: Tx, saleId: bigint): Promise<Prisma.Decimal> {
+    const { _sum } = await tx.paymentPartial.aggregate({
+      where: { saleId, payment: { status: 'REPORTED' } },
+      _sum: { amountAppliedUsd: true },
+    });
+    return _sum.amountAppliedUsd ?? new Prisma.Decimal(0);
+  }
+
+  async verifiedAppliedUsd(
+    tx: Tx,
+    saleId: bigint,
+    excludePaymentId: bigint,
+  ): Promise<Prisma.Decimal> {
+    const { _sum } = await tx.paymentPartial.aggregate({
+      where: {
+        saleId,
+        paymentId: { not: excludePaymentId },
+        payment: { status: 'VERIFIED' },
+      },
+      _sum: { amountAppliedUsd: true },
+    });
+    return _sum.amountAppliedUsd ?? new Prisma.Decimal(0);
+  }
+
   async findPaymentForVerification(
     publicId: string,
     tx: Tx,
@@ -161,6 +200,7 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
     paymentMethodId: bigint,
     referenceNumber: string,
     tx?: Tx,
+    excludePaymentId?: bigint,
   ): Promise<boolean> {
     const client = tx ?? this.prisma;
     const existing = await client.payment.findFirst({
@@ -168,10 +208,32 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
         paymentMethodId,
         referenceNumber,
         status: { not: 'REJECTED' },
+        ...(excludePaymentId !== undefined
+          ? { id: { not: excludePaymentId } }
+          : {}),
       },
       select: { id: true },
     });
     return existing !== null;
+  }
+
+  async paymentsWithDuplicateReference(
+    paymentIds: bigint[],
+  ): Promise<Set<bigint>> {
+    if (paymentIds.length === 0) return new Set();
+    const rows = await this.prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT p.id
+      FROM "Payment" p
+      WHERE p.id IN (${Prisma.join(paymentIds)})
+        AND p.reference_number IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM "Payment" o
+          WHERE o.payment_method_id = p.payment_method_id
+            AND o.reference_number = p.reference_number
+            AND o.status <> 'REJECTED'
+            AND o.id <> p.id
+        )`;
+    return new Set(rows.map((r) => r.id));
   }
 
   createReportedPayment(tx: Tx, data: NewReportedPayment): Promise<Payment> {
@@ -191,6 +253,12 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
         status: 'REPORTED',
         paymentDate: data.paymentDate,
         reportedBy: data.reportedBy,
+        paymentPartials: {
+          create: {
+            saleId: data.saleId,
+            amountAppliedUsd: data.amountAppliedUsd,
+          },
+        },
       },
     });
   }
@@ -284,16 +352,21 @@ export class PrismaPaymentsRepository implements PaymentsRepository {
     });
   }
 
+  async lockPayment(tx: Tx, paymentId: bigint): Promise<Payment | null> {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${paymentId} FOR UPDATE`;
+    return tx.payment.findUnique({ where: { id: paymentId } });
+  }
+
   async saveAiExtraction(
+    tx: Tx,
     paymentId: bigint,
     aiExtraction: Prisma.InputJsonValue,
-    tx?: Tx,
-  ): Promise<void> {
-    const client = tx ?? this.prisma;
-    await client.payment.update({
-      where: { id: paymentId },
+  ): Promise<boolean> {
+    const { count } = await tx.payment.updateMany({
+      where: { id: paymentId, status: 'REPORTED' },
       data: { aiExtraction, updatedAt: new Date() },
     });
+    return count === 1;
   }
 
   listPayments(

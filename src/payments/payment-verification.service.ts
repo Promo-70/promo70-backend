@@ -5,6 +5,7 @@ import {
   type AuditActor,
   type AuditRecorder,
 } from '../common/audit.js';
+import { Batcher } from '../common/batcher.js';
 import { conflictError, notFoundError, page } from '../common/errors.js';
 import { TransactionService } from '../common/transaction.js';
 import { validationError } from '../common/validation-error.js';
@@ -52,6 +53,32 @@ export class PaymentVerificationService {
   }
 
   /**
+   * Whether another non-rejected payment of the same method carries this payment's reference: a
+   * warning for whoever verifies it, never an automatic rejection (AF-02 RF-05).
+   */
+  async duplicateReference(payment: Payment): Promise<boolean> {
+    if (!payment.referenceNumber) return false;
+    return this.duplicates.load(payment.id);
+  }
+
+  /** Batches duplicateReference over a whole list (pendingPayments, payments) into one query. */
+  private readonly duplicates = new Batcher<bigint, boolean>(
+    async (ids) => {
+      const found = await this.repo.paymentsWithDuplicateReference(ids);
+      return new Map(ids.map((id) => [id, found.has(id)]));
+    },
+    false,
+  );
+
+  /**
+   * Fields whose final value differs from what the AI read on the receipt (AF-04 RF-05):
+   * amountOriginal, paymentDate and/or referenceNumber. Empty without a readable extraction.
+   */
+  aiDiscrepancies(payment: Payment): string[] {
+    return computeExtractionDiscrepancies(payment.aiExtraction, payment);
+  }
+
+  /**
    * Verifies a REPORTED payment and applies it to its credit order in one transaction (RF-01..RF-07):
    * - Conditional UPDATE WHERE status = 'REPORTED' prevents double verification under concurrency.
    * - Locks Sale and Partner rows (FOR UPDATE) so concurrent payments never produce negative balances.
@@ -89,7 +116,8 @@ export class PaymentVerificationService {
         );
       }
 
-      // Resolve target Sale (from explicit salePublicId or existing PaymentPartial)
+      // The order is the one the customer indicated when reporting (its PaymentPartial). A different
+      // salePublicId is refused; it is only needed for a payment that has no order linked yet.
       let sale = null;
       if (explicitSalePublicId) {
         sale = await this.repo.findSaleByPublicId(explicitSalePublicId, tx);
@@ -97,7 +125,7 @@ export class PaymentVerificationService {
         if (existingPartial && existingPartial.saleId !== sale.id) {
           throw conflictError(
             'salePublicId',
-            t('errors.payments.saleNotPayable'),
+            t('errors.payments.saleMismatch'),
           );
         }
       } else if (existingPartial) {
@@ -117,6 +145,9 @@ export class PaymentVerificationService {
 
       const lockedSale = (await this.repo.findSaleById(sale.id, tx))!;
       if (lockedSale.isCreditSale && !isReportable(lockedSale)) {
+        throw conflictError('salePublicId', t('errors.payments.saleNotPayable'));
+      }
+      if (!lockedSale.isCreditSale && lockedSale.status !== 'CONFIRMED') {
         throw conflictError('salePublicId', t('errors.payments.saleNotPayable'));
       }
 
@@ -143,6 +174,26 @@ export class PaymentVerificationService {
         );
       }
 
+      // What the order still owes: the credit balance, or for a paid order its total minus the
+      // other verified payments. A payment above it is refused (nothing is recorded): there is no
+      // credit balance in favour of the customer to keep the excess (RF-03, confirm with business).
+      const saleBalanceBefore = new Prisma.Decimal(lockedSale.balanceDueUsd);
+      const owed = lockedSale.isCreditSale
+        ? saleBalanceBefore
+        : Prisma.Decimal.max(
+            new Prisma.Decimal(lockedSale.totalUsd).minus(
+              await this.repo.verifiedAppliedUsd(tx, lockedSale.id, payment.id),
+            ),
+            new Prisma.Decimal(0),
+          );
+      const application = applyToBalance(owed, amountUsd);
+      if (application.excessUsd.gt(0)) {
+        throw conflictError(
+          'paymentPublicId',
+          t('errors.payments.amountExceedsBalance'),
+        );
+      }
+
       const verifiedAt = this.now();
       const updated = await this.repo.markVerifiedConditional(tx, payment.id, {
         verifiedBy: actor.userId,
@@ -158,18 +209,10 @@ export class PaymentVerificationService {
         );
       }
 
-      const saleBalanceBefore = new Prisma.Decimal(lockedSale.balanceDueUsd);
       const partnerBalanceBefore = await this.repo.findPartnerBalance(
         payment.partnerId,
         tx,
       );
-      const application = lockedSale.isCreditSale
-        ? applyToBalance(saleBalanceBefore, amountUsd)
-        : {
-            appliedUsd: Prisma.Decimal.min(amountUsd, lockedSale.totalUsd),
-            newSaleBalanceUsd: saleBalanceBefore,
-            excessUsd: new Prisma.Decimal(0),
-          };
 
       await this.repo.upsertPaymentPartial(tx, {
         existingPartialId: existingPartial?.id ?? null,
@@ -216,7 +259,9 @@ export class PaymentVerificationService {
             exchangeRateVes,
             amountUsdEquivalent: amountUsd.toFixed(2),
             amountAppliedUsd: application.appliedUsd.toFixed(2),
-            saleBalanceDueUsd: application.newSaleBalanceUsd.toFixed(2),
+            saleBalanceDueUsd: lockedSale.isCreditSale
+              ? application.newSaleBalanceUsd.toFixed(2)
+              : saleBalanceBefore.toFixed(2),
             partnerBalanceUsd: newPartnerBalanceUsd.toFixed(2),
             ...(aiDiscrepancies.length > 0 ? { aiDiscrepancies } : {}),
           },

@@ -20,6 +20,8 @@ body:graphql {
       publicId
       partnerId
       status
+      duplicateReference
+      aiDiscrepancies
       amountOriginal
       amountUsdEquivalent
       referenceNumber
@@ -35,4 +37,11 @@ body:graphql:vars {
     "skip": 0,
     "take": 20
   }
+}
+
+docs {
+  # pendingPayments
+
+  REPORTED payments for the verifier. `duplicateReference` (another payment with the same method and reference)
+  and `aiDiscrepancies` (fields that differ from the receipt extraction) are staff-only: a customer gets null.
 }

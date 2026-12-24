@@ -18,6 +18,8 @@ body:graphql {
   query PurchasesReport($period: PeriodInput!, $skip: Int, $take: Int) {
     purchasesReport(period: $period, skip: $skip, take: $take) {
       totals { currencyCode amount }
+      usdEquivalentTotals { currencyCode amount }
+      bySupplier { supplierName currencyCode amount count }
       totalCount
       details {
         publicId
@@ -25,7 +27,10 @@ body:graphql {
         supplierName
         currencyCode
         status
+        amount
         totalUsd
+        orderTotalUsd
+        receivedAt
         createdAt
       }
     }
@@ -41,4 +46,16 @@ body:graphql:vars {
     "skip": 0,
     "take": 20
   }
+}
+
+docs {
+  # purchasesReport
+
+  Purchases received in the period: RECEIVED or PARTIALLY_RECEIVED with an INCOMING_PURCHASE receipt completed in it
+  (`receivedAt` is the last one). Amounts are the value received in the period only (done qty x purchase line unit
+  value), so a purchase received across several periods counts each receipt once and the part not yet received
+  counts nowhere; `orderTotalUsd` is the whole order total, for reference. `totals` are in the currency each purchase
+  was agreed in (USD purchases in USD, VES purchases at their frozen rate in VES); `usdEquivalentTotals` is the USD
+  equivalent of all of them.
+  Amounts only with `pricing.cost.read`. Needs `reports.purchases.read`.
 }

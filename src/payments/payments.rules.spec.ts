@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyToBalance,
   canVerify,
+  isAllowedReceiptUrl,
   isOverdue,
   isReportable,
   parseOptionalReceiptUrl,
@@ -10,6 +11,7 @@ import {
   parsePaymentDescription,
   parsePaymentReference,
   parseRejectionReason,
+  receiptImageHosts,
   requiresReference,
   usdEquivalent,
 } from './payments.rules.js';
@@ -126,5 +128,45 @@ describe('payments.rules (AF-02)', () => {
     expect(parseRejectionReason('  No aparece en banco ')).toBe(
       'No aparece en banco',
     );
+  });
+});
+
+describe('receipt image hosts (AF-04, SSRF)', () => {
+  const hosts = receiptImageHosts([
+    'cdn.example.test, files.example.test:8443',
+    'https://storage.example.test/bucket',
+    undefined,
+    'http://localhost:9000',
+  ]);
+
+  it('takes host and port from plain hosts and endpoint URLs', () => {
+    expect([...hosts].sort()).toEqual([
+      'cdn.example.test',
+      'files.example.test:8443',
+      'localhost:9000',
+      'storage.example.test',
+    ]);
+  });
+
+  it('accepts only http(s) URLs of those hosts without credentials', () => {
+    expect(isAllowedReceiptUrl('https://cdn.example.test/r/1.jpg', hosts)).toBe(
+      true,
+    );
+    expect(isAllowedReceiptUrl('http://localhost:9000/b/r.png', hosts)).toBe(
+      true,
+    );
+    for (const url of [
+      'https://cdn.example.test:444/r.jpg',
+      'http://169.254.169.254/latest',
+      'file:///etc/passwd',
+      'ftp://cdn.example.test/r.jpg',
+      'https://u:p@cdn.example.test/r.jpg',
+      'https://cdn.example.test.evil.io/r.jpg',
+      'not a url',
+    ])
+      expect(isAllowedReceiptUrl(url, hosts)).toBe(false);
+    expect(
+      isAllowedReceiptUrl('https://cdn.example.test/r.jpg', new Set()),
+    ).toBe(false);
   });
 });

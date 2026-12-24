@@ -1,17 +1,24 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { t } from '@nestjs/i18n';
-import { GraphQLError } from 'graphql';
+import {
+  AUDIT_RECORDER,
+  type AuditActor,
+  type AuditRecorder,
+} from '../common/audit.js';
 import { notFoundError } from '../common/errors.js';
+import { TransactionService } from '../common/transaction.js';
 import { validationError } from '../common/validation-error.js';
 import { DEFAULT_RECEIPT_EXTRACTION_TIMEOUT_MS } from '../config/env.validation.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Payment, Prisma } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
 import {
   PAYMENTS_REPOSITORY,
   type PaymentsRepository,
 } from './payments.repository.js';
 import {
+  configuredReceiptHosts,
+  isAllowedReceiptUrl,
   parseOptionalReceiptUrl,
   parseUuid,
   validateExtractionResponse,
@@ -27,7 +34,9 @@ import {
 } from './receipt-extraction.gateway.js';
 
 export interface ExtractReceiptCaller {
+  actor: AuditActor;
   partnerId: bigint | null;
+  /** Holds payments.receipt.extract: may extract any payment's receipt (staff). */
   canExtractAny: boolean;
 }
 
@@ -36,21 +45,36 @@ export interface ExtractReceiptCaller {
  * - Proposes editable fields (`amount`, `date`, `reference`) with per-field confidence.
  * - Never changes `Payment.status`, `PaymentPartial`, `Sale.balanceDueUsd`, or `Partner.currentBalanceUsd`.
  * - Degrades safely to `{ readable: false }` on gateway error, timeout, or malformed response.
+ * - Only reads images on the hosts clients are given for receipts (RECEIPT_IMAGE_HOSTS and
+ *   STORAGE_PUBLIC_ENDPOINT, or STORAGE_ENDPOINT when no public endpoint is set; see
+ *   configuredReceiptHosts): any other host, including the API's internal storage address, is
+ *   refused, so the gateway cannot be pointed at internal addresses.
+ * - With a payment, only the payment's own receiptImageUrl is read, the payment must be the caller's
+ *   (someone else's answers NOT_FOUND) unless the caller holds payments.receipt.extract, and the
+ *   result is saved in aiExtraction, audited, only while the payment is REPORTED.
  */
 @Injectable()
 export class ReceiptExtractionService {
   private readonly logger = new Logger(ReceiptExtractionService.name);
   private readonly timeoutMs: number;
+  private readonly allowedHosts: ReadonlySet<string>;
 
   constructor(
     @Inject(RECEIPT_EXTRACTION_GATEWAY)
     private readonly gateway: ReceiptExtractionGateway,
     @Inject(PAYMENTS_REPOSITORY) private readonly repo: PaymentsRepository,
     config: ConfigService,
+    private readonly transactions: TransactionService,
+    @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
   ) {
     this.timeoutMs =
       config.get<number>('RECEIPT_EXTRACTION_TIMEOUT_MS') ??
       DEFAULT_RECEIPT_EXTRACTION_TIMEOUT_MS;
+    this.allowedHosts = configuredReceiptHosts({
+      RECEIPT_IMAGE_HOSTS: config.get<string>('RECEIPT_IMAGE_HOSTS'),
+      STORAGE_PUBLIC_ENDPOINT: config.get<string>('STORAGE_PUBLIC_ENDPOINT'),
+      STORAGE_ENDPOINT: config.get<string>('STORAGE_ENDPOINT'),
+    });
   }
 
   async extractReceipt(
@@ -66,35 +90,41 @@ export class ReceiptExtractionService {
 
     const explicitUrl = parseOptionalReceiptUrl(input.receiptImageUrl);
 
-    let paymentId: bigint | null = null;
+    let payment: Payment | null = null;
     let imageUrl = explicitUrl;
 
     if (paymentPublicId) {
-      const payment = await this.repo.findPaymentByPublicId(paymentPublicId);
-      if (!payment) throw notFoundError();
-      if (!caller.canExtractAny && payment.partnerId !== caller.partnerId) {
-        throw new GraphQLError(t('errors.auth.forbidden'), {
-          extensions: { code: 'FORBIDDEN' },
-        });
+      payment = await this.repo.findPaymentByPublicId(paymentPublicId);
+      // Someone else's payment answers NOT_FOUND, like one that does not exist.
+      if (
+        !payment ||
+        (!caller.canExtractAny && payment.partnerId !== caller.partnerId)
+      ) {
+        throw notFoundError();
       }
-      paymentId = payment.id;
-      imageUrl = explicitUrl ?? payment.receiptImageUrl ?? null;
+      // The receipt of a payment is the one stored with it: another URL is not read for it.
+      if (explicitUrl && explicitUrl !== payment.receiptImageUrl) {
+        throw validationError('receiptImageUrl', 'INVALID');
+      }
+      imageUrl = payment.receiptImageUrl ?? null;
     }
 
     if (!imageUrl) {
+      throw validationError('receiptImageUrl', 'REQUIRED');
+    }
+    if (!isAllowedReceiptUrl(imageUrl, this.allowedHosts)) {
       throw validationError('receiptImageUrl', 'INVALID');
     }
 
     const raw = await this.callGatewayWithTimeout(imageUrl);
     const validated = raw ? validateExtractionResponse(raw) : null;
+    const extraction = validated
+      ? { ...validated, extractedAt: new Date().toISOString() }
+      : { readable: false, extractedAt: new Date().toISOString() };
+
+    if (payment) await this.save(payment, extraction, caller.actor);
 
     if (!validated) {
-      if (paymentId !== null) {
-        await this.repo.saveAiExtraction(paymentId, {
-          readable: false,
-          extractedAt: new Date().toISOString(),
-        });
-      }
       return {
         readable: false,
         message: t('errors.payments.receiptUnreadable'),
@@ -105,13 +135,6 @@ export class ReceiptExtractionService {
       };
     }
 
-    if (paymentId !== null) {
-      await this.repo.saveAiExtraction(paymentId, {
-        ...validated,
-        extractedAt: new Date().toISOString(),
-      } as unknown as Prisma.InputJsonValue);
-    }
-
     return {
       readable: true,
       message: null,
@@ -120,6 +143,42 @@ export class ReceiptExtractionService {
       reference: validated.reference,
       confidence: validated.confidence,
     };
+  }
+
+  /**
+   * Keeps what the AI read in Payment.aiExtraction, audited, only while the payment waits for
+   * verification (REPORTED): a verified or rejected payment is not rewritten. The payment is locked
+   * and read again inside the transaction, so the audited old value is the one actually replaced
+   * even when two extractions of the same payment run at the same time.
+   */
+  private async save(
+    payment: Payment,
+    extraction: Record<string, unknown>,
+    actor: AuditActor,
+  ): Promise<void> {
+    if (payment.status !== 'REPORTED') return;
+    await this.transactions.run(async (tx) => {
+      const current = await this.repo.lockPayment(tx, payment.id);
+      if (!current || current.status !== 'REPORTED') return;
+      const saved = await this.repo.saveAiExtraction(
+        tx,
+        payment.id,
+        extraction as Prisma.InputJsonValue,
+      );
+      if (!saved) return;
+      await this.audit.record(
+        actor,
+        {
+          action: 'UPDATE',
+          entityName: 'Payment',
+          entityPublicId: payment.publicId,
+          oldValues: { aiExtraction: current.aiExtraction },
+          newValues: { aiExtraction: extraction },
+          reason: 'RECEIPT_EXTRACTION',
+        },
+        tx,
+      );
+    });
   }
 
   private async callGatewayWithTimeout(

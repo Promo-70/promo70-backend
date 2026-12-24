@@ -4,7 +4,9 @@ import type {
   CashReportItem,
   CurrencyTotal,
   PurchaseReportItem,
+  PurchaseSupplierTotal,
   SaleReportItem,
+  SalesBreakdownItem,
   StockReportItem,
 } from './reports.types.js';
 
@@ -12,6 +14,8 @@ export const REPORTS_REPOSITORY = Symbol('REPORTS_REPOSITORY');
 
 export interface PurchasesReportData {
   totals: CurrencyTotal[];
+  usdEquivalentTotals: CurrencyTotal[];
+  bySupplier: PurchaseSupplierTotal[];
   totalCount: number;
   details: PurchaseReportItem[];
 }
@@ -25,6 +29,7 @@ export interface StockReportData {
 export interface SalesReportData {
   totals: CurrencyTotal[];
   cancelledTotals: CurrencyTotal[];
+  breakdown: SalesBreakdownItem[];
   totalCount: number;
   details: SaleReportItem[];
 }

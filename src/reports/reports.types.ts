@@ -48,23 +48,80 @@ export class PurchaseReportItem {
   @Field(() => String)
   supplierName!: string;
 
-  @Field(() => String)
+  @Field(() => String, { description: 'Currency the purchase was agreed in' })
   currencyCode!: string;
 
   @Field(() => PurchaseStatus)
   status!: PurchaseStatus;
 
-  @Field(() => DecimalScalar, { nullable: true })
+  @Field(() => DecimalScalar, {
+    nullable: true,
+    description:
+      'Value received in the period (done qty x line unit value) in the purchase currency (VES at the frozen purchase rate); only with pricing.cost.read',
+  })
+  amount?: string | null;
+
+  @Field(() => DecimalScalar, {
+    nullable: true,
+    description:
+      'USD value of the goods received in the period; only with pricing.cost.read',
+  })
   totalUsd?: string | null;
+
+  @Field(() => DecimalScalar, {
+    nullable: true,
+    description:
+      'USD total of the whole purchase order, received or not (reference only, never summed); only with pricing.cost.read',
+  })
+  orderTotalUsd?: string | null;
+
+  @Field(() => GraphQLISODateTime, {
+    description: 'Last receipt of the purchase completed in the period',
+  })
+  receivedAt!: Date;
 
   @Field(() => GraphQLISODateTime)
   createdAt!: Date;
 }
 
-@ObjectType()
+@ObjectType({
+  description: 'Received purchases of one supplier in one currency (AF-06 RF-03)',
+})
+export class PurchaseSupplierTotal {
+  @Field(() => String)
+  supplierName!: string;
+
+  @Field(() => String)
+  currencyCode!: string;
+
+  @Field(() => DecimalScalar)
+  amount!: string;
+
+  @Field(() => Int)
+  count!: number;
+}
+
+@ObjectType({
+  description:
+    'Purchases received in the period: those with an INCOMING_PURCHASE receipt completed in it. Amounts are the value received in the period only, so a purchase received over several periods is counted once per receipt (AF-06)',
+})
 export class PurchasesReport {
-  @Field(() => [CurrencyTotal])
+  @Field(() => [CurrencyTotal], {
+    description:
+      'Value received in the period, in the currency each purchase was agreed in (USD purchases in USD, VES purchases in VES at their frozen rate); never added across currencies. Only with pricing.cost.read',
+  })
   totals!: CurrencyTotal[];
+
+  @Field(() => [CurrencyTotal], {
+    description:
+      'USD equivalent of the value received in the period (a single USD entry). Only with pricing.cost.read',
+  })
+  usdEquivalentTotals!: CurrencyTotal[];
+
+  @Field(() => [PurchaseSupplierTotal], {
+    description: 'Totals by supplier and currency. Only with pricing.cost.read',
+  })
+  bySupplier!: PurchaseSupplierTotal[];
 
   @Field(() => Int)
   totalCount!: number;
@@ -111,13 +168,17 @@ export class StockReportItem {
   valuationUsd?: string | null;
 }
 
-@ObjectType()
+@ObjectType({
+  description:
+    'Stock as of a date: current quantities minus the stock moves completed after it; reserved units as of the date come from the reservations active then. Valued at the current product cost (Product.costUsd, weighted average; the model keeps no cost history) (AF-06)',
+})
 export class StockReport {
   @Field(() => GraphQLISODateTime)
   asOf!: Date;
 
   @Field(() => [CurrencyTotal], {
-    description: 'USD inventory valuation (only populated when caller has pricing.cost.read)',
+    description:
+      'USD valuation of the available units as of the date at the current cost (only with pricing.cost.read)',
   })
   totals!: CurrencyTotal[];
 
@@ -165,6 +226,28 @@ export class SaleReportItem {
   creditNoteCount!: number;
 }
 
+@ObjectType({
+  description: 'Sales of one channel and status in one currency (AF-06 RF-03)',
+})
+export class SalesBreakdownItem {
+  @Field(() => SalesChannel)
+  channel!: SalesChannel;
+
+  @Field(() => SaleStatus)
+  status!: SaleStatus;
+
+  @Field(() => String)
+  currencyCode!: string;
+
+  @Field(() => DecimalScalar, {
+    description: 'Sum of the frozen totals of the operations (totalUsd or totalVes)',
+  })
+  amount!: string;
+
+  @Field(() => Int)
+  count!: number;
+}
+
 @ObjectType()
 export class SalesReport {
   @Field(() => [CurrencyTotal], {
@@ -176,6 +259,12 @@ export class SalesReport {
     description: 'Totals of CANCELLED sales in the period, kept separate from confirmed totals (RF-03)',
   })
   cancelledTotals!: CurrencyTotal[];
+
+  @Field(() => [SalesBreakdownItem], {
+    description:
+      'Confirmed and cancelled sales of the period by channel, status and currency (never added across currencies)',
+  })
+  breakdown!: SalesBreakdownItem[];
 
   @Field(() => Int)
   totalCount!: number;

@@ -188,6 +188,7 @@ export class CreditService {
 
   /**
    * Verifies that a credit sale fits the customer's limit inside the caller's transaction (RT-01/RT-04).
+   * `totalUsd` is the amount financed: the sale total minus what was already paid at the till.
    * - Acquires `SELECT ... FOR UPDATE` on Partner so concurrent confirmations serialize.
    * - Increments `Partner.currentBalanceUsd` (and extends `creditLimitUsd` on EXTEND) in the same tx.
    * - Throws `CREDIT_LIMIT_EXCEEDED` with `{ limitUsd, balanceUsd, excessUsd }` when over limit without override.
@@ -210,6 +211,10 @@ export class CreditService {
 
     if (!isCustomer(partner.partnerType)) {
       throw conflictError('customerId', t('errors.credit.notACustomer'));
+    }
+    // A deactivated customer gets no new credit (AF-01 F13).
+    if (!partner.isActive) {
+      throw conflictError('customerId', t('errors.credit.inactiveCustomer'));
     }
     if (
       !partner.paymentTerm ||

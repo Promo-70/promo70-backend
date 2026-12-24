@@ -10,11 +10,18 @@ import type { ValidPeriod } from '../reports.rules.js';
 
 /** In-memory ReportsRepository for AF-06 unit tests. */
 export class FakeReportsRepository implements ReportsRepository {
-  purchasesData: PurchasesReportData = { totals: [], totalCount: 0, details: [] };
+  purchasesData: PurchasesReportData = {
+    totals: [],
+    usdEquivalentTotals: [],
+    bySupplier: [],
+    totalCount: 0,
+    details: [],
+  };
   stockData: StockReportData = { valuationUsd: '0.00', totalCount: 0, details: [] };
   salesData: SalesReportData = {
     totals: [],
     cancelledTotals: [],
+    breakdown: [],
     totalCount: 0,
     details: [],
   };
@@ -35,10 +42,17 @@ export class FakeReportsRepository implements ReportsRepository {
   ): Promise<PurchasesReportData> {
     return {
       totals: includeCost ? this.purchasesData.totals : [],
+      usdEquivalentTotals: includeCost
+        ? this.purchasesData.usdEquivalentTotals
+        : [],
+      bySupplier: includeCost ? this.purchasesData.bySupplier : [],
       totalCount: this.purchasesData.totalCount,
-      details: this.purchasesData.details
-        .slice(skip, skip + take)
-        .map((d) => ({ ...d, totalUsd: includeCost ? d.totalUsd : null })),
+      details: this.purchasesData.details.slice(skip, skip + take).map((d) => ({
+        ...d,
+        amount: includeCost ? d.amount : null,
+        totalUsd: includeCost ? d.totalUsd : null,
+        orderTotalUsd: includeCost ? d.orderTotalUsd : null,
+      })),
     };
   }
 

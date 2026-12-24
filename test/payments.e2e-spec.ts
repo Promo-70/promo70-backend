@@ -235,7 +235,7 @@ describe('Credit Account & Reported Payments (AF-02 e2e)', { timeout: 120_000 },
     expect(order.balanceDueUsd).toBe(productPriceUsd.toFixed(2));
     expect(order.verifiedPaidUsd).toBe('0.00');
 
-    // 3. Another customer cannot report a payment on this order (FORBIDDEN)
+    // 3. Another customer cannot report a payment on this order: it does not exist for them (NOT_FOUND)
     const REPORT = `
       mutation($input: ReportCreditPaymentInput!) {
         reportCreditPayment(input: $input) { id publicId status amountOriginal amountUsdEquivalent referenceNumber }
@@ -258,7 +258,7 @@ describe('Credit Account & Reported Payments (AF-02 e2e)', { timeout: 120_000 },
       },
       otherCustomerToken,
     );
-    expect(foreignRes.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(foreignRes.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
 
     // 4. Owner reports payment -> REPORTED, balance does NOT change, idempotent on retry
     const payInput = {
@@ -284,6 +284,42 @@ describe('Credit Account & Reported Payments (AF-02 e2e)', { timeout: 120_000 },
       select: { balanceDueUsd: true },
     });
     expect(saleAfter.balanceDueUsd.toFixed(2)).toBe(productPriceUsd.toFixed(2));
+
+    // The order the customer indicated is kept with the report (provisional PaymentPartial).
+    const partials = await prisma.paymentPartial.findMany({
+      where: { payment: { publicId: paymentPublicId } },
+      select: { sale: { select: { publicId: true } }, amountAppliedUsd: true },
+    });
+    expect(partials).toEqual([
+      { sale: { publicId: salePublicId }, amountAppliedUsd: expect.anything() },
+    ]);
+    expect(partials[0].amountAppliedUsd.toFixed(2)).toBe('1.00');
+
+    // The same publicId with another payment date is another request (CONFLICT).
+    const otherDate = await gql(
+      REPORT,
+      { input: { ...payInput, paymentDate: new Date(Date.now() - 86_400_000).toISOString() } },
+      customerToken,
+    );
+    expect(otherDate.body.errors?.[0]?.extensions?.code).toBe('CONFLICT');
+
+    // A report above the balance left after the pending reports is refused.
+    const tooMuch = await gql(
+      REPORT,
+      {
+        input: {
+          ...payInput,
+          publicId: randomUUID(),
+          referenceNumber: `ZEL2-${s}`,
+          amountOriginal: (productPriceUsd - 0.5).toFixed(2),
+        },
+      },
+      customerToken,
+    );
+    expect(tooMuch.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'CONFLICT',
+      details: { field: 'amountOriginal' },
+    });
 
     // 5. Customer sees payment in myPayments; cannot query staff payments
     const myPays = await gql(`{ myPayments { publicId status } }`, {}, customerToken).expect(200);

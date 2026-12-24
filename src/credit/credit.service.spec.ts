@@ -220,4 +220,15 @@ describe('CreditService (AF-01)', () => {
       service.assertWithinLimit(1n, '10.00', {} as Tx, { actor }),
     ).rejects.toMatchObject({ extensions: { code: 'FAILED_PRECONDITION' } });
   });
+
+  it('refuses a credit sale for an inactive customer without touching its balance', async () => {
+    const { service, repo } = makeService();
+    repo.partners.get(1n)!.isActive = false;
+    await expect(
+      service.assertWithinLimit(1n, '10.00', {} as Tx, { actor }),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'customerId' } },
+    });
+    expect(repo.partners.get(1n)!.currentBalanceUsd.toFixed(2)).toBe('40.00');
+  });
 });

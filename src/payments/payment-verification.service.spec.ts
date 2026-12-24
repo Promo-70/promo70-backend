@@ -217,4 +217,155 @@ describe('PaymentVerificationService (AF-03)', () => {
       ),
     ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
   });
+
+  const otherSaleUuid = '0195a000-0000-7000-8000-000000000802';
+  const paidSaleUuid = '0195a000-0000-7000-8000-000000000803';
+
+  function linkPartial(
+    repo: FakePaymentsRepository,
+    paymentId: bigint,
+    saleId: bigint,
+    amountAppliedUsd: string,
+  ) {
+    const id = BigInt(repo.partials.size + 100);
+    repo.partials.set(id, { id, paymentId, saleId, amountAppliedUsd });
+  }
+
+  it('applies the payment to the order indicated when it was reported and refuses another salePublicId', async () => {
+    const { service, repo } = makeService();
+    repo.seedSale({
+      ...repo.sales.get(saleUuid)!,
+      id: 101n,
+      publicId: otherSaleUuid,
+      orderNumber: 'ORD-0101',
+    });
+    linkPartial(repo, 2n, 100n, '40.00');
+
+    await expect(
+      service.verifyPayment(
+        { paymentPublicId: payUsdUuid, salePublicId: otherSaleUuid },
+        verifier,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'salePublicId' } },
+    });
+
+    const verified = await service.verifyPayment(
+      { paymentPublicId: payUsdUuid },
+      verifier,
+    );
+    expect(verified.status).toBe('VERIFIED');
+    expect(repo.sales.get(saleUuid)?.balanceDueUsd.toFixed(2)).toBe('60.00');
+    expect(repo.sales.get(otherSaleUuid)?.balanceDueUsd.toFixed(2)).toBe(
+      '100.00',
+    );
+  });
+
+  it('refuses a credit payment above the open balance and records nothing', async () => {
+    const { service, repo, audits } = makeService();
+    repo.sales.set(saleUuid, {
+      ...repo.sales.get(saleUuid)!,
+      balanceDueUsd: new Prisma.Decimal('30.00'),
+    });
+    await expect(
+      service.verifyPayment(
+        { paymentPublicId: payUsdUuid, salePublicId: saleUuid },
+        verifier,
+      ),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'paymentPublicId' } },
+    });
+    expect(repo.payments.get(payUsdUuid)?.status).toBe('REPORTED');
+    expect(repo.sales.get(saleUuid)?.balanceDueUsd.toFixed(2)).toBe('30.00');
+    expect(repo.partnerBalances.get(10n)?.toFixed(2)).toBe('100.00');
+    expect(audits).toHaveLength(0);
+  });
+
+  it('on a paid (non-credit) order subtracts the other verified payments and checks its status', async () => {
+    const { service, repo } = makeService();
+    repo.seedSale({
+      id: 103n,
+      publicId: paidSaleUuid,
+      orderNumber: 'ORD-0103',
+      customerId: 10n,
+      isCreditSale: false,
+      status: 'CONFIRMED',
+      totalUsd: new Prisma.Decimal('60.00'),
+      balanceDueUsd: new Prisma.Decimal('0.00'),
+      dueDate: null,
+      confirmedAt: new Date('2026-12-20T12:00:00Z'),
+    });
+    // A verified payment of 30.00 is already applied to the order: only 30.00 is owed.
+    const now = new Date('2026-12-22T12:00:00Z');
+    repo.payments.set('0195a000-0000-7000-8000-000000000903', {
+      ...repo.payments.get(payUsdUuid)!,
+      id: 3n,
+      publicId: '0195a000-0000-7000-8000-000000000903',
+      status: 'VERIFIED',
+      verifiedBy: verifier.userId,
+      verifiedAt: now,
+    });
+    linkPartial(repo, 3n, 103n, '30.00');
+    linkPartial(repo, 2n, 103n, '40.00');
+
+    await expect(
+      service.verifyPayment({ paymentPublicId: payUsdUuid }, verifier),
+    ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
+
+    repo.sales.set(paidSaleUuid, {
+      ...repo.sales.get(paidSaleUuid)!,
+      totalUsd: new Prisma.Decimal('70.00'),
+    });
+    const verified = await service.verifyPayment(
+      { paymentPublicId: payUsdUuid },
+      verifier,
+    );
+    expect(verified.status).toBe('VERIFIED');
+    // A paid order keeps balanceDueUsd and the customer's credit balance untouched.
+    expect(repo.partnerBalances.get(10n)?.toFixed(2)).toBe('100.00');
+
+    repo.sales.set(paidSaleUuid, {
+      ...repo.sales.get(paidSaleUuid)!,
+      status: 'CANCELLED',
+    });
+    linkPartial(repo, 1n, 103n, '10.00');
+    await expect(
+      service.verifyPayment({ paymentPublicId: payVesUuid }, verifier),
+    ).rejects.toMatchObject({
+      extensions: { code: 'CONFLICT', details: { field: 'salePublicId' } },
+    });
+  });
+
+  it('exposes the duplicate-reference warning and the AI discrepancies to the verifier', async () => {
+    const { service, repo } = makeService();
+    const usd = repo.payments.get(payUsdUuid)!;
+    expect(await service.duplicateReference(usd)).toBe(false);
+    repo.payments.set('0195a000-0000-7000-8000-000000000904', {
+      ...usd,
+      id: 4n,
+      publicId: '0195a000-0000-7000-8000-000000000904',
+    });
+    expect(await service.duplicateReference(usd)).toBe(true);
+
+    // A whole list is answered with one query, not one per payment (no N+1).
+    const before = repo.duplicateReferenceQueries;
+    const many = await Promise.all(
+      [...repo.payments.values()].map((p) => service.duplicateReference(p)),
+    );
+    expect(many.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    expect(repo.duplicateReferenceQueries - before).toBe(1);
+
+    expect(service.aiDiscrepancies(usd)).toEqual([]);
+    expect(
+      service.aiDiscrepancies({
+        ...usd,
+        aiExtraction: {
+          readable: true,
+          amount: '45.00',
+          date: '2026-12-21T15:00:00.000Z',
+          reference: 'ZEL-01',
+        },
+      }),
+    ).toEqual(['amountOriginal']);
+  });
 });

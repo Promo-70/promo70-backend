@@ -83,7 +83,7 @@ export class ReportsResolver {
 
   @Query(() => Invoice, {
     description:
-      'Returns the customer own FC receipt (Invoice) for a sale; foreign sales answer FORBIDDEN (AF-06)',
+      "Returns the customer own FC receipt (Invoice) for a sale; someone else's sale answers NOT_FOUND (AF-06)",
   })
   myReceipt(
     @Args('salePublicId', { type: () => String }) salePublicId: string,

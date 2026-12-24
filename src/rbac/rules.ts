@@ -263,7 +263,8 @@ export const MANUAL_RULES: RuleMap = {
   'Mutation.setCustomerCredit': ['credit.limit.update'],
   'Query.creditStatus': ['credit.status.read'],
 
-  // Credit account & reported payments (AF-02): customers access only their own (enforced in service);
+  // Credit account & reported payments (AF-02): customers access only their own (enforced in the
+  // service, like myOrders/reportPayment: customers have no role, someone else's order is NOT_FOUND);
   // staff listing and generated relation fields reaching Payment / PaymentPartial require payments.payment.read
   'Query.myCreditAccount': ANY_AUTHENTICATED,
   'Mutation.reportCreditPayment': ANY_AUTHENTICATED,
@@ -272,7 +273,25 @@ export const MANUAL_RULES: RuleMap = {
   'Query.pendingPayments': ['payments.payment.verify', 'payments.payment.read'],
   'Mutation.verifyPayment': ['payments.payment.verify'],
   'Mutation.rejectPayment': ['payments.payment.reject'],
+  // Customers extract their own receipts; payments.receipt.extract reaches any payment (service)
   'Mutation.extractReceipt': ANY_AUTHENTICATED,
+  // What a customer may not read on their own payments (myPayments): the till session with its
+  // closing authorization, the staff users, and the verifier's warnings (AF-02 RF-05, AF-04 RF-05)
+  'Payment.posSession': [
+    'payments.payment.read',
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
+  'Payment.reportedByUser': ['payments.payment.read'],
+  'Payment.verifiedByUser': ['payments.payment.read'],
+  'Payment.duplicateReference': [
+    'payments.payment.verify',
+    'payments.payment.read',
+  ],
+  'Payment.aiDiscrepancies': [
+    'payments.payment.verify',
+    'payments.payment.read',
+  ],
   'Partner.payments': ['payments.payment.read'],
   'User.paymentsAsReportedBy': ['payments.payment.read'],
   'User.paymentsAsVerifiedBy': ['payments.payment.read'],
@@ -294,7 +313,21 @@ export const MANUAL_RULES: RuleMap = {
     'cashclosing.report.read',
     'cashclosing.session.close',
   ],
-  'Warehouse.pOs': ['cashclosing.report.read', 'cashclosing.session.close'],
+  // POS terminals and their sessions (AF-05): cashiers list terminals and open their own session;
+  // creating or changing a terminal is administrative
+  'Query.posTerminals': [P.pos.pos.read, 'cashclosing.pos.manage'],
+  'Mutation.createPos': ['cashclosing.pos.manage'],
+  'Mutation.updatePos': ['cashclosing.pos.manage'],
+  'Mutation.openPosSession': [P.pos.posSession.create],
+  'Query.myOpenPosSession': [P.pos.posSession.create, P.pos.posSession.read],
+  // A cashier (pos.posSession.read) lists only their own sessions; cashclosing.report.read lists all
+  // (PosService.sessions)
+  'Query.posSessions': [P.pos.posSession.read, 'cashclosing.report.read'],
+  'Warehouse.poses': [
+    P.pos.pos.read,
+    'cashclosing.report.read',
+    'cashclosing.session.close',
+  ],
   'POS.posSessions': ['cashclosing.report.read', 'cashclosing.session.close'],
   'POSSession.posSessionLines': [
     'cashclosing.report.read',
@@ -322,5 +355,6 @@ export const MANUAL_RULES: RuleMap = {
   'Query.stockReport': ['reports.stock.read'],
   'Query.salesReport': ['reports.sales.read'],
   'Query.cashReport': ['reports.cash.read'],
+  // The customer's own receipt (ownership checked in the service; someone else's sale is NOT_FOUND)
   'Query.myReceipt': ANY_AUTHENTICATED,
 };

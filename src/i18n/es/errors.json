@@ -151,7 +151,8 @@
     "hasSales": "El partner tiene ventas o saldo como cliente: no puede dejar de ser cliente.",
     "hasPurchases": "El partner tiene compras o reglas de reposición como proveedor: no puede dejar de ser proveedor.",
     "creditForbidden": "No tienes permiso para cambiar el crédito, la condición de pago ni la lista de precios.",
-    "taxIdTaken": "Ya existe un partner con ese RIF o cédula."
+    "taxIdTaken": "Ya existe un partner con ese RIF o cédula.",
+    "creditViaSetCustomerCredit": "El límite de crédito y la condición de pago de un cliente se cambian con setCustomerCredit (permiso credit.limit.update y motivo)."
   },
   "sales": {
     "quoteExpired": "La cotización venció el {validUntil}. Solicita una nueva cotización.",
@@ -189,21 +190,29 @@
   "credit": {
     "limitExceeded": "La venta supera el límite de crédito del cliente ({limitUsd} USD; saldo actual {balanceUsd} USD; exceso {excessUsd} USD).",
     "notACustomer": "Solo los partners de tipo cliente admiten configuración de crédito.",
-    "noTerm": "El cliente no tiene una condición de pago activa asignada para ventas a crédito."
+    "noTerm": "El cliente no tiene una condición de pago activa asignada para ventas a crédito.",
+    "inactiveCustomer": "El cliente está inactivo: no admite nuevas ventas a crédito."
   },
   "payments": {
     "saleNotPayable": "La orden no es una venta a crédito confirmada con saldo pendiente.",
-    "amountExceedsBalance": "El monto reportado supera el saldo pendiente de la orden.",
+    "amountExceedsBalance": "El monto supera el saldo pendiente de la orden (descontando los pagos reportados que esperan verificación).",
     "alreadyProcessed": "El pago ya fue verificado o rechazado anteriormente.",
     "rateMissing": "No existe una tasa oficial registrada para la fecha del pago.",
     "sameUser": "Quien reportó el pago no puede verificarlo.",
-    "receiptUnreadable": "No se pudo leer el comprobante automáticamente. Ingresa los datos manualmente."
+    "receiptUnreadable": "No se pudo leer el comprobante automáticamente. Ingresa los datos manualmente.",
+    "saleMismatch": "El pago fue reportado para otra orden: se verifica contra la orden indicada por el cliente."
   },
   "cashClosing": {
     "invalidState": "La sesión de caja no está en el estado requerido para esta operación.",
     "authorizationRequired": "Existen diferencias que superan la tolerancia permitida y requieren autorización de gerencia con motivo.",
     "toleranceMissing": "No están configurados los parámetros de tolerancia de cierre de caja (CASH_DIFF_TOLERANCE_USD / CASH_DIFF_TOLERANCE_VES).",
-    "sameCashier": "El cajero de la sesión no puede autorizar su propia diferencia de cierre."
+    "sameCashier": "El cajero de la sesión no puede autorizar su propia diferencia de cierre.",
+    "notOwnSession": "Solo el cajero de la sesión puede cerrarla; cerrar la sesión de otro cajero requiere autorización de gerencia.",
+    "posCodeTaken": "Ya existe una caja con ese código.",
+    "posInactive": "La caja está inactiva.",
+    "posInUse": "La caja tiene una sesión en curso: ciérrela antes de cambiar su almacén o desactivarla.",
+    "posSessionOpen": "La caja ya tiene una sesión en curso de otro cajero o en cierre.",
+    "cashierSessionOpen": "Ya tienes una sesión de caja en curso: ciérrala antes de abrir otra."
   },
   "reports": {
     "invalidPeriod": "El período indicado no es válido: la fecha inicial debe ser menor o igual a la final y no superar el rango permitido."

@@ -19,6 +19,8 @@ describe('Cash Closing by Currency & Method with Difference Authorization (AF-05
   let cashierUserId = 0n;
   let managerUserId = 0n;
   let posSessionPublicId = '';
+  let posPublicId = '';
+  let otherCashierToken = '';
 
   const gql = (query: string, variables: Record<string, unknown> = {}, bearer?: string) => {
     let req = request(app.getHttpServer()).post('/graphql').send({ query, variables });
@@ -62,6 +64,7 @@ describe('Cash Closing by Currency & Method with Difference Authorization (AF-05
     cashierToken = csh.token;
     managerUserId = mgr.id;
     cashierUserId = csh.id;
+    otherCashierToken = (await createUser(`cc-caj2-${s}`, 'CAJERO')).token;
 
     const usd = await prisma.currency.findFirstOrThrow({ where: { code: 'USD' } });
     const ves = await prisma.currency.findFirstOrThrow({ where: { code: 'VES' } });
@@ -105,13 +108,26 @@ describe('Cash Closing by Currency & Method with Difference Authorization (AF-05
     const warehouse = await prisma.warehouse.create({
       data: { code: `WH-CC-${s}`, name: `Almacén Cierre ${s}`, isActive: true },
     });
-    const pos = await prisma.pOS.create({
-      data: { code: `POS-CC-${s}`, name: `Caja Cierre ${s}`, warehouseId: warehouse.id },
+    // The POS is created by management and the session opened by the cashier, both through the API.
+    const created = await gql(
+      `mutation($input: CreatePosInput!) { createPos(input: $input) { publicId code isActive } }`,
+      { input: { code: `pos-cc-${s}`, name: `Caja Cierre ${s}`, warehouseId: String(warehouse.id) } },
+      managerToken,
+    ).expect(200);
+    expect(created.body.errors).toBeUndefined();
+    expect(created.body.data.createPos.code).toBe(`POS-CC-${s}`.toUpperCase());
+    posPublicId = created.body.data.createPos.publicId;
+    const opened = await gql(
+      `mutation($input: OpenPosSessionInput!) { openPosSession(input: $input) { id publicId status } }`,
+      { input: { posPublicId } },
+      cashierToken,
+    ).expect(200);
+    expect(opened.body.errors).toBeUndefined();
+    expect(opened.body.data.openPosSession.status).toBe('OPEN');
+    posSessionPublicId = opened.body.data.openPosSession.publicId;
+    const session = await prisma.pOSSession.findUniqueOrThrow({
+      where: { publicId: posSessionPublicId },
     });
-    const session = await prisma.pOSSession.create({
-      data: { posId: pos.id, cashierId: cashierUserId, status: 'OPEN' },
-    });
-    posSessionPublicId = session.publicId;
 
     // Seed two VERIFIED payments in USD and VES for this session
     const now = new Date();
@@ -160,6 +176,79 @@ describe('Cash Closing by Currency & Method with Difference Authorization (AF-05
       });
     }
     await app.close();
+  });
+
+  it('manages POS terminals and sessions: one running session per POS and per cashier', async () => {
+    const OPEN = `mutation($input: OpenPosSessionInput!) { openPosSession(input: $input) { publicId status } }`;
+
+    // A cashier cannot create terminals.
+    const denied = await gql(
+      `mutation($input: CreatePosInput!) { createPos(input: $input) { publicId } }`,
+      { input: { code: `X-${s}`, name: 'x', warehouseId: '1' } },
+      cashierToken,
+    );
+    expect(denied.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+
+    // Repeating the opening returns the same session; another cashier is refused.
+    const again = await gql(OPEN, { input: { posPublicId } }, cashierToken);
+    expect(again.body.data.openPosSession.publicId).toBe(posSessionPublicId);
+    const other = await gql(OPEN, { input: { posPublicId } }, otherCashierToken);
+    expect(other.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'CONFLICT',
+      details: { field: 'posPublicId' },
+    });
+
+    const mine = await gql(`{ myOpenPosSession { publicId status } }`, {}, cashierToken);
+    expect(mine.body.data.myOpenPosSession.publicId).toBe(posSessionPublicId);
+    const none = await gql(`{ myOpenPosSession { publicId } }`, {}, otherCashierToken);
+    expect(none.body.data.myOpenPosSession).toBeNull();
+
+    const list = await gql(
+      `query($f: PosSessionFilter) { posSessions(filter: $f) { publicId status cashierId } }`,
+      { f: { posPublicId, status: 'OPEN' } },
+      managerToken,
+    );
+    expect(list.body.errors).toBeUndefined();
+    expect(list.body.data.posSessions).toEqual([
+      { publicId: posSessionPublicId, status: 'OPEN', cashierId: String(cashierUserId) },
+    ]);
+    // A cashier lists only their own sessions; another cashier's are not listed.
+    const own = await gql(
+      `query($f: PosSessionFilter) { posSessions(filter: $f) { publicId cashierId } }`,
+      { f: { posPublicId } },
+      cashierToken,
+    );
+    expect(own.body.errors).toBeUndefined();
+    expect(own.body.data.posSessions).toEqual([{ publicId: posSessionPublicId, cashierId: String(cashierUserId) }]);
+    const foreignList = await gql(
+      `query($f: PosSessionFilter) { posSessions(filter: $f) { publicId } }`,
+      { f: { posPublicId } },
+      otherCashierToken,
+    );
+    expect(foreignList.body.errors).toBeUndefined();
+    expect(foreignList.body.data.posSessions).toEqual([]);
+    const terminals = await gql(`{ posTerminals(isActive: true, take: 500) { publicId } }`, {}, cashierToken);
+    expect(terminals.body.errors).toBeUndefined();
+    expect(terminals.body.data.posTerminals.map((p: { publicId: string }) => p.publicId)).toContain(posPublicId);
+
+    // Deactivating a POS with a running session is refused.
+    const deactivate = await gql(
+      `mutation($id: String!) { updatePos(publicId: $id, input: { isActive: false }) { isActive } }`,
+      { id: posPublicId },
+      managerToken,
+    );
+    expect(deactivate.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'CONFLICT',
+      details: { field: 'isActive' },
+    });
+
+    // Another cashier cannot close this session.
+    const foreign = await gql(
+      `mutation($id: String!) { startCashClosing(posSessionPublicId: $id) { status } }`,
+      { id: posSessionPublicId },
+      otherCashierToken,
+    );
+    expect(foreign.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
   });
 
   it('starts closing with USD/VES separated, enforces authorization on excess diff, serializes concurrent confirmations, and returns report', async () => {

@@ -6,6 +6,7 @@ import type {
   PaymentMethodRow,
   PaymentsListFilter,
   PaymentsRepository,
+  PaymentWithSales,
 } from '../payments.repository.js';
 
 /** In-memory PaymentsRepository for unit tests (AF-02/AF-03). */
@@ -79,6 +80,48 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   async findPaymentByPublicId(publicId: string): Promise<Payment | null> {
     return this.payments.get(publicId) ?? null;
+  }
+
+  async findPaymentWithSales(
+    publicId: string,
+  ): Promise<PaymentWithSales | null> {
+    const payment = this.payments.get(publicId);
+    if (!payment) return null;
+    return {
+      ...payment,
+      saleIds: [...this.partials.values()]
+        .filter((p) => p.paymentId === payment.id)
+        .map((p) => p.saleId),
+    };
+  }
+
+  private appliedOn(
+    saleId: bigint,
+    status: Payment['status'],
+    excludePaymentId?: bigint,
+  ): Prisma.Decimal {
+    let sum = new Prisma.Decimal(0);
+    for (const partial of this.partials.values()) {
+      if (partial.saleId !== saleId) continue;
+      if (partial.paymentId === excludePaymentId) continue;
+      const payment = [...this.payments.values()].find(
+        (p) => p.id === partial.paymentId,
+      );
+      if (payment?.status === status) sum = sum.plus(partial.amountAppliedUsd);
+    }
+    return sum;
+  }
+
+  async reportedPendingUsd(_tx: unknown, saleId: bigint) {
+    return this.appliedOn(saleId, 'REPORTED');
+  }
+
+  async verifiedAppliedUsd(
+    _tx: unknown,
+    saleId: bigint,
+    excludePaymentId: bigint,
+  ) {
+    return this.appliedOn(saleId, 'VERIFIED', excludePaymentId);
   }
 
   async findPaymentForVerification(
@@ -194,26 +237,43 @@ export class FakePaymentsRepository implements PaymentsRepository {
     );
   }
 
+  readonly lockedPaymentIds: bigint[] = [];
+
+  async lockPayment(_tx: unknown, paymentId: bigint): Promise<Payment | null> {
+    this.lockedPaymentIds.push(paymentId);
+    for (const p of this.payments.values()) {
+      if (p.id === paymentId) return p;
+    }
+    return null;
+  }
+
   async saveAiExtraction(
+    _tx: unknown,
     paymentId: bigint,
     aiExtraction: Prisma.InputJsonValue,
-  ): Promise<void> {
+  ): Promise<boolean> {
     for (const [key, p] of this.payments) {
       if (p.id === paymentId) {
+        if (p.status !== 'REPORTED') return false;
         this.payments.set(key, {
           ...p,
           aiExtraction: aiExtraction as Prisma.JsonValue,
         });
+        return true;
       }
     }
+    return false;
   }
 
   async hasDuplicateReference(
     paymentMethodId: bigint,
     referenceNumber: string,
+    _tx?: unknown,
+    excludePaymentId?: bigint,
   ): Promise<boolean> {
     for (const p of this.payments.values()) {
       if (
+        p.id !== excludePaymentId &&
         p.paymentMethodId === paymentMethodId &&
         p.referenceNumber === referenceNumber &&
         p.status !== 'REJECTED'
@@ -223,6 +283,30 @@ export class FakePaymentsRepository implements PaymentsRepository {
     }
     return false;
   }
+
+  async paymentsWithDuplicateReference(
+    paymentIds: bigint[],
+  ): Promise<Set<bigint>> {
+    this.duplicateReferenceQueries += 1;
+    const found = new Set<bigint>();
+    for (const p of this.payments.values()) {
+      if (
+        paymentIds.includes(p.id) &&
+        p.referenceNumber &&
+        (await this.hasDuplicateReference(
+          p.paymentMethodId,
+          p.referenceNumber,
+          undefined,
+          p.id,
+        ))
+      ) {
+        found.add(p.id);
+      }
+    }
+    return found;
+  }
+
+  duplicateReferenceQueries = 0;
 
   async createReportedPayment(
     _tx: unknown,
@@ -254,6 +338,13 @@ export class FakePaymentsRepository implements PaymentsRepository {
       updatedAt: now,
     };
     this.payments.set(row.publicId, row);
+    const partialId = this.partialSeq++;
+    this.partials.set(partialId, {
+      id: partialId,
+      paymentId: row.id,
+      saleId: data.saleId,
+      amountAppliedUsd: data.amountAppliedUsd,
+    });
     return row;
   }
 

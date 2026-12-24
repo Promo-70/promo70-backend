@@ -42,3 +42,14 @@ body:graphql:vars {
     }
   }
 }
+
+docs {
+  # reportCreditPayment
+
+  The customer reports a payment on one of their confirmed credit orders. Another customer's order answers NOT_FOUND.
+  The order is kept with the report (provisional PaymentPartial; balances change only on verification).
+  The amount cannot exceed the order balance minus the payments still REPORTED on it (CONFLICT on `amountOriginal`).
+  `receiptImageUrl` must be on a receipt storage host (the ones extractReceipt reads); any other host answers VAL-001.
+  A USD method needs no rate of the payment date; a VES method needs the official rate (SERVICE_UNAVAILABLE otherwise).
+  Idempotent by `publicId`: a retry with another order, amount, method, date, reference or description answers CONFLICT.
+}

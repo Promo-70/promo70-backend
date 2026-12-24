@@ -1,6 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { t } from '@nestjs/i18n';
-import { GraphQLError } from 'graphql';
 import { notFoundError, page } from '../common/errors.js';
 import { validationError } from '../common/validation-error.js';
 import type { Invoice } from '../generated/prisma/client.js';
@@ -83,7 +81,7 @@ export class ReportsService {
 
   /**
    * Returns the customer's own FC receipt (`Invoice`) for a sale (RF-06).
-   * Attempting to read another customer's sale returns FORBIDDEN.
+   * Someone else's sale answers NOT_FOUND, like a sale that does not exist.
    */
   async myReceipt(
     salePublicId: string,
@@ -91,13 +89,14 @@ export class ReportsService {
   ): Promise<Invoice> {
     const cleanId = assertSaleUuid(salePublicId);
     const lookup = await this.repo.findReceiptBySalePublicId(cleanId);
-    if (!lookup) throw notFoundError();
-    if (partnerId === null || lookup.saleCustomerId !== partnerId) {
-      throw new GraphQLError(t('errors.auth.forbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
+    if (
+      !lookup ||
+      partnerId === null ||
+      lookup.saleCustomerId !== partnerId ||
+      !lookup.invoice
+    ) {
+      throw notFoundError();
     }
-    if (!lookup.invoice) throw notFoundError();
     return lookup.invoice;
   }
 }

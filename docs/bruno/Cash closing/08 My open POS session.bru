@@ -1,0 +1,36 @@
+meta {
+  name: 08 My open POS session
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyOpenPosSession {
+    myOpenPosSession {
+      id
+      publicId
+      status
+      openedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {}
+}
+
+docs {
+  # myOpenPosSession
+
+  The signed-in cashier's running session (OPEN or CLOSING_CONTROL), or null.
+}

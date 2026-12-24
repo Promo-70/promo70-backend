@@ -42,3 +42,11 @@ body:graphql:vars {
     "take": 20
   }
 }
+
+docs {
+  # stockReport
+
+  Stock as of `asOf`: current quantities minus the stock moves completed after it (INTERNAL, CUSTODY and DAMAGED
+  locations); reserved units as of a past date come from the reservations active then. Valued at the current
+  Product.costUsd (no cost history), only with `pricing.cost.read`. Needs `reports.stock.read`.
+}

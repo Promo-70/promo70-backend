@@ -1,7 +1,17 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import {
+  Args,
+  Context,
+  Int,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
+} from '@nestjs/graphql';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
+import type { Payment as PaymentRow } from '../generated/prisma/client.js';
 import { Payment } from '../graphql/generated/models.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { hasAnyPermission } from '../rbac/wildcards.js';
@@ -151,11 +161,29 @@ export class PaymentsResolver {
     );
     const canExtractAny = hasAnyPermission(granted, [
       'payments.receipt.extract',
-      'payments.payment.read',
     ]);
     return this.extraction.extractReceipt(input, {
+      actor: auditActor(user, ctx),
       partnerId: user.partnerId ?? null,
       canExtractAny,
     });
+  }
+
+  @ResolveField(() => Boolean, {
+    nullable: true,
+    description:
+      'Another non-rejected payment of the same method has this reference: a warning for the verifier, not a rejection (AF-02 RF-05). Staff only',
+  })
+  duplicateReference(@Parent() payment: PaymentRow): Promise<boolean> {
+    return this.verification.duplicateReference(payment);
+  }
+
+  @ResolveField(() => [String], {
+    nullable: true,
+    description:
+      'Fields whose final value differs from what the AI read on the receipt: amountOriginal, paymentDate, referenceNumber (AF-04 RF-05). Staff only',
+  })
+  aiDiscrepancies(@Parent() payment: PaymentRow): string[] {
+    return this.verification.aiDiscrepancies(payment);
   }
 }

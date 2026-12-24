@@ -184,6 +184,7 @@ describe('Administrative Period Reports & Customer Receipt (AF-06 e2e)', { timeo
       managerToken,
     ).expect(200);
 
+    const beforeSale = new Date(Date.now() - 1000).toISOString();
     await gql(
       `mutation($publicId: String!) { confirmCounterOrder(publicId: $publicId, isCredit: true) { publicId } }`,
       { publicId: salePublicId },
@@ -223,6 +224,43 @@ describe('Administrative Period Reports & Customer Receipt (AF-06 e2e)', { timeo
     ]);
     expect(salesRes.body.data.salesReport.totalCount).toBeGreaterThanOrEqual(1);
 
+    // RF-03: sales by channel and status (one entry per currency)
+    const breakdownRes = await gql(
+      `query($p: PeriodInput!) { salesReport(period: $p) { breakdown { channel status currencyCode amount count } } }`,
+      { p: period },
+      managerToken,
+    ).expect(200);
+    expect(breakdownRes.body.errors).toBeUndefined();
+    const counterUsd = breakdownRes.body.data.salesReport.breakdown.find(
+      (b: { channel: string; status: string; currencyCode: string }) =>
+        b.channel === 'COUNTER' && b.status === 'CONFIRMED' && b.currencyCode === 'USD',
+    );
+    expect(counterUsd.count).toBeGreaterThanOrEqual(1);
+    expect(Number(counterUsd.amount)).toBeGreaterThanOrEqual(productPriceUsd);
+
+    // Stock as of a past date: the counter sale (1 unit out) happened after it.
+    const STOCK_PAGE = `query($asOf: DateTime!, $skip: Int) {
+      stockReport(asOf: $asOf, skip: $skip, take: 500) { totalCount details { productPublicId qtyAvailable } }
+    }`;
+    const { publicId: productPublicId } = await prisma.product.findUniqueOrThrow({
+      where: { id: productId },
+      select: { publicId: true },
+    });
+    const availableAt = async (asOf: string) => {
+      for (let skip = 0; ; skip += 500) {
+        const page = await gql(STOCK_PAGE, { asOf, skip }, managerToken).expect(200);
+        expect(page.body.errors).toBeUndefined();
+        const row = page.body.data.stockReport.details.find(
+          (d: { productPublicId: string }) => d.productPublicId === productPublicId,
+        );
+        if (row) return Number(row.qtyAvailable);
+        if (skip + 500 >= page.body.data.stockReport.totalCount) return null;
+      }
+    };
+    const [past, current] = [await availableAt(beforeSale), await availableAt(new Date().toISOString())];
+    expect(past).not.toBeNull();
+    expect(past! - current!).toBe(1);
+
     const stockRes = await gql(
       `query($asOf: DateTime!) {
         stockReport(asOf: $asOf, skip: 0, take: 5) {
@@ -238,12 +276,133 @@ describe('Administrative Period Reports & Customer Receipt (AF-06 e2e)', { timeo
     expect(stockRes.body.data.stockReport.totals[0].currencyCode).toBe('USD');
     expect(stockRes.body.data.stockReport.details.length).toBeGreaterThan(0);
 
+    // Purchases received in the period (by receipt date), totals in the purchase currency.
     const purchasesRes = await gql(
-      `query($p: PeriodInput!) { purchasesReport(period: $p, skip: 0, take: 5) { totals { currencyCode amount } totalCount } }`,
-      { p: period },
+      `query($p: PeriodInput!) {
+        purchasesReport(period: $p, skip: 0, take: 5) {
+          totals { currencyCode amount }
+          usdEquivalentTotals { currencyCode amount }
+          bySupplier { supplierName currencyCode amount count }
+          totalCount
+          details { publicId currencyCode status amount totalUsd orderTotalUsd receivedAt }
+        }
+      }`,
+      { p: { from: new Date(Date.now() - 7 * 86_400_000).toISOString(), to: period.to } },
       managerToken,
     ).expect(200);
     expect(purchasesRes.body.errors).toBeUndefined();
+    const purchases = purchasesRes.body.data.purchasesReport;
+    for (const d of purchases.details) {
+      expect(['RECEIVED', 'PARTIALLY_RECEIVED']).toContain(d.status);
+      expect(d.receivedAt).toBeTruthy();
+      if (d.currencyCode === 'USD') expect(d.amount).toBe(d.totalUsd);
+      expect(Number(d.totalUsd)).toBeLessThanOrEqual(Number(d.orderTotalUsd));
+    }
+    if (purchases.totalCount > 0) {
+      expect(purchases.usdEquivalentTotals).toHaveLength(1);
+      expect(purchases.usdEquivalentTotals[0].currencyCode).toBe('USD');
+    }
+
+    // A partially received purchase counts only the value received in each period, once.
+    const usd = await prisma.currency.findUniqueOrThrow({ where: { code: 'USD' }, select: { id: true } });
+    const loc = await prisma.stockLocation.findUniqueOrThrow({
+      where: { code: `LOC-REP-${s}` },
+      select: { id: true },
+    });
+    const reason = await prisma.reasonStockMove.findUniqueOrThrow({
+      where: { code: 'PURCHASE_IN' },
+      select: { id: true },
+    });
+    const supplier = await prisma.partner.create({
+      data: { taxId: `REP${s}`, name: `Proveedor Rep ${s}`, partnerType: 'SUPPLIER' },
+    });
+    const partial = await prisma.purchase.create({
+      data: {
+        orderNumber: `OC-REP-${s}`,
+        supplierId: supplier.id,
+        currencyId: usd.id,
+        status: 'PARTIALLY_RECEIVED',
+        subtotalUsd: '30.00',
+        totalUsd: '30.00',
+        createdBy: createdUserIds[0],
+        purchaseLines: {
+          create: [
+            {
+              productId,
+              orderedQty: '10',
+              receivedQty: '7',
+              unitCostUsd: '3.00',
+              subtotalUsd: '30.00',
+              subtotalWithTaxUsd: '30.00',
+            },
+          ],
+        },
+      },
+      include: { purchaseLines: { select: { id: true } } },
+    });
+    const longAgo = new Date(Date.now() - 40 * 86_400_000);
+    for (const [n, done, completedAt] of [
+      [1, '4', longAgo],
+      [2, '3', new Date()],
+    ] as const) {
+      await prisma.stockPicking.create({
+        data: {
+          pickingNumber: `REC-REP-${s}-${n}`,
+          pickingType: 'INCOMING_PURCHASE',
+          status: 'COMPLETED',
+          sourceLocationId: loc.id,
+          destLocationId: loc.id,
+          purchaseId: partial.id,
+          reasonId: reason.id,
+          createdBy: createdUserIds[0],
+          completedAt,
+          stockMoves: {
+            create: [
+              {
+                productId,
+                sourceLocationId: loc.id,
+                destLocationId: loc.id,
+                expectedQty: '10',
+                doneQty: done,
+                unitCostUsd: '3.00',
+                purchaseLineId: partial.purchaseLines[0].id,
+              },
+            ],
+          },
+        },
+      });
+    }
+    const findPartial = async (from: Date, to: Date) => {
+      const res = await gql(
+        `query($p: PeriodInput!) {
+          purchasesReport(period: $p, skip: 0, take: 500) {
+            details { publicId amount totalUsd orderTotalUsd }
+          }
+        }`,
+        { p: { from: from.toISOString(), to: to.toISOString() } },
+        managerToken,
+      ).expect(200);
+      expect(res.body.errors).toBeUndefined();
+      return res.body.data.purchasesReport.details.find(
+        (d: { publicId: string }) => d.publicId === partial.publicId,
+      );
+    };
+    expect(await findPartial(new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000))).toEqual({
+      publicId: partial.publicId,
+      amount: '9.00',
+      totalUsd: '9.00',
+      orderTotalUsd: '30.00',
+    });
+    expect(
+      await findPartial(new Date(longAgo.getTime() - 86_400_000), new Date(longAgo.getTime() + 86_400_000)),
+    ).toMatchObject({ amount: '12.00', totalUsd: '12.00' });
+
+    const vendorPurchases = await gql(
+      `query($p: PeriodInput!) { purchasesReport(period: $p) { totals { amount } } }`,
+      { p: period },
+      vendorToken,
+    );
+    expect(vendorPurchases.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
 
     const cashRes = await gql(
       `query($p: PeriodInput!) { cashReport(period: $p, skip: 0, take: 5) { totals { currencyCode amount } totalCount } }`,
@@ -252,7 +411,7 @@ describe('Administrative Period Reports & Customer Receipt (AF-06 e2e)', { timeo
     ).expect(200);
     expect(cashRes.body.errors).toBeUndefined();
 
-    // 4. Customer retrieves their own FC receipt; another customer gets FORBIDDEN
+    // 4. Customer retrieves their own FC receipt; for another customer it does not exist (NOT_FOUND)
     const RECEIPT = `
       query($id: String!) {
         myReceipt(salePublicId: $id) {
@@ -267,6 +426,6 @@ describe('Administrative Period Reports & Customer Receipt (AF-06 e2e)', { timeo
     expect(ownReceipt.body.data.myReceipt.invoiceLines.length).toBeGreaterThanOrEqual(1);
 
     const foreignReceipt = await gql(RECEIPT, { id: salePublicId }, otherCustomerToken);
-    expect(foreignReceipt.body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(foreignReceipt.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
   });
 });

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client.js';
+import {
+  Prisma,
+  type PurchaseStatus,
+  type SalesChannel,
+  type SaleStatus,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CashReportData,
@@ -15,53 +20,105 @@ import { groupByCurrency, type ValidPeriod } from './reports.rules.js';
 export class PrismaReportsRepository implements ReportsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Purchases received in the period: RECEIVED or PARTIALLY_RECEIVED with an INCOMING_PURCHASE
+   * receipt (picking) completed in it. Amounts are the value of the goods actually received in the
+   * period, not the whole order: for each done StockMove of those receipts, done_qty x the purchase
+   * line's unit value (subtotal_with_tax_usd / ordered_qty), summed per purchase and rounded to
+   * cents. A purchase received in several periods therefore counts each receipt once, in the period
+   * it was completed, and the part not yet received counts nowhere. Each amount is in the currency
+   * the purchase was agreed in: USD for a USD purchase, the USD value at its frozen
+   * exchange_rate_value for a VES one.
+   */
   async purchasesReport(
     period: ValidPeriod,
     skip: number,
     take: number,
     includeCost: boolean,
   ): Promise<PurchasesReportData> {
-    const [aggRows, totalCount, rows] = await Promise.all([
+    const received = Prisma.sql`
+      SELECT pk.purchase_id, MAX(pk.completed_at) AS received_at,
+        ROUND(COALESCE(SUM(pl.subtotal_with_tax_usd * sm.done_qty / pl.ordered_qty), 0), 2) AS received_usd
+      FROM "StockPicking" pk
+      JOIN "StockMove" sm ON sm.picking_id = pk.id
+      JOIN "PurchaseLine" pl ON pl.id = sm.purchase_line_id AND pl.purchase_id = pk.purchase_id
+      WHERE pk.picking_type = 'INCOMING_PURCHASE'
+        AND pk.status = 'COMPLETED'
+        AND pk.completed_at >= ${period.from}
+        AND pk.completed_at <= ${period.to}
+      GROUP BY pk.purchase_id`;
+    const amount = Prisma.sql`CASE WHEN c.is_base THEN r.received_usd ELSE ROUND(r.received_usd * p.exchange_rate_value, 2) END`;
+    const base = Prisma.sql`
+      FROM "Purchase" p
+      JOIN (${received}) r ON r.purchase_id = p.id
+      JOIN "Currency" c ON c.id = p.currency_id
+      JOIN "Partner" s ON s.id = p.supplier_id
+      WHERE p.status IN ('RECEIVED', 'PARTIALLY_RECEIVED')`;
+
+    const [aggRows, supplierRows, countRows, rows] = await Promise.all([
       includeCost
         ? this.prisma.$queryRaw<
-            Array<{ currency_code: string; total_amount: Prisma.Decimal }>
+            Array<{
+              currency_code: string;
+              total_amount: Prisma.Decimal;
+              total_usd: Prisma.Decimal;
+            }>
           >`
-            SELECT TRIM(c.code) AS currency_code, COALESCE(SUM(p.total_usd), 0) AS total_amount
-            FROM "Purchase" p
-            JOIN "Currency" c ON c.id = p.currency_id
-            WHERE p.status IN ('RECEIVED', 'PARTIALLY_RECEIVED')
-              AND p.created_at >= ${period.from}
-              AND p.created_at <= ${period.to}
+            SELECT TRIM(c.code) AS currency_code,
+              COALESCE(SUM(${amount}), 0) AS total_amount,
+              COALESCE(SUM(r.received_usd), 0) AS total_usd
+            ${base}
             GROUP BY TRIM(c.code)
             ORDER BY TRIM(c.code) ASC
           `
         : Promise.resolve([]),
-      this.prisma.purchase.count({
-        where: {
-          status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] },
-          createdAt: { gte: period.from, lte: period.to },
-        },
-      }),
-      this.prisma.purchase.findMany({
-        where: {
-          status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] },
-          createdAt: { gte: period.from, lte: period.to },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip,
-        take,
-        select: {
-          publicId: true,
-          orderNumber: true,
-          status: true,
-          totalUsd: true,
-          createdAt: true,
-          supplier: { select: { name: true } },
-          currency: { select: { code: true } },
-        },
-      }),
+      includeCost
+        ? this.prisma.$queryRaw<
+            Array<{
+              supplier_name: string;
+              currency_code: string;
+              total_amount: Prisma.Decimal;
+              n: bigint;
+            }>
+          >`
+            SELECT s.name AS supplier_name, TRIM(c.code) AS currency_code,
+              COALESCE(SUM(${amount}), 0) AS total_amount, COUNT(*) AS n
+            ${base}
+            GROUP BY s.id, s.name, TRIM(c.code)
+            ORDER BY s.name ASC, TRIM(c.code) ASC
+          `
+        : Promise.resolve([]),
+      this.prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n ${base}
+      `,
+      this.prisma.$queryRaw<
+        Array<{
+          public_id: string;
+          order_number: string;
+          status: PurchaseStatus;
+          supplier_name: string;
+          currency_code: string;
+          total_amount: Prisma.Decimal;
+          received_usd: Prisma.Decimal;
+          order_total_usd: Prisma.Decimal;
+          received_at: Date;
+          created_at: Date;
+        }>
+      >`
+        SELECT p.public_id::text AS public_id, p.order_number, p.status,
+          s.name AS supplier_name, TRIM(c.code) AS currency_code,
+          ${amount} AS total_amount, r.received_usd, p.total_usd AS order_total_usd,
+          r.received_at, p.created_at
+        ${base}
+        ORDER BY r.received_at DESC, p.id DESC
+        LIMIT ${take} OFFSET ${skip}
+      `,
     ]);
 
+    const usdTotal = aggRows.reduce(
+      (sum, r) => sum.plus(r.total_usd),
+      new Prisma.Decimal(0),
+    );
     return {
       totals: groupByCurrency(
         aggRows.map((r) => ({
@@ -69,53 +126,119 @@ export class PrismaReportsRepository implements ReportsRepository {
           amount: r.total_amount,
         })),
       ),
-      totalCount,
+      usdEquivalentTotals: includeCost
+        ? groupByCurrency([{ currencyCode: 'USD', amount: usdTotal }])
+        : [],
+      bySupplier: supplierRows.map((r) => ({
+        supplierName: r.supplier_name,
+        currencyCode: r.currency_code,
+        amount: new Prisma.Decimal(r.total_amount).toFixed(2),
+        count: Number(r.n),
+      })),
+      totalCount: Number(countRows[0]?.n ?? 0),
       details: rows.map((r) => ({
-        publicId: r.publicId,
-        orderNumber: r.orderNumber,
-        supplierName: r.supplier.name,
-        currencyCode: r.currency.code.trim(),
+        publicId: r.public_id,
+        orderNumber: r.order_number,
+        supplierName: r.supplier_name,
+        currencyCode: r.currency_code,
         status: r.status,
-        totalUsd: includeCost ? r.totalUsd.toFixed(2) : null,
-        createdAt: r.createdAt,
+        amount: includeCost
+          ? new Prisma.Decimal(r.total_amount).toFixed(2)
+          : null,
+        totalUsd: includeCost
+          ? new Prisma.Decimal(r.received_usd).toFixed(2)
+          : null,
+        orderTotalUsd: includeCost
+          ? new Prisma.Decimal(r.order_total_usd).toFixed(2)
+          : null,
+        receivedAt: r.received_at,
+        createdAt: r.created_at,
       })),
     };
   }
 
+  /**
+   * Stock as of `asOf` (RF-03). Quantities are the current ones (Product.qty_*, kept from StockQuant
+   * by InventoryService) minus the net effect of the stock move lines of COMPLETED pickings
+   * completed after `asOf`, counted only on the locations that hold stock (INTERNAL, CUSTODY,
+   * DAMAGED): available = AVAILABLE units on sellable locations, custody = IN_CUSTODY, damaged =
+   * DAMAGED. Reserved units as of a past date are the StockReservation rows active then (created
+   * before it and still ACTIVE or released/consumed after it); for a date not in the past, the
+   * current reserved quantity. The valuation is available units as of the date at the current
+   * Product.cost_usd (weighted average cost): the model keeps no cost history.
+   */
   async stockReport(
-    _asOf: Date,
+    asOf: Date,
     skip: number,
     take: number,
     includeCost: boolean,
   ): Promise<StockReportData> {
+    const past = asOf.getTime() < Date.now();
+    const asOfRows = Prisma.sql`
+      WITH real_loc AS (
+        SELECT id, is_sellable FROM "StockLocation"
+        WHERE location_type IN ('INTERNAL', 'CUSTODY', 'DAMAGED')
+      ),
+      after_moves AS (
+        SELECT sm.product_id,
+          COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'AVAILABLE' AND dl.is_sellable), 0)
+            - COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'AVAILABLE' AND sl.is_sellable), 0) AS d_available,
+          COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'IN_CUSTODY' AND dl.id IS NOT NULL), 0)
+            - COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'IN_CUSTODY' AND sl.id IS NOT NULL), 0) AS d_custody,
+          COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'DAMAGED' AND dl.id IS NOT NULL), 0)
+            - COALESCE(SUM(ml.qty) FILTER (WHERE ml.condition = 'DAMAGED' AND sl.id IS NOT NULL), 0) AS d_damaged
+        FROM "StockMoveLine" ml
+        JOIN "StockMove" sm ON sm.id = ml.stock_move_id
+        JOIN "StockPicking" pk ON pk.id = sm.picking_id
+        LEFT JOIN real_loc dl ON dl.id = ml.dest_location_id
+        LEFT JOIN real_loc sl ON sl.id = ml.source_location_id
+        WHERE pk.status = 'COMPLETED' AND pk.completed_at > ${asOf}
+        GROUP BY sm.product_id
+      ),
+      reserved AS (
+        SELECT product_id, SUM(qty) AS qty
+        FROM "StockReservation"
+        WHERE created_at <= ${asOf} AND (status = 'ACTIVE' OR updated_at > ${asOf})
+        GROUP BY product_id
+      )
+      SELECT p.id, p.public_id::text AS public_id, p.internal_sku, p.name, p.cost_usd,
+        p.qty_available - COALESCE(a.d_available, 0) AS qty_available,
+        ${past ? Prisma.sql`COALESCE(r.qty, 0)` : Prisma.sql`p.qty_reserved`} AS qty_reserved,
+        p.qty_in_custody - COALESCE(a.d_custody, 0) AS qty_in_custody,
+        p.qty_damaged - COALESCE(a.d_damaged, 0) AS qty_damaged
+      FROM "Product" p
+      LEFT JOIN after_moves a ON a.product_id = p.id
+      LEFT JOIN reserved r ON r.product_id = p.id
+      WHERE p.is_active = true`;
+
     const [valRows, totalCount, rows] = await Promise.all([
       includeCost
         ? this.prisma.$queryRaw<Array<{ valuation: Prisma.Decimal }>>`
-            SELECT COALESCE(SUM(qty_available * cost_usd), 0) AS valuation
-            FROM "Product"
-            WHERE is_active = true
+            SELECT COALESCE(SUM(ROUND(s.qty_available * s.cost_usd, 2)), 0) AS valuation
+            FROM (${asOfRows}) s
           `
         : Promise.resolve([{ valuation: new Prisma.Decimal(0) }]),
       this.prisma.product.count({ where: { isActive: true } }),
-      this.prisma.product.findMany({
-        where: { isActive: true },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip,
-        take,
-        select: {
-          publicId: true,
-          internalSku: true,
-          name: true,
-          qtyAvailable: true,
-          qtyReserved: true,
-          qtyInCustody: true,
-          qtyDamaged: true,
-          costUsd: true,
-        },
-      }),
+      this.prisma.$queryRaw<
+        Array<{
+          public_id: string;
+          internal_sku: string;
+          name: string;
+          cost_usd: Prisma.Decimal;
+          qty_available: Prisma.Decimal;
+          qty_reserved: Prisma.Decimal;
+          qty_in_custody: Prisma.Decimal;
+          qty_damaged: Prisma.Decimal;
+        }>
+      >`
+        SELECT * FROM (${asOfRows}) s
+        ORDER BY s.name ASC, s.id ASC
+        LIMIT ${take} OFFSET ${skip}
+      `,
     ]);
 
-    const valuation = new Prisma.Decimal(valRows[0]?.valuation ?? 0)
+    const dec = (v: Prisma.Decimal | string | number) => new Prisma.Decimal(v);
+    const valuation = dec(valRows[0]?.valuation ?? 0)
       .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
       .toFixed(2);
 
@@ -123,17 +246,17 @@ export class PrismaReportsRepository implements ReportsRepository {
       valuationUsd: valuation,
       totalCount,
       details: rows.map((p) => ({
-        productPublicId: p.publicId,
-        internalSku: p.internalSku,
+        productPublicId: p.public_id,
+        internalSku: p.internal_sku,
         name: p.name,
-        qtyAvailable: p.qtyAvailable.toFixed(3),
-        qtyReserved: p.qtyReserved.toFixed(3),
-        qtyInCustody: p.qtyInCustody.toFixed(3),
-        qtyDamaged: p.qtyDamaged.toFixed(3),
-        unitCostUsd: includeCost ? p.costUsd.toFixed(2) : null,
+        qtyAvailable: dec(p.qty_available).toFixed(3),
+        qtyReserved: dec(p.qty_reserved).toFixed(3),
+        qtyInCustody: dec(p.qty_in_custody).toFixed(3),
+        qtyDamaged: dec(p.qty_damaged).toFixed(3),
+        unitCostUsd: includeCost ? dec(p.cost_usd).toFixed(2) : null,
         valuationUsd: includeCost
-          ? p.qtyAvailable
-              .mul(p.costUsd)
+          ? dec(p.qty_available)
+              .mul(p.cost_usd)
               .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
               .toFixed(2)
           : null,
@@ -146,7 +269,7 @@ export class PrismaReportsRepository implements ReportsRepository {
     skip: number,
     take: number,
   ): Promise<SalesReportData> {
-    const [confirmedAgg, cancelledAgg, totalCount, rows] = await Promise.all([
+    const [confirmedAgg, cancelledAgg, totalCount, rows, breakdownRows] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{ total_usd: Prisma.Decimal; total_ves: Prisma.Decimal }>
       >`
@@ -215,6 +338,26 @@ export class PrismaReportsRepository implements ReportsRepository {
           },
         },
       }),
+      // RF-03: by channel and status (confirmed by confirmation date, cancelled by cancellation date)
+      this.prisma.$queryRaw<
+        Array<{
+          channel: SalesChannel;
+          status: SaleStatus;
+          total_usd: Prisma.Decimal;
+          total_ves: Prisma.Decimal;
+          n: bigint;
+        }>
+      >`
+        SELECT channel, status,
+          COALESCE(SUM(total_usd), 0) AS total_usd,
+          COALESCE(SUM(total_ves), 0) AS total_ves,
+          COUNT(*) AS n
+        FROM "Sale"
+        WHERE (status = 'CONFIRMED' AND confirmed_at >= ${period.from} AND confirmed_at <= ${period.to})
+           OR (status = 'CANCELLED' AND cancelled_at >= ${period.from} AND cancelled_at <= ${period.to})
+        GROUP BY channel, status
+        ORDER BY channel ASC, status ASC
+      `,
     ]);
 
     const conf = confirmedAgg[0];
@@ -236,9 +379,23 @@ export class PrismaReportsRepository implements ReportsRepository {
           ])
         : [];
 
+    const breakdown = breakdownRows.flatMap((r) =>
+      groupByCurrency([
+        { currencyCode: 'USD', amount: r.total_usd },
+        { currencyCode: 'VES', amount: r.total_ves },
+      ]).map((t) => ({
+        channel: r.channel,
+        status: r.status,
+        currencyCode: t.currencyCode,
+        amount: t.amount,
+        count: Number(r.n),
+      })),
+    );
+
     return {
       totals,
       cancelledTotals,
+      breakdown,
       totalCount,
       details: rows.map((r) => ({
         publicId: r.publicId,

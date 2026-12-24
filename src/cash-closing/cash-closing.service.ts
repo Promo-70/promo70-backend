@@ -39,7 +39,25 @@ import type {
 
 export interface CashClosingCaller {
   actor: AuditActor;
+  /** Holds cashclosing.difference.authorize: may also close another cashier's session. */
   canAuthorize: boolean;
+}
+
+/**
+ * A cashier closes only their own session; closing someone else's (or authorizing its difference)
+ * needs cashclosing.difference.authorize (AF-05 F7).
+ */
+function assertMaySession(
+  session: { cashierId: bigint },
+  caller: CashClosingCaller,
+): void {
+  if (session.cashierId === caller.actor.userId || caller.canAuthorize) return;
+  throw new GraphQLError(t('errors.cashClosing.notOwnSession'), {
+    extensions: {
+      code: 'FORBIDDEN',
+      required: ['cashclosing.difference.authorize'],
+    },
+  });
 }
 
 /**
@@ -69,13 +87,16 @@ export class CashClosingService {
    */
   async startCashClosing(
     posSessionPublicId: string,
-    actor: AuditActor,
+    caller: CashClosingCaller,
   ): Promise<CashClosingPreview> {
+    const actor = caller.actor;
     const cleanId = assertSessionUuid(posSessionPublicId);
 
     return this.transactions.run(async (tx) => {
       const found = await this.repo.findSessionByPublicId(cleanId, tx);
       if (!found) throw notFoundError();
+
+      assertMaySession(found, caller);
 
       await this.repo.lockSession(tx, found.id);
       const session = (await this.repo.findSessionByPublicId(cleanId, tx))!;
@@ -201,6 +222,8 @@ export class CashClosingService {
       return await this.transactions.run(async (tx) => {
         const found = await this.repo.findSessionByPublicId(cleanId, tx);
         if (!found) throw notFoundError();
+
+        assertMaySession(found, caller);
 
         await this.repo.lockSession(tx, found.id);
         const session = (await this.repo.findSessionByPublicId(cleanId, tx))!;

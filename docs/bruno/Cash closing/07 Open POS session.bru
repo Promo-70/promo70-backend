@@ -1,0 +1,43 @@
+meta {
+  name: 07 Open POS session
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation OpenPosSession($input: OpenPosSessionInput!) {
+    openPosSession(input: $input) {
+      id
+      publicId
+      status
+      openedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "posPublicId": "00000000-0000-0000-0000-000000000000"
+    }
+  }
+}
+
+docs {
+  # openPosSession
+
+  The signed-in cashier opens a session on an active POS. A POS has at most one running session and so has a
+  cashier (partial unique indexes back it): another running session answers CONFLICT on `posPublicId`; repeating
+  the call on the own OPEN session returns it. The returned `id` is the `posSessionId` of `createCounterOrder`.
+  Audited (CREATE POSSession). Needs `pos.posSession.create` (CAJERO, GERENTE).
+}

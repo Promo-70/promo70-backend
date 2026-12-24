@@ -916,17 +916,8 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'credit',
     description: 'Acceso total al módulo de crédito',
   },
-  // Credit account & reported payments (AF-02)
-  {
-    code: 'credit.account.read.own',
-    module: 'credit',
-    description: 'Consultar las órdenes a crédito propias y sus saldos',
-  },
-  {
-    code: 'payments.payment.report.own',
-    module: 'payments',
-    description: 'Reportar pagos sobre órdenes a crédito propias',
-  },
+  // Payments (AF-02/AF-03/AF-04). The customer's own credit account, payment reports and receipt need
+  // no permission (customers have no role, like myOrders): ownership is checked in the services.
   {
     code: 'payments.payment.read',
     module: 'payments',
@@ -969,6 +960,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Consultar reportes de cierre de caja',
   },
   {
+    code: 'cashclosing.pos.manage',
+    module: 'cashclosing',
+    description: 'Crear y modificar cajas (POS)',
+  },
+  {
     code: 'cashclosing.*',
     module: 'cashclosing',
     description: 'Acceso total al módulo de cierre de caja',
@@ -998,11 +994,6 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     code: 'reports.*',
     module: 'reports',
     description: 'Acceso total al módulo de reportes administrativos',
-  },
-  {
-    code: 'receipt.read.own',
-    module: 'sales',
-    description: 'Consultar el comprobante propio de una compra',
   },
 ];
 

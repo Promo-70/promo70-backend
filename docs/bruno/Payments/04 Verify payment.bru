@@ -36,3 +36,11 @@ body:graphql:vars {
     }
   }
 }
+
+docs {
+  # verifyPayment
+
+  Applies the payment to the order it was reported for: a `salePublicId` other than that one answers CONFLICT.
+  A payment above what the order still owes (credit balance, or total minus the other verified payments for a paid order)
+  answers CONFLICT and nothing changes. The reporter cannot verify their own payment.
+}

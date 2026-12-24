@@ -38,6 +38,8 @@ ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_precio_no_negativo" CHECK (fix
 ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_ajuste_valido" CHECK (adjustment_pct IS NULL OR adjustment_pct > -100);
 ALTER TABLE "Invoice" ADD CONSTRAINT "nota_con_original" CHECK (type = 'FC' OR parent_id IS NOT NULL);
 ALTER TABLE "Payment" ADD CONSTRAINT "pago_estado" CHECK ((status <> 'VERIFIED' OR (verified_by IS NOT NULL AND verified_at IS NOT NULL)) AND (status <> 'REJECTED' OR rejection_reason IS NOT NULL));
+CREATE UNIQUE INDEX "sesion_caja_abierta_unica" ON "POSSession" ("pos_id") WHERE "status" IN ('OPEN', 'CLOSING_CONTROL');
+CREATE UNIQUE INDEX "sesion_cajero_abierta_unica" ON "POSSession" ("cashier_id") WHERE "status" IN ('OPEN', 'CLOSING_CONTROL');
 ALTER TABLE "POSSessionLine" ADD CONSTRAINT "arqueo_diferencia" CHECK (difference_amount = counted_amount - expected_amount);
 ALTER TABLE "WarrantyClaim" ADD CONSTRAINT "reclamo_qty" CHECK (claimed_qty > 0);
 CREATE UNIQUE INDEX "procedimiento_vigente_unico" ON "ProcedureDocument" ("code") WHERE "is_current";

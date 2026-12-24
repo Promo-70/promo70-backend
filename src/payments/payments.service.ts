@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import {
@@ -22,6 +23,8 @@ import {
   type PaymentsRepository,
 } from './payments.repository.js';
 import {
+  configuredReceiptHosts,
+  isAllowedReceiptUrl,
   isOverdue,
   isReportable,
   parseOptionalReceiptUrl,
@@ -46,8 +49,10 @@ export interface PaymentCaller {
 
 /**
  * Customer credit account view and reported payments (AF-02).
- * Reporting a payment creates a REPORTED row without creating PaymentPartial or reducing
- * Sale.balanceDueUsd / Partner.currentBalanceUsd (only AF-03 verification reduces balances).
+ * Reporting a payment creates a REPORTED Payment plus a provisional PaymentPartial that links it to
+ * the order it was reported for (amount_applied_usd = its USD equivalent), so AF-03 verification
+ * applies it to that order. Neither reduces Sale.balanceDueUsd nor Partner.currentBalanceUsd: only
+ * verification does; a rejected payment's provisional partial applies nothing.
  */
 @Injectable()
 export class PaymentsService {
@@ -55,6 +60,7 @@ export class PaymentsService {
   now = () => new Date();
 
   private readonly logger = new Logger(PaymentsService.name);
+  private readonly receiptHosts: ReadonlySet<string>;
 
   constructor(
     @Inject(PAYMENTS_REPOSITORY) private readonly repo: PaymentsRepository,
@@ -62,7 +68,14 @@ export class PaymentsService {
     private readonly transactions: TransactionService,
     @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
     @Inject(PAYMENT_NOTIFIER) private readonly notifier: PaymentNotifier,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.receiptHosts = configuredReceiptHosts({
+      RECEIPT_IMAGE_HOSTS: config.get<string>('RECEIPT_IMAGE_HOSTS'),
+      STORAGE_PUBLIC_ENDPOINT: config.get<string>('STORAGE_PUBLIC_ENDPOINT'),
+      STORAGE_ENDPOINT: config.get<string>('STORAGE_ENDPOINT'),
+    });
+  }
 
   /** Returns paginated confirmed credit orders of the authenticated customer (RF-01). */
   async myCreditAccount(
@@ -134,24 +147,22 @@ export class PaymentsService {
     const description = parsePaymentDescription(input.description);
     const paymentDate = parsePaymentDate(input.paymentDate, this.now());
     const receiptImageUrl = parseOptionalReceiptUrl(input.receiptImageUrl);
+    // Only receipts on the storage hosts can be stored: the same hosts extractReceipt reads (AF-04).
+    if (
+      receiptImageUrl &&
+      !isAllowedReceiptUrl(receiptImageUrl, this.receiptHosts)
+    ) {
+      throw validationError('receiptImageUrl', 'INVALID');
+    }
 
     const sale = await this.repo.findSaleByPublicId(salePublicId);
-    if (!sale) throw notFoundError();
-    if (sale.customerId !== caller.partnerId) {
-      throw new GraphQLError(t('errors.auth.forbidden'), {
-        extensions: { code: 'FORBIDDEN' },
-      });
-    }
+    // Someone else's order answers NOT_FOUND, like an order that does not exist (AF-02 RF-04b).
+    if (!sale || sale.customerId !== caller.partnerId) throw notFoundError();
     if (!isReportable(sale)) {
       throw conflictError('salePublicId', t('errors.payments.saleNotPayable'));
     }
 
-    const rate = await this.rates.at(paymentDate);
-    if (!rate) {
-      throw new GraphQLError(t('errors.sales.noRate'), {
-        extensions: { code: 'SERVICE_UNAVAILABLE' },
-      });
-    }
+    const rate = await this.rateFor(paymentDate, method.inBaseCurrency);
     const rateValue = new Prisma.Decimal(rate.rateValue.toString());
     const amountUsd = usdEquivalent(
       amountOriginal,
@@ -159,28 +170,44 @@ export class PaymentsService {
       rateValue,
     );
 
-    if (amountUsd.gt(sale.balanceDueUsd)) {
-      throw conflictError(
-        'amountOriginal',
-        t('errors.payments.amountExceedsBalance'),
-      );
-    }
-
     let createdNew = false;
     let duplicateRefWarning = false;
 
     const payment = await this.transactions.run((tx) =>
       idempotent(publicId, {
-        find: () => this.repo.findPaymentByPublicId(publicId, tx),
+        find: () => this.repo.findPaymentWithSales(publicId, tx),
         same: (existing) =>
           existing.partnerId === caller.partnerId &&
+          existing.saleIds.includes(sale.id) &&
           existing.paymentMethodId === method.id &&
           new Prisma.Decimal(existing.amountOriginal.toString()).equals(
             amountOriginal,
           ) &&
+          existing.paymentDate.getTime() === paymentDate.getTime() &&
           (existing.referenceNumber ?? null) === referenceNumber &&
           (existing.description ?? null) === description,
         create: async () => {
+          // The order is locked so two reports cannot both take the last part of the balance.
+          await this.repo.lockSale(tx, sale.id);
+          const locked = (await this.repo.findSaleById(sale.id, tx))!;
+          if (!isReportable(locked)) {
+            throw conflictError(
+              'salePublicId',
+              t('errors.payments.saleNotPayable'),
+            );
+          }
+          const pending = await this.repo.reportedPendingUsd(tx, sale.id);
+          if (
+            amountUsd.gt(
+              new Prisma.Decimal(locked.balanceDueUsd).minus(pending),
+            )
+          ) {
+            throw conflictError(
+              'amountOriginal',
+              t('errors.payments.amountExceedsBalance'),
+            );
+          }
+
           createdNew = true;
           duplicateRefWarning = referenceNumber
             ? await this.repo.hasDuplicateReference(
@@ -204,6 +231,8 @@ export class PaymentsService {
             receiptImageUrl,
             paymentDate,
             reportedBy: caller.actor.userId,
+            saleId: sale.id,
+            amountAppliedUsd: amountUsd.toFixed(2),
           });
 
           await this.audit.record(
@@ -219,6 +248,7 @@ export class PaymentsService {
                 amountOriginal: amountOriginal.toFixed(2),
                 amountUsdEquivalent: amountUsd.toFixed(2),
                 exchangeRateVes: rateValue.toFixed(6),
+                paymentDate: paymentDate.toISOString(),
                 referenceNumber,
                 description,
                 duplicateReferenceWarning: duplicateRefWarning,
@@ -227,7 +257,7 @@ export class PaymentsService {
             tx,
           );
 
-          return created;
+          return { ...created, saleIds: [sale.id] };
         },
       }),
     );
@@ -248,6 +278,24 @@ export class PaymentsService {
     }
 
     return payment;
+  }
+
+  /**
+   * Rate stored with the report. A VES payment needs the official rate in force at its date (RF-04);
+   * a USD payment does not depend on any rate (AF-03 RF-02): Payment.rateId is NOT NULL, so it keeps
+   * the rate in force at that date or, when none was registered yet, the newest one, only as a
+   * reference. Without any rate at all the report cannot be stored.
+   */
+  private async rateFor(paymentDate: Date, inBaseCurrency: boolean) {
+    const rate =
+      (await this.rates.at(paymentDate)) ??
+      (inBaseCurrency ? ((await this.rates.list(0, 1))[0] ?? null) : null);
+    if (!rate) {
+      throw new GraphQLError(t('errors.sales.noRate'), {
+        extensions: { code: 'SERVICE_UNAVAILABLE' },
+      });
+    }
+    return rate;
   }
 
   /** Returns the authenticated customer's own payments, newest first (RF-06). */
