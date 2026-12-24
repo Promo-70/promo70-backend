@@ -78,7 +78,7 @@ export class InventoryResolver {
 
   @Mutation(() => StockPicking, {
     description:
-      'Receives goods returned under warranty, in custody or damaged',
+      'Receives goods returned under warranty, in custody or damaged. The claim moves UNDER_REVIEW -> IN_CUSTODY once every claimed unit is received (SC-02)',
   })
   receiveReturn(
     @Args('input', { type: () => ReceiveReturnInput })

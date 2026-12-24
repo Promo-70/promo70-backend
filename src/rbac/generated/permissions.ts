@@ -386,25 +386,11 @@ export const P = {
       update: "vehicles.carModel.update",
       delete: "vehicles.carModel.delete",
     },
-    clientCar: {
-      read: "vehicles.clientCar.read",
-      create: "vehicles.clientCar.create",
-      update: "vehicles.clientCar.update",
-      delete: "vehicles.clientCar.delete",
-    },
     engine: {
       read: "vehicles.engine.read",
       create: "vehicles.engine.create",
       update: "vehicles.engine.update",
       delete: "vehicles.engine.delete",
-    },
-  },
-  warranty: {
-    warrantyClaim: {
-      read: "warranty.warrantyClaim.read",
-      create: "warranty.warrantyClaim.create",
-      update: "warranty.warrantyClaim.update",
-      delete: "warranty.warrantyClaim.delete",
     },
   },
 } as const;
@@ -646,16 +632,8 @@ export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: "vehicles.carModel.delete", module: "vehicles", description: "Eliminar CarModel" },
   { code: "vehicles.carModel.read", module: "vehicles", description: "Leer CarModel" },
   { code: "vehicles.carModel.update", module: "vehicles", description: "Actualizar CarModel" },
-  { code: "vehicles.clientCar.create", module: "vehicles", description: "Crear ClientCar" },
-  { code: "vehicles.clientCar.delete", module: "vehicles", description: "Eliminar ClientCar" },
-  { code: "vehicles.clientCar.read", module: "vehicles", description: "Leer ClientCar" },
-  { code: "vehicles.clientCar.update", module: "vehicles", description: "Actualizar ClientCar" },
   { code: "vehicles.engine.create", module: "vehicles", description: "Crear Engine" },
   { code: "vehicles.engine.delete", module: "vehicles", description: "Eliminar Engine" },
   { code: "vehicles.engine.read", module: "vehicles", description: "Leer Engine" },
   { code: "vehicles.engine.update", module: "vehicles", description: "Actualizar Engine" },
-  { code: "warranty.warrantyClaim.create", module: "warranty", description: "Crear WarrantyClaim" },
-  { code: "warranty.warrantyClaim.delete", module: "warranty", description: "Eliminar WarrantyClaim" },
-  { code: "warranty.warrantyClaim.read", module: "warranty", description: "Leer WarrantyClaim" },
-  { code: "warranty.warrantyClaim.update", module: "warranty", description: "Actualizar WarrantyClaim" },
 ];

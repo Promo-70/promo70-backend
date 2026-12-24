@@ -33,6 +33,8 @@ const MODULE_OWNED = new Set([
   'AuditLog', // src/audit (append-only, read via AuditResolver)
   'ProcedureDocument', 'ProcedureRoleAccess', 'SupervisedPractice', // src/procedures (TH-01 / TH-02)
   'Promotion', 'PromotionLine', // src/promotions (SC-03)
+  'WarrantyClaim', // src/after-sales (SC-01 / SC-02)
+  'ClientCar', // src/customers (SC-04)
   'UserDevice', 'NotificationLog', // src/notifications (PL-18)
 ]);
 // Module-owned tables whose permissions are seeded by their module under its own codes, so no
@@ -44,6 +46,8 @@ const READ_ONLY_CRUD = new Set([
 const OWN_PERMISSIONS = new Set([
   'Promotion', 'PromotionLine', // promotions.promotion.* (prisma/seed.ts, src/rbac/rules.ts)
   'StockInventoryCount', 'StockInventoryCountLine', // inventory.count.* and inventory.adjustment.approve (SE-08)
+  'WarrantyClaim', // aftersales.claim.* (SC-01 / SC-02)
+  'ClientCar', // customers.profile.read (SC-04); a customer's own cars need only a token
   'UserDevice', 'NotificationLog', // staff-owned notifications & devices (PL-18)
 ]);
 // Lists that belong to an aggregate a module hands out as a whole, although the child table sits in
@@ -56,6 +60,8 @@ const OWN_READ_PERMISSION = {
   PromotionLine: 'promotions.promotion.read',
   StockInventoryCount: 'inventory.count.read',
   StockInventoryCountLine: 'inventory.count.read',
+  WarrantyClaim: 'aftersales.claim.read',
+  ClientCar: 'customers.profile.read',
 };
 // Inverse lists not exposed in GraphQL: they would hand out other users' data (FCM tokens and
 // inbox notices, PL-18). Each user reads their own through the module (myNotifications).

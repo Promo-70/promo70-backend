@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { t } from '@nestjs/i18n';
+import { conflictError } from '../common/errors.js';
 import type { Tx } from '../common/transaction.js';
-import { Prisma, type ItemCondition } from '../generated/prisma/client.js';
+import {
+  Prisma,
+  type ItemCondition,
+  type StockPicking,
+} from '../generated/prisma/client.js';
+import '../i18n/translations.js';
 import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
@@ -21,6 +28,13 @@ export interface ReservedIssue {
   locationId: bigint;
   qty: Prisma.Decimal;
   unitCostUsd: string;
+}
+
+/** The warranty claim a stock movement belongs to (SC-02). */
+export interface ClaimRef {
+  claimId: bigint;
+  claimNumber: string;
+  userId: bigint;
 }
 
 export interface StockEntry {
@@ -226,12 +240,35 @@ export class InventoryService {
    * move per outgoing move, each reversing it (reverses_move_id is unique, so a move is never
    * reversed twice), and the units back on their original shelf, lot and condition. Returns the
    * reversing move ids; empty when nothing left stock or it was already given back.
+   *
+   * `keep` holds, per sale line, units that must not come back as AVAILABLE because they already
+   * returned another way (a credited warranty claim took them into custody and then to DAMAGED,
+   * SC-02): the reversal of that line's moves is that much smaller, last move lines first.
    */
   async returnSale(
     tx: Tx,
     sale: { saleId: bigint; orderNumber: string; userId: bigint },
+    keep: ReadonlyMap<bigint, Prisma.Decimal> = new Map(),
   ): Promise<bigint[]> {
-    const moves = await this.repo.saleOutgoingMoves(tx, sale.saleId);
+    const left = new Map(keep);
+    const moves = (await this.repo.saleOutgoingMoves(tx, sale.saleId)).flatMap(
+      (move): OutgoingMove[] => {
+        const held =
+          move.saleLineId == null ? ZERO : (left.get(move.saleLineId) ?? ZERO);
+        if (held.lte(0)) return [move];
+        const kept = Prisma.Decimal.min(held, move.doneQty);
+        left.set(move.saleLineId!, held.minus(kept));
+        const qty = new Prisma.Decimal(move.doneQty).minus(kept);
+        if (qty.lte(0)) return [];
+        return [
+          {
+            ...move,
+            doneQty: qty.toFixed(3),
+            lines: trimLines(move.lines, kept),
+          },
+        ];
+      },
+    );
     if (!moves.length) return [];
     const back = (line: OutgoingMove['lines'][number]) => ({
       ...line,
@@ -377,6 +414,214 @@ export class InventoryService {
     return picking;
   }
 
+  /**
+   * Destination of the units a warranty claim brought back, once it is decided (SC-02 RF-05/RF-06).
+   * `CUSTOMER`: a rejected claim hands the part back, whatever its condition: one OUTGOING_WARRANTY
+   * picking to the warehouse's CUSTOMER location, reason WARRANTY_RETURN. `DAMAGED`: a credited or
+   * replaced part belongs to the company and is never sold again: the units still IN_CUSTODY go to
+   * the warehouse's DAMAGED location as DAMAGED (INTERNAL_TRANSFER, reason WARRANTY_SCRAP); units
+   * received as DAMAGED stay where they are. Fails with CONFLICT when the units are no longer where
+   * they were received or the warehouse has no DAMAGED location. Null when nothing had to move.
+   */
+  async releaseClaimUnits(
+    tx: Tx,
+    claim: ClaimRef,
+    to: 'CUSTOMER' | 'DAMAGED',
+  ): Promise<StockPicking | null> {
+    const lines = (await this.repo.claimReturnLines(tx, claim.claimId))
+      .filter((l) => to === 'CUSTOMER' || l.condition === 'IN_CUSTODY')
+      .sort(
+        (a, b) =>
+          cmp(a.productId, b.productId) ||
+          cmp(a.locationId, b.locationId) ||
+          cmp(a.lotId ?? 0n, b.lotId ?? 0n),
+      );
+    if (!lines.length) return null;
+    const destOf = new Map<bigint, bigint>();
+    for (const warehouseId of new Set(lines.map((l) => l.warehouseId))) {
+      const dest =
+        to === 'CUSTOMER'
+          ? await this.repo.virtualLocation(tx, warehouseId, 'CUSTOMER')
+          : await this.repo.damagedLocation(tx, warehouseId);
+      if (dest == null)
+        throw conflictError(
+          'resolutionType',
+          t('errors.inventory.noDamagedLocation'),
+        );
+      destOf.set(warehouseId, dest);
+    }
+    const condition = (line: (typeof lines)[number]): ItemCondition =>
+      to === 'DAMAGED' ? 'DAMAGED' : line.condition;
+    for (const line of lines) {
+      const row = {
+        productId: line.productId,
+        locationId: line.locationId,
+        lotId: line.lotId,
+        condition: line.condition,
+        qty: new Prisma.Decimal(line.qty).toFixed(3),
+      };
+      if (!(await this.repo.removeFromQuant(tx, row)))
+        throw conflictError(
+          'claimPublicId',
+          t('errors.inventory.custodyMissing'),
+        );
+      if (to === 'DAMAGED')
+        await this.repo.addToQuant(tx, {
+          ...row,
+          locationId: destOf.get(line.warehouseId)!,
+          condition: 'DAMAGED',
+        });
+    }
+    const first = lines[0];
+    const { picking } = await this.repo.createPicking(tx, {
+      pickingNumber: `${to === 'CUSTOMER' ? 'DEVCLI' : 'BAJA'}-${claim.claimNumber}`,
+      pickingType:
+        to === 'CUSTOMER' ? 'OUTGOING_WARRANTY' : 'INTERNAL_TRANSFER',
+      sourceLocationId: first.locationId,
+      destLocationId: destOf.get(first.warehouseId)!,
+      purchaseId: null,
+      warrantyClaimId: claim.claimId,
+      saleId: null,
+      reasonId: await this.repo.reasonId(
+        tx,
+        to === 'CUSTOMER' ? 'WARRANTY_RETURN' : 'WARRANTY_SCRAP',
+      ),
+      createdBy: claim.userId,
+      moves: lines.map((line) => {
+        const qty = new Prisma.Decimal(line.qty).toFixed(3);
+        const dest = destOf.get(line.warehouseId)!;
+        return {
+          productId: line.productId,
+          sourceLocationId: line.locationId,
+          destLocationId: dest,
+          expectedQty: qty,
+          doneQty: qty,
+          // Units in custody carry no cost layer, as on their return receipt.
+          unitCostUsd: '0',
+          purchaseLineId: null,
+          saleLineId: null,
+          lines: [
+            {
+              lotId: line.lotId,
+              sourceLocationId: line.locationId,
+              destLocationId: dest,
+              condition: condition(line),
+              qty,
+              scannedByCamera: false,
+            },
+          ],
+        };
+      }),
+    });
+    await this.repo.recalcProducts(tx, [
+      ...new Set(lines.map((l) => l.productId)),
+    ]);
+    return picking;
+  }
+
+  /**
+   * The new unit of an approved REPLACEMENT claim (SC-02 RF-07), from the warehouse that received
+   * the claimed part: free AVAILABLE units of its sellable quants (locked in id order; reserved
+   * units are never taken) leave in one OUTGOING_WARRANTY picking to the warehouse's CUSTOMER
+   * location, reason WARRANTY_REPLACEMENT, costed at Product.costUsd like a sale exit. Null when the
+   * warehouse lacks free units: nothing moves then.
+   */
+  async issueReplacement(
+    tx: Tx,
+    claim: ClaimRef,
+    item: { productId: bigint; qty: Prisma.Decimal },
+  ): Promise<StockPicking | null> {
+    const received = await this.repo.claimReturnLines(tx, claim.claimId);
+    if (!received.length)
+      throw conflictError(
+        'claimPublicId',
+        t('errors.inventory.custodyMissing'),
+      );
+    const warehouseId = received[0].warehouseId;
+    const quants = await this.repo.lockSellableQuants(
+      tx,
+      item.productId,
+      undefined,
+      warehouseId,
+    );
+    const free = (q: (typeof quants)[number]) =>
+      new Prisma.Decimal(q.qtyOnHand).minus(q.qtyReserved);
+    if (quants.reduce((sum, q) => sum.plus(free(q)), ZERO).lt(item.qty))
+      return null;
+    const takes: Array<{
+      quantId: bigint;
+      locationId: bigint;
+      lotId: bigint | null;
+      qty: Prisma.Decimal;
+    }> = [];
+    let left = item.qty;
+    for (const quant of quants) {
+      if (left.lte(0)) break;
+      const take = Prisma.Decimal.min(left, free(quant));
+      if (take.lte(0)) continue;
+      takes.push({
+        quantId: quant.id,
+        locationId: quant.locationId,
+        lotId: quant.lotId,
+        qty: take,
+      });
+      left = left.minus(take);
+    }
+    for (const take of takes)
+      await this.repo.takeFree(tx, {
+        quantId: take.quantId,
+        productId: item.productId,
+        qty: take.qty.toFixed(3),
+      });
+    const customer = await this.repo.virtualLocation(
+      tx,
+      warehouseId,
+      'CUSTOMER',
+    );
+    // Same cost as a sale exit (orders / counter sales: Product.costUsd). If sale exits change how
+    // they are costed, this exit must follow them.
+    const cost =
+      (await this.repo.productCosts(tx, [item.productId])).get(
+        item.productId,
+      ) ?? '0.00';
+    const locations = [...new Set(takes.map((x) => x.locationId))];
+    const { picking } = await this.repo.createPicking(tx, {
+      pickingNumber: `REEMP-${claim.claimNumber}`,
+      pickingType: 'OUTGOING_WARRANTY',
+      sourceLocationId: locations[0],
+      destLocationId: customer,
+      purchaseId: null,
+      warrantyClaimId: claim.claimId,
+      saleId: null,
+      reasonId: await this.repo.reasonId(tx, 'WARRANTY_REPLACEMENT'),
+      createdBy: claim.userId,
+      moves: locations.map((locationId) => {
+        const here = takes.filter((x) => x.locationId === locationId);
+        const qty = here.reduce((sum, x) => sum.plus(x.qty), ZERO).toFixed(3);
+        return {
+          productId: item.productId,
+          sourceLocationId: locationId,
+          destLocationId: customer,
+          expectedQty: qty,
+          doneQty: qty,
+          unitCostUsd: cost,
+          purchaseLineId: null,
+          saleLineId: null,
+          lines: here.map((x) => ({
+            lotId: x.lotId,
+            sourceLocationId: locationId,
+            destLocationId: customer,
+            condition: 'AVAILABLE' as const,
+            qty: x.qty.toFixed(3),
+            scannedByCamera: false,
+          })),
+        };
+      }),
+    });
+    await this.refresh(tx, [item.productId]);
+    return picking;
+  }
+
   /** Recalculates Product.qtyAvailable and qtyReserved after reserving or releasing. */
   refresh(tx: Tx, productIds: bigint[]): Promise<void> {
     return this.repo.recalcProducts(tx, [...new Set(productIds)]);
@@ -392,6 +637,22 @@ export class AdjustReservedError extends Error {
   }
 }
 type NewMoveLine = NewMove['lines'][number];
+
+/** The move lines without their last `qty` units (taken from the last lines first). */
+function trimLines(
+  lines: OutgoingMove['lines'],
+  qty: Prisma.Decimal,
+): OutgoingMove['lines'] {
+  let drop = qty;
+  const kept: OutgoingMove['lines'] = [];
+  for (const line of [...lines].reverse()) {
+    const take = Prisma.Decimal.min(drop, line.qty);
+    drop = drop.minus(take);
+    const rest = new Prisma.Decimal(line.qty).minus(take);
+    if (rest.gt(0)) kept.unshift({ ...line, qty: rest.toFixed(3) });
+  }
+  return kept;
+}
 
 function cmp(a: bigint, b: bigint): number {
   return a < b ? -1 : a > b ? 1 : 0;

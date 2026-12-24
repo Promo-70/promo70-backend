@@ -259,6 +259,24 @@ export const MANUAL_RULES: RuleMap = {
   'Query.syncOperation': ['sync.operation.read', 'sync.operation.submit'],
   'Mutation.resolveSyncOperation': ['sync.operation.review'],
 
+  // After-sales / warranty claims (SC-01, SC-02). A customer's own claims need only a token: the
+  // service checks ownership and answers NOT_FOUND for someone else's.
+  'Mutation.openWarrantyClaim': ANY_AUTHENTICATED,
+  'Query.myWarrantyClaims': ANY_AUTHENTICATED,
+  'Query.warrantyClaim': ANY_AUTHENTICATED,
+  'Query.warrantyClaims': ['aftersales.claim.read'],
+  'Mutation.receiveWarrantyItem': ['aftersales.claim.receive'],
+  'Mutation.evaluateWarrantyClaim': ['aftersales.claim.evaluate'],
+  'Mutation.resolveWarrantyClaim': ['aftersales.claim.resolve'],
+  // Who evaluated is staff data: a customer reading their claim gets null here.
+  'WarrantyClaim.evaluatedByUser': ['aftersales.claim.read'],
+
+  // Customer profile & vehicles (SC-04): own profile and cars need only a token (ownership in the service)
+  'Query.myProfile': ANY_AUTHENTICATED,
+  'Query.customerProfile': ANY_AUTHENTICATED,
+  'Mutation.saveMyCar': ANY_AUTHENTICATED,
+  'Mutation.updateMyCar': ANY_AUTHENTICATED,
+  'Mutation.deactivateMyCar': ANY_AUTHENTICATED,
   // Push notifications & staff inbox (PL-18: authenticated staff with at least one role; verified in service)
   'Mutation.registerDevice': ANY_AUTHENTICATED,
   'Mutation.unregisterDevice': ANY_AUTHENTICATED,

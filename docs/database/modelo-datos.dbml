@@ -106,6 +106,7 @@ Enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   INCOMING_CANCELLATION [note: 'Reintegro de la salida de una venta anulada (GC-10)']
+  OUTGOING_WARRANTY [note: 'Salida al cliente por un reclamo: pieza rechazada devuelta o pieza de reemplazo (SC-02)']
 }
 
 Enum PickingStatus {
@@ -951,7 +952,7 @@ Table RepositionRule {
 Table ReasonStockMove {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  code varchar(50) [unique, not null, note: 'PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF']
+  code varchar(50) [unique, not null, note: 'PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF']
   name varchar(150) [not null]
   requires_approval bool [not null, default: false, note: 'true para ajustes y mermas según RN-10']
   created_at timestamptz [not null, default: `now()`]
@@ -978,7 +979,7 @@ Table StockPicking {
   updated_at timestamptz [not null, default: `now()`]
 
   checks {
-    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL)` [name: 'picking_documento_origen']
+    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL) AND (picking_type <> 'OUTGOING_WARRANTY' OR warranty_claim_id IS NOT NULL)` [name: 'picking_documento_origen']
   }
 
   indexes {

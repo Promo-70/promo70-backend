@@ -40,4 +40,10 @@ assert {
 
 docs {
   GC-10. Anula una venta CONFIRMED (permiso sales.order.cancel: GERENTE y ADMIN). En una transacción: libera reservas, revierte la salida de stock (picking INCOMING_CANCELLATION), emite la NC por lo cobrado contra el FC y con su tasa, anula el saldo de una venta a crédito y audita. Repetir con el mismo creditNotePublicId devuelve el mismo resultado. Sin motivo: VAL-001 en reason. Una cotización: CONFLICT (se cancela con cancelQuote).
+
+  Reclamos de garantía (SC-02):
+  - Con un reclamo abierto (UNDER_REVIEW, IN_CUSTODY o APPROVED): CONFLICT en salePublicId (errors.sales.openClaims). Primero se resuelve o se rechaza el reclamo (un reclamo UNDER_REVIEW cuya pieza no llegó se rechaza sin custodia con resolveWarrantyClaim REJECTED).
+  - Con reclamos resueltos con NC: la NC de anulación acredita solo lo cobrado que las NC de garantía no acreditaron, min(cobrado, total FC - NC de garantía - saldo pendiente); puede no emitirse NC.
+  - Las unidades acreditadas por un reclamo (ya en DAMAGED) no vuelven a AVAILABLE: la reversión de esa línea es menor en esa cantidad.
+  - El creditNotePublicId de una NC de garantía no sirve para la anulación: CONFLICT en creditNotePublicId (errors.sales.creditNoteInUse).
 }

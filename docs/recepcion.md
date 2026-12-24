@@ -46,7 +46,8 @@ El módulo `src/inventory/` agrega `InventoryService`, que es el único lugar do
 - Solo se acepta el producto del expediente, y entre todas las devoluciones no se puede pasar de `claimedQty`.
 - Las unidades quedan IN_CUSTODY (por defecto) o DAMAGED, en una ubicación CUSTODY o DAMAGED. Nunca suman a lo vendible.
 - Se crea un StockPicking INCOMING_RETURN (`DEV-000001`, motivo WARRANTY_CUSTODY), con origen en la ubicación virtual de clientes. No se crea StockLayer.
-- El estado del expediente no cambia: la evaluación es de postventa.
+- Cuando, sumando todas las devoluciones del expediente, se recibieron todas las unidades reclamadas, el expediente pasa de UNDER_REVIEW a IN_CUSTODY (auditado), igual que con `receiveWarrantyItem` (SC-02). Con una recepción parcial sigue en UNDER_REVIEW. La evaluación y la decisión son de postventa (`docs/postventa.md`).
+- Las salidas por reclamo (pieza rechazada devuelta al cliente o pieza de reemplazo) usan StockPicking OUTGOING_WARRANTY, motivos WARRANTY_RETURN y WARRANTY_REPLACEMENT; la baja de la pieza aprobada a DAMAGED es un INTERNAL_TRANSFER con motivo WARRANTY_SCRAP.
 
 ## Otros detalles
 
