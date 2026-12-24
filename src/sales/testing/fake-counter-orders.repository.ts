@@ -64,7 +64,6 @@ export class FakeCounterOrdersRepository implements CounterOrdersRepository {
       },
     ],
   ]);
-  costs = new Map<bigint, string>();
   private ids = 0n;
   private saleSeq = 0n;
   private invoiceSeq = 0n;
@@ -222,12 +221,6 @@ export class FakeCounterOrdersRepository implements CounterOrdersRepository {
   invoices(saleId: bigint) {
     return Promise.resolve(
       this.invoiceRows.filter((i) => i.saleId === saleId) as Invoice[],
-    );
-  }
-
-  productCosts(_tx: Tx, ids: bigint[]) {
-    return Promise.resolve(
-      new Map(ids.map((id) => [id, this.costs.get(id) ?? '4.00'])),
     );
   }
 }

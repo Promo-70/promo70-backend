@@ -4,6 +4,7 @@ import type { TransactionService, Tx } from '../common/transaction.js';
 import { InventoryService } from './inventory.service.js';
 import { ReceivingService } from './receiving.service.js';
 import { FakeInventoryRepository } from './testing/fake-inventory.repository.js';
+import { costingParameters } from './testing/costing-parameters.js';
 
 const ACTOR: AuditActor = { userId: 7n, traceId: 'trace-1' };
 const PICK_ID = '01900000-0000-7000-8000-0000000000a1';
@@ -36,7 +37,7 @@ function setup() {
     repo,
     transactions,
     audit,
-    new InventoryService(repo),
+    new InventoryService(repo, costingParameters()),
   );
   return { repo, audit, service };
 }

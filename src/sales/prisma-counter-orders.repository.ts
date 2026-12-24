@@ -224,12 +224,4 @@ export class PrismaCounterOrdersRepository implements CounterOrdersRepository {
       orderBy: { id: 'asc' },
     });
   }
-
-  async productCosts(tx: Tx, ids: bigint[]) {
-    const rows = await tx.product.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, costUsd: true },
-    });
-    return new Map(rows.map((r) => [r.id, r.costUsd.toFixed(2)]));
-  }
 }

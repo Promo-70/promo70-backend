@@ -369,14 +369,6 @@ export class PrismaOrdersRepository implements OrdersRepository {
       qtyReserved: r.qtyReserved.toString(),
     }));
   }
-
-  async productCosts(tx: Tx, ids: bigint[]) {
-    const rows = await tx.product.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, costUsd: true },
-    });
-    return new Map(rows.map((r) => [r.id, r.costUsd.toFixed(2)]));
-  }
 }
 
 function where(filter: OrderFilter): Prisma.SaleWhereInput {

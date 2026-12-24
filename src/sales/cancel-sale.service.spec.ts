@@ -6,6 +6,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { FakeInventoryRepository } from '../inventory/testing/fake-inventory.repository.js';
 import { CancelSaleService } from './cancel-sale.service.js';
 import { FakeCancelSaleRepository } from './testing/fake-cancel-sale.repository.js';
+import { costingParameters } from '../inventory/testing/costing-parameters.js';
 
 const SALE = '0190b3a0-0000-7000-8000-0000000000c1';
 const NC = '0190b3a0-0000-7000-8000-0000000000d1';
@@ -76,7 +77,7 @@ async function setup(over: Partial<Sale> = {}) {
       qtyReserved: '0',
     },
   ];
-  const inventory = new InventoryService(stock);
+  const inventory = new InventoryService(stock, costingParameters());
   repo.sales.push(sale(over));
   await stock.createPicking({} as Tx, {
     pickingNumber: 'OUT-V-000001',

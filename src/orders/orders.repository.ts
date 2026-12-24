@@ -166,8 +166,6 @@ export interface OrdersRepository {
   clientCar(publicId: string): Promise<ClientCarRow | null>;
   /** Active products among `ids` with their stock, in one query. */
   draftProducts(ids: bigint[]): Promise<DraftProduct[]>;
-  /** Product cost (USD), for the outgoing moves. */
-  productCosts(tx: Tx, ids: bigint[]): Promise<Map<bigint, string>>;
 }
 
 export interface FulfillmentChange {
