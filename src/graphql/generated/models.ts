@@ -330,7 +330,7 @@ export class NotificationLog {
   @Field(() => Boolean, { name: "isRead" })
   isRead!: boolean;
 
-  @Field(() => GraphQLISODateTime, { name: "sentAt" })
+  @Field(() => GraphQLISODateTime, { name: "sentAt", description: "Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs" })
   sentAt!: Date;
 
   @Field(() => GraphQLISODateTime, { name: "readAt", nullable: true })
@@ -1413,7 +1413,7 @@ export class ReasonStockMove {
   @Field(() => String, { name: "publicId", description: "UUIDv7" })
   publicId!: string;
 
-  @Field(() => String, { name: "code", description: "PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF" })
+  @Field(() => String, { name: "code", description: "PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF" })
   code!: string;
 
   @Field(() => String, { name: "name" })

@@ -4,15 +4,26 @@ import {
   DEFAULT_EMAIL_VERIFICATION_TTL,
   DEFAULT_MAIL_FROM,
   DEFAULT_MAIL_PORT,
+  DEFAULT_NOTIFICATIONS_SEND_RETRIES,
   DEFAULT_RBAC_CACHE_TTL,
   DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL,
   DEFAULT_REFRESH_TOKEN_TTL,
   DEFAULT_SOURCE_MAX_BYTES,
   DEFAULT_WEB_PUBLIC_URL,
   parseDurationMs,
+  parseFirebaseServiceAccount,
   resolveRedisUrl,
   validateEnv,
 } from './env.validation.js';
+
+/** A fake service account: only its shape is checked, never used to sign in. */
+const FIREBASE_ACCOUNT = {
+  type: 'service_account',
+  project_id: 'karsys-test',
+  client_email: 'push@karsys-test.iam.gserviceaccount.com',
+  private_key: '-----BEGIN PRIVATE KEY-----\nSECRET-KEY-MATERIAL\n-----END PRIVATE KEY-----\n',
+};
+const FIREBASE_JSON_B64 = Buffer.from(JSON.stringify(FIREBASE_ACCOUNT)).toString('base64');
 
 const PROD_BASE = {
   NODE_ENV: 'production',
@@ -27,6 +38,7 @@ const PROD_BASE = {
   STORAGE_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
   STORAGE_ACCESS_KEY: 'access',
   STORAGE_SECRET_KEY: 'secret',
+  FIREBASE_SERVICE_ACCOUNT_JSON: FIREBASE_JSON_B64,
 };
 
 describe('env validation', () => {
@@ -169,5 +181,50 @@ describe('env validation', () => {
     expect(() => validateEnv({ SOURCE_MAX_BYTES: '1.5' })).toThrow(
       /SOURCE_MAX_BYTES/,
     );
+  });
+
+  it('requires Firebase credentials in production and validates NOTIFICATIONS_SEND_RETRIES (PL-18)', () => {
+    expect(validateEnv({}).NOTIFICATIONS_SEND_RETRIES).toBe(
+      DEFAULT_NOTIFICATIONS_SEND_RETRIES,
+    );
+    expect(validateEnv({ NOTIFICATIONS_SEND_RETRIES: '0' }).NOTIFICATIONS_SEND_RETRIES).toBe(0);
+    expect(() => validateEnv({ NOTIFICATIONS_SEND_RETRIES: '-1' })).toThrow(
+      /NOTIFICATIONS_SEND_RETRIES/,
+    );
+    expect(() =>
+      validateEnv({ ...PROD_BASE, FIREBASE_SERVICE_ACCOUNT_JSON: undefined }),
+    ).toThrow(/FIREBASE_SERVICE_ACCOUNT_JSON/);
+    expect(
+      validateEnv({
+        ...PROD_BASE,
+        FIREBASE_SERVICE_ACCOUNT_JSON: undefined,
+        FIREBASE_SERVICE_ACCOUNT_PATH: '/run/secrets/firebase.json',
+      }).FIREBASE_SERVICE_ACCOUNT_PATH,
+    ).toBe('/run/secrets/firebase.json');
+  });
+
+  it('validates the Firebase credentials at boot without echoing them (PL-18)', () => {
+    expect(validateEnv({ FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify(FIREBASE_ACCOUNT) })).toBeDefined();
+    expect(parseFirebaseServiceAccount(FIREBASE_JSON_B64, 'X')).toEqual({
+      projectId: 'karsys-test',
+      clientEmail: 'push@karsys-test.iam.gserviceaccount.com',
+      privateKey: FIREBASE_ACCOUNT.private_key.trim(),
+    });
+    const broken = [
+      '{"private_key": "SECRET-KEY-MATERIAL", ',
+      'not base64 !!! SECRET-KEY-MATERIAL',
+      Buffer.from('{"private_key": "SECRET-KEY-MATERIAL"').toString('base64'),
+      Buffer.from(JSON.stringify({ ...FIREBASE_ACCOUNT, client_email: '' })).toString('base64'),
+    ];
+    for (const value of broken) {
+      let message = '';
+      try {
+        validateEnv({ FIREBASE_SERVICE_ACCOUNT_JSON: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/^FIREBASE_SERVICE_ACCOUNT_JSON must/);
+      expect(message).not.toContain('SECRET-KEY-MATERIAL');
+    }
   });
 });

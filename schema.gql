@@ -523,45 +523,6 @@ type ClientCar {
   vin: String
 }
 
-input ClientCarCreateInput {
-  """Ej: Camioneta del taller, Corolla Blanco"""
-  alias: String
-  carId: BigInt!
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  vin: String
-}
-
-input ClientCarUpdateInput {
-  alias: String
-  carId: BigInt
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt
-  vin: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input ClientCarWhereInput {
-  alias: String
-  carId: BigInt
-  createdAt: DateTime
-  id: BigInt
-  isActive: Boolean
-  licensePlate: String
-  notes: String
-  partnerId: BigInt
-  publicId: String
-  updatedAt: DateTime
-  vin: String
-}
-
 """
 VEHICLE: fits that variant; ENGINE: fits its engine; UNIVERSAL: fits any vehicle
 """
@@ -806,6 +767,31 @@ enum CustomerCategory {
 }
 
 """
+Consolidated customer profile with vehicles, paginated purchase history, and warranty claims (SC-04)
+"""
+type CustomerProfile {
+  """Active vehicles saved by the customer"""
+  cars: [ClientCar!]!
+
+  """Paginated warranty claims of the customer (SC-04 RF-01)"""
+  claims(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [WarrantyClaim!]!
+  partner: Partner!
+
+  """Paginated purchase history of the customer (SC-04 RF-01)"""
+  purchases(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Sale!]!
+}
+
+"""
 A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
 """
 scalar DateTime
@@ -950,6 +936,17 @@ input EngineWhereInput {
   publicId: String
   updatedAt: DateTime
   valveTrain: String
+}
+
+"""
+Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02 RF-02)
+"""
+input EvaluateWarrantyClaimInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """Verified technical cause determined by after-sales evaluation (RN-12)"""
+  verifiedTechnicalCause: String
 }
 
 enum FulfillmentStatus {
@@ -1362,7 +1359,6 @@ type Mutation {
   createCarBrand(data: CarBrandCreateInput!): CarBrand!
   createCarModel(data: CarModelCreateInput!): CarModel!
   createCategoryUnitMeasure(data: CategoryUnitMeasureCreateInput!): CategoryUnitMeasure!
-  createClientCar(data: ClientCarCreateInput!): ClientCar!
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
 
   """
@@ -1378,7 +1374,6 @@ type Mutation {
   createImportBatch(input: CreateImportBatchInput!): ImportBatch!
   createLot(data: LotCreateInput!): Lot!
   createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
-  createNotificationLog(data: NotificationLogCreateInput!): NotificationLog!
   createPOS(data: POSCreateInput!): POS!
   createPOSSession(data: POSSessionCreateInput!): POSSession!
   createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
@@ -1418,20 +1413,21 @@ type Mutation {
   createStockLocation(data: StockLocationCreateInput!): StockLocation!
   createTax(data: TaxCreateInput!): Tax!
   createUnitMeasure(data: UnitMeasureCreateInput!): UnitMeasure!
-  createUserDevice(data: UserDeviceCreateInput!): UserDevice!
   createWarehouse(data: WarehouseCreateInput!): Warehouse!
-  createWarrantyClaim(data: WarrantyClaimCreateInput!): WarrantyClaim!
+
+  """
+  Deactivates (isActive = false) a vehicle owned by the signed-in customer without deleting it (SC-04 RF-02)
+  """
+  deactivateMyCar(publicId: String!): ClientCar!
   deleteCar(id: BigInt!): Car!
   deleteCarBrand(id: BigInt!): CarBrand!
   deleteCarModel(id: BigInt!): CarModel!
   deleteCategoryUnitMeasure(id: BigInt!): CategoryUnitMeasure!
-  deleteClientCar(id: BigInt!): ClientCar!
   deleteControlQuery(id: BigInt!): ControlQuery!
   deleteCurrency(id: BigInt!): Currency!
   deleteEngine(id: BigInt!): Engine!
   deleteLot(id: BigInt!): Lot!
   deleteManufacturer(id: BigInt!): Manufacturer!
-  deleteNotificationLog(id: BigInt!): NotificationLog!
   deletePOS(id: BigInt!): POS!
   deletePOSSession(id: BigInt!): POSSession!
   deletePOSSessionLine(id: BigInt!): POSSessionLine!
@@ -1472,9 +1468,12 @@ type Mutation {
   deleteStockLocation(id: BigInt!): StockLocation!
   deleteTax(id: BigInt!): Tax!
   deleteUnitMeasure(id: BigInt!): UnitMeasure!
-  deleteUserDevice(id: BigInt!): UserDevice!
   deleteWarehouse(id: BigInt!): Warehouse!
-  deleteWarrantyClaim(id: BigInt!): WarrantyClaim!
+
+  """
+  Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02)
+  """
+  evaluateWarrantyClaim(input: EvaluateWarrantyClaimInput!): WarrantyClaim!
 
   """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
@@ -1504,6 +1503,19 @@ type Mutation {
   logoutAll: Boolean!
 
   """
+  Marks all unread notifications of the signed-in staff user as read; returns count updated (PL-18)
+  """
+  markAllNotificationsRead: Int!
+
+  """
+  Marks a single notification owned by the signed-in staff user as read (PL-18)
+  """
+  markNotificationRead(
+    """Notification publicId (UUID)"""
+    id: String!
+  ): NotificationLog!
+
+  """
   SENT to DELIVERED (or RECEIVED to DELIVERED for a pickup) with the date the customer received it. A credit order gets its due date
   """
   markOrderDelivered(
@@ -1517,6 +1529,11 @@ type Mutation {
   RECEIVED to SENT. The payment must be verified (except credit) and the order leaves stock. Repeating it returns the order
   """
   markOrderSent(publicId: String!): Sale!
+
+  """
+  Opens a post-sale warranty/return claim in UNDER_REVIEW linked to a confirmed sale line. Idempotent by publicId (SC-01)
+  """
+  openWarrantyClaim(input: OpenWarrantyClaimInput!): WarrantyClaim!
 
   """
   Places an order and reserves its units for RESERVATION_TTL_MINUTES. Not enough stock: CONFLICT on lines.<i>.qty. Idempotent by publicId
@@ -1536,8 +1553,15 @@ type Mutation {
   """Receives goods of a purchase order and shows ordered against received"""
   receivePurchase(input: ReceivePurchaseInput!): PurchaseReceipt!
 
-  """Receives goods returned under warranty, in custody or damaged"""
+  """
+  Receives goods returned under warranty, in custody or damaged. The claim moves UNDER_REVIEW -> IN_CUSTODY once every claimed unit is received (SC-02)
+  """
   receiveReturn(input: ReceiveReturnInput!): StockPicking!
+
+  """
+  Receives a claimed part into a CUSTODY stock location via INCOMING_RETURN picking and moves claim to IN_CUSTODY. Idempotent by pickingPublicId (SC-02)
+  """
+  receiveWarrantyItem(input: ReceiveWarrantyItemInput!): WarrantyClaim!
 
   """
   Records an immutable supervised practice evaluation for a trainee (append-only, TH-02).
@@ -1553,6 +1577,11 @@ type Mutation {
   Creates a customer account pending email confirmation and sends a verification link
   """
   register(input: RegisterInput!): RegisterResult!
+
+  """
+  Registers or updates a staff device FCM token (upserts by fcmToken and reassigns to signed-in user, PL-18)
+  """
+  registerDevice(input: RegisterDeviceInput!): UserDevice!
 
   """
   Collects a payment for a counter order draft, VERIFIED by the cashier, at the official rate of the day. Cannot exceed the total (VAL-001 on payments). Idempotent by publicId
@@ -1624,6 +1653,11 @@ type Mutation {
   resolveSyncOperation(input: ResolveSyncOperationInput!): SyncQueueLog!
 
   """
+  Resolves a warranty claim with CREDIT_NOTE (preserving original sale rate), REPLACEMENT, or REJECTED. Idempotent by creditNotePublicId (SC-02)
+  """
+  resolveWarrantyClaim(input: ResolveWarrantyClaimInput!): WarrantyClaim!
+
+  """
   Revokes a permission from a role and bumps cache version. Requires rbac.manage
   """
   revokePermission(
@@ -1650,6 +1684,11 @@ type Mutation {
   runControlQueries(technicalSourceId: BigInt!): ControlRunResult!
 
   """
+  Saves a vehicle for the signed-in customer; usable as filter in searchByVehicle (SC-04 RF-02)
+  """
+  saveMyCar(input: SaveMyCarInput!): ClientCar!
+
+  """
   Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
   """
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
@@ -1673,22 +1712,28 @@ type Mutation {
   Receives a batch of offline operations with client publicId idempotency and conflict detection (PL-01). Each operation also needs the permission of its online mutation (RECEIPT: inventory.receipt.create); refused operations come back as REJECTED with their error
   """
   syncOperations(input: SyncBatchInput!): [SyncOperationResult!]!
+
+  """
+  Deactivates a staff device by deviceId so it no longer receives push notifications (PL-18)
+  """
+  unregisterDevice(deviceId: String!): Boolean!
   updateCar(data: CarUpdateInput!, id: BigInt!): Car!
   updateCarBrand(data: CarBrandUpdateInput!, id: BigInt!): CarBrand!
   updateCarModel(data: CarModelUpdateInput!, id: BigInt!): CarModel!
   updateCategoryUnitMeasure(data: CategoryUnitMeasureUpdateInput!, id: BigInt!): CategoryUnitMeasure!
-  updateClientCar(data: ClientCarUpdateInput!, id: BigInt!): ClientCar!
   updateControlQuery(data: ControlQueryUpdateInput!, id: BigInt!): ControlQuery!
   updateCurrency(data: CurrencyUpdateInput!, id: BigInt!): Currency!
   updateEngine(data: EngineUpdateInput!, id: BigInt!): Engine!
   updateLot(data: LotUpdateInput!, id: BigInt!): Lot!
   updateManufacturer(data: ManufacturerUpdateInput!, id: BigInt!): Manufacturer!
 
+  """Updates a vehicle owned by the signed-in customer (SC-04 RF-02)"""
+  updateMyCar(input: UpdateMyCarInput!, publicId: String!): ClientCar!
+
   """
   The signed-in user edits their own contact data, tax id and marketing consent. Audited
   """
   updateMyPartner(input: MyPartnerUpdateInput!): Partner!
-  updateNotificationLog(data: NotificationLogUpdateInput!, id: BigInt!): NotificationLog!
   updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
   updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
   updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
@@ -1737,9 +1782,7 @@ type Mutation {
   updateSystemParameter(input: UpdateSystemParameterInput!): SystemParameter!
   updateTax(data: TaxUpdateInput!, id: BigInt!): Tax!
   updateUnitMeasure(data: UnitMeasureUpdateInput!, id: BigInt!): UnitMeasure!
-  updateUserDevice(data: UserDeviceUpdateInput!, id: BigInt!): UserDevice!
   updateWarehouse(data: WarehouseUpdateInput!, id: BigInt!): Warehouse!
-  updateWarrantyClaim(data: WarrantyClaimUpdateInput!, id: BigInt!): WarrantyClaim!
 
   """
   Step 2 of the upload: checks the PDF and creates the source, inactive until published. Records who uploaded it. Audited
@@ -1777,6 +1820,10 @@ type NotificationLog {
 
   """public_id del registro para abrirlo desde el aviso"""
   referenceId: String
+
+  """
+  Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs
+  """
   sentAt: DateTime!
   title: String!
   user: User!
@@ -1785,59 +1832,30 @@ type NotificationLog {
   userId: BigInt!
 }
 
-input NotificationLogCreateInput {
-  body: String!
-  dataPayload: JSON
-  isRead: Boolean
-  notificationType: NotificationType!
-
-  """UUIDv7"""
-  publicId: String
-  readAt: DateTime
-
-  """Product, Purchase, StockInventoryCount, Sale"""
-  referenceEntity: String
-
-  """public_id del registro para abrirlo desde el aviso"""
-  referenceId: String
-  sentAt: DateTime
-  title: String!
-
-  """Solo personal del negocio"""
-  userId: BigInt!
-}
-
-input NotificationLogUpdateInput {
-  body: String
-  dataPayload: JSON
-  isRead: Boolean
-  notificationType: NotificationType
-  readAt: DateTime
-  referenceEntity: String
-  referenceId: String
-  sentAt: DateTime
-  title: String
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input NotificationLogWhereInput {
-  body: String
-  id: BigInt
-  isRead: Boolean
-  notificationType: NotificationType
-  publicId: String
-  readAt: DateTime
-  referenceEntity: String
-  referenceId: String
-  sentAt: DateTime
-  title: String
-  userId: BigInt
-}
-
 enum NotificationType {
+  APPROVAL_DECISION
   APPROVAL_PENDING
   STOCK_ALERT
+}
+
+"""
+Opens a post-sale warranty/return claim linked to a confirmed sale line (SC-01)
+"""
+input OpenWarrantyClaimInput {
+  """
+  Claimed quantity (> 0, up to 3 decimals; cannot exceed available line qty)
+  """
+  claimedQty: String
+
+  """Optional list of http/https evidence photo URLs (max 10)"""
+  evidenceUrls: [String!]
+
+  """Client-generated UUIDv7 idempotency key"""
+  publicId: String
+
+  """Mandatory customer-declared reason for the claim (RF-06)"""
+  reason: String
+  saleLinePublicId: String
 }
 
 """
@@ -2500,6 +2518,7 @@ enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   OUTGOING_SALE
+  OUTGOING_WARRANTY
 }
 
 """
@@ -3598,15 +3617,6 @@ type Query {
     where: CategoryUnitMeasureWhereInput
   ): [CategoryUnitMeasure!]!
   categoryUnitMeasuresCount(where: CategoryUnitMeasureWhereInput): Int!
-  clientCar(id: BigInt!): ClientCar
-  clientCars(
-    skip: Int
-
-    """Maximum 500; default 50"""
-    take: Int
-    where: ClientCarWhereInput
-  ): [ClientCar!]!
-  clientCarsCount(where: ClientCarWhereInput): Int!
   controlQueries(
     skip: Int
 
@@ -3631,6 +3641,11 @@ type Query {
 
   """Public. Rate in force now; null until one is registered"""
   currentRate: CurrentRate
+
+  """
+  Consolidated profile of a customer by publicId (staff with customers.profile.read, or the customer themselves, SC-04)
+  """
+  customerProfile(publicId: String!): CustomerProfile!
   engine(id: BigInt!): Engine
   engines(
     skip: Int
@@ -3690,6 +3705,15 @@ type Query {
   """
   myMarketingConsent: MarketingConsentStatus!
 
+  """Paginated notification inbox of the signed-in staff user (PL-18)"""
+  myNotifications(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+    unreadOnly: Boolean
+  ): [NotificationLog!]!
+
   """
   One of the signed-in customer's orders with its status timeline. Someone else's answers NOT_FOUND
   """
@@ -3716,6 +3740,11 @@ type Query {
 
   """Effective permissions of the signed-in user with wildcards expanded"""
   myPermissions: [String!]!
+
+  """
+  Consolidated profile of the signed-in customer: data, active vehicles, purchases, and claims (SC-04)
+  """
+  myProfile: CustomerProfile!
 
   """
   Products the signed-in customer bought before, most recent first. Prices are not kept: price them again with orderDraft
@@ -3751,15 +3780,14 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): VehicleSearchResult!
-  notificationLog(id: BigInt!): NotificationLog
-  notificationLogs(
+
+  """Post-sale warranty claims of the signed-in customer (SC-01)"""
+  myWarrantyClaims(
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: NotificationLogWhereInput
-  ): [NotificationLog!]!
-  notificationLogsCount(where: NotificationLogWhereInput): Int!
+  ): [WarrantyClaim!]!
 
   """An order. Someone else's answers NOT_FOUND"""
   order(publicId: String!): Sale!
@@ -4111,16 +4139,10 @@ type Query {
     where: UnitMeasureWhereInput
   ): [UnitMeasure!]!
   unitMeasuresCount(where: UnitMeasureWhereInput): Int!
-  user(id: BigInt!): User
-  userDevice(id: BigInt!): UserDevice
-  userDevices(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: UserDeviceWhereInput
-  ): [UserDevice!]!
-  userDevicesCount(where: UserDeviceWhereInput): Int!
+  """Count of unread notifications for the signed-in staff user (PL-18)"""
+  unreadNotificationsCount: Int!
+  user(id: BigInt!): User
   users(
     skip: Int
 
@@ -4147,15 +4169,20 @@ type Query {
     where: WarehouseWhereInput
   ): [Warehouse!]!
   warehousesCount(where: WarehouseWhereInput): Int!
-  warrantyClaim(id: BigInt!): WarrantyClaim
+
+  """
+  Returns a single warranty claim (own claim for customer, or any with aftersales.claim.read, SC-01)
+  """
+  warrantyClaim(publicId: String!): WarrantyClaim!
+
+  """Staff listing of warranty claims filtered by status (SC-01)"""
   warrantyClaims(
     skip: Int
+    status: WarrantyStatus
 
     """Maximum 500; default 50"""
     take: Int
-    where: WarrantyClaimWhereInput
   ): [WarrantyClaim!]!
-  warrantyClaimsCount(where: WarrantyClaimWhereInput): Int!
 }
 
 input QuoteLineInput {
@@ -4205,7 +4232,9 @@ type RateRegistration {
 }
 
 type ReasonStockMove {
-  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  """
+  PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF
+  """
   code: String!
   createdAt: DateTime!
   id: BigInt!
@@ -4221,7 +4250,9 @@ type ReasonStockMove {
 }
 
 input ReasonStockMoveCreateInput {
-  """PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF"""
+  """
+  PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF
+  """
   code: String!
   name: String!
 
@@ -4316,6 +4347,28 @@ input ReceiveReturnInput {
   warrantyClaimId: ID
 }
 
+"""
+Receives the claimed item into a CUSTODY stock location via INCOMING_RETURN picking (SC-02 RF-01)
+"""
+input ReceiveWarrantyItemInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """Destination StockLocation ID (must be of type CUSTODY)"""
+  destLocationId: BigInt
+
+  """Optional Lot ID of the returned part"""
+  lotId: BigInt
+
+  """Client-generated UUIDv7 idempotency key for the StockPicking"""
+  pickingPublicId: String
+
+  """
+  Units received now (> 0, up to 3 decimals). Default: every unit still pending. The claim moves to IN_CUSTODY once all claimed units are received
+  """
+  qty: String
+}
+
 """Append-only supervised practice evaluation input (TH-02)"""
 input RecordSupervisedPracticeInput {
   notes: String
@@ -4329,6 +4382,23 @@ input RecordSupervisedPracticeInput {
   """APPROVED or NEEDS_REINFORCEMENT"""
   result: String!
   traineeUserId: BigInt!
+}
+
+"""
+Registers or reassigns a staff mobile/web device FCM token for push notifications (PL-18 RT-06)
+"""
+input RegisterDeviceInput {
+  """Optional application version string (up to 30 chars)"""
+  appVersion: String
+
+  """Stable device identifier (up to 100 chars)"""
+  deviceId: String
+
+  """Firebase Cloud Messaging registration token (UNIQUE)"""
+  fcmToken: String
+
+  """Device platform: ANDROID, IOS, or WEB"""
+  platform: DevicePlatform
 }
 
 """Public sign-up of a customer account"""
@@ -4537,6 +4607,25 @@ input ResolveSyncOperationInput {
   reason: String!
 }
 
+"""
+Resolves a warranty claim with CREDIT_NOTE, REPLACEMENT, or REJECTED (SC-02 RF-03..RF-05)
+"""
+input ResolveWarrantyClaimInput {
+  """Public UUID of the warranty claim"""
+  claimPublicId: String
+
+  """
+  Client-generated UUIDv7 idempotency key for the credit note (required when resolutionType is CREDIT_NOTE)
+  """
+  creditNotePublicId: String
+
+  """Mandatory resolution notes / justification visible to the customer"""
+  resolutionNotes: String
+
+  """Resolution outcome (CREDIT_NOTE, REPLACEMENT, or REJECTED)"""
+  resolutionType: WarrantyResolutionType
+}
+
 type Role {
   """Ej: VENDEDOR, CAJERO, ALMACENISTA, CATALOGO, GERENTE"""
   code: String!
@@ -4694,6 +4783,24 @@ enum SalesChannel {
   COUNTER
   MOBILE
   WEB
+}
+
+"""Registers a new vehicle for the signed-in customer (SC-04 RF-02)"""
+input SaveMyCarInput {
+  """
+  Optional friendly alias, e.g. "Corolla Blanco"
+  """
+  alias: String
+
+  """Catalog Car.id (used directly as filter in searchByVehicle)"""
+  carId: BigInt
+
+  """Optional license plate (normalized to uppercase without spaces)"""
+  licensePlate: String
+  notes: String
+
+  """Optional VIN (normalized to uppercase without spaces)"""
+  vin: String
 }
 
 """Empty state message (search.empty)"""
@@ -5389,6 +5496,15 @@ input UnitMeasureWhereInput {
   type: UnitMeasureType
 }
 
+"""Updates a vehicle owned by the signed-in customer (SC-04 RF-02)"""
+input UpdateMyCarInput {
+  alias: String
+  carId: BigInt
+  licensePlate: String
+  notes: String
+  vin: String
+}
+
 input UpdatePromotionInput {
   description: String
 
@@ -5470,7 +5586,6 @@ type User {
   importBatchesAsApprovedBy(skip: Int, take: Int): [ImportBatch!]!
   importBatchesAsUploadedBy(skip: Int, take: Int): [ImportBatch!]!
   isActive: Boolean!
-  notificationLogs(skip: Int, take: Int): [NotificationLog!]!
   partner: Partner
 
   """
@@ -5511,7 +5626,6 @@ type User {
   technicalSourcesAsPublishedBy(skip: Int, take: Int): [TechnicalSource!]!
   technicalSourcesAsUploadedBy(skip: Int, take: Int): [TechnicalSource!]!
   updatedAt: DateTime!
-  userDevices(skip: Int, take: Int): [UserDevice!]!
   userRolesAsAssignedBy(skip: Int, take: Int): [UserRole!]!
   userRolesAsUser(skip: Int, take: Int): [UserRole!]!
   username: String!
@@ -5538,49 +5652,6 @@ type UserDevice {
   publicId: String!
   user: User!
   userId: BigInt!
-}
-
-input UserDeviceCreateInput {
-  appVersion: String
-
-  """Vinculable con SyncQueueLog"""
-  deviceId: String!
-
-  """Token de registro de Firebase Cloud Messaging"""
-  fcmToken: String!
-
-  """false si FCM informa token inválido"""
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform!
-
-  """UUIDv7"""
-  publicId: String
-  userId: BigInt!
-}
-
-input UserDeviceUpdateInput {
-  appVersion: String
-  deviceId: String
-  fcmToken: String
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform
-  userId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input UserDeviceWhereInput {
-  appVersion: String
-  createdAt: DateTime
-  deviceId: String
-  fcmToken: String
-  id: BigInt
-  isActive: Boolean
-  lastActiveAt: DateTime
-  platform: DevicePlatform
-  publicId: String
-  userId: BigInt
 }
 
 type UserRole {
@@ -5748,6 +5819,9 @@ type WarrantyClaim {
   saleLine: SaleLine!
   saleLineId: BigInt!
   status: WarrantyStatus!
+
+  """Spanish label for the current warranty claim stage (RF-07)"""
+  statusLabel: String!
   stockPickings(skip: Int, take: Int): [StockPicking!]!
   updatedAt: DateTime!
 
@@ -5755,76 +5829,11 @@ type WarrantyClaim {
   verifiedTechnicalCause: String
 }
 
-input WarrantyClaimCreateInput {
-  claimNumber: String!
-
-  """No mayor a la cantidad comprada (RN-11)"""
-  claimedQty: Decimal!
-
-  """Motivo declarado por el cliente al abrir el reclamo"""
-  customerDeclaredReason: String!
-  customerId: BigInt!
-  evaluatedBy: BigInt
-
-  """Fotos/evidencias subidas por el cliente (SC-01)"""
-  evidenceUrls: JSON
-  productId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-
-  """Fundamento de la decisión visible al cliente (SC-02)"""
-  resolutionNotes: String
-
-  """CREDIT_NOTE, REPLACEMENT, REJECTED"""
-  resolutionType: String
-  resolvedAt: DateTime
-
-  """Vínculo obligatorio a la venta original (RN-11)"""
-  saleId: BigInt!
-  saleLineId: BigInt!
-  status: WarrantyStatus
-
-  """Causa comprobada por el encargado de postventa (RN-12)"""
-  verifiedTechnicalCause: String
-}
-
-input WarrantyClaimUpdateInput {
-  claimNumber: String
-  claimedQty: Decimal
-  customerDeclaredReason: String
-  customerId: BigInt
-  evaluatedBy: BigInt
-  evidenceUrls: JSON
-  productId: BigInt
-  resolutionNotes: String
-  resolutionType: String
-  resolvedAt: DateTime
-  saleId: BigInt
-  saleLineId: BigInt
-  status: WarrantyStatus
-  verifiedTechnicalCause: String
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input WarrantyClaimWhereInput {
-  claimNumber: String
-  claimedQty: Decimal
-  createdAt: DateTime
-  customerDeclaredReason: String
-  customerId: BigInt
-  evaluatedBy: BigInt
-  id: BigInt
-  productId: BigInt
-  publicId: String
-  resolutionNotes: String
-  resolutionType: String
-  resolvedAt: DateTime
-  saleId: BigInt
-  saleLineId: BigInt
-  status: WarrantyStatus
-  updatedAt: DateTime
-  verifiedTechnicalCause: String
+"""Resolution decision for an evaluated warranty claim (SC-02)"""
+enum WarrantyResolutionType {
+  CREDIT_NOTE
+  REJECTED
+  REPLACEMENT
 }
 
 enum WarrantyStatus {

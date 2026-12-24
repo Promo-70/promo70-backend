@@ -7,6 +7,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { I18nModule } from '@nestjs/i18n';
 import { StorageModule } from '@nestjs/storage';
 import { join } from 'node:path';
+import { AfterSalesModule } from './after-sales/after-sales.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
@@ -32,6 +34,7 @@ import { PurchasingModule } from './purchasing/purchasing.module.js';
 import { SystemParametersModule } from './system-parameters/system-parameters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AppMailModule } from './mail/mail.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -88,6 +91,9 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     SyncModule,
     ProceduresModule,
     PromotionsModule,
+    AfterSalesModule,
+    CustomersModule,
+    NotificationsModule,
     HealthModule,
   ],
   controllers: [AppController],

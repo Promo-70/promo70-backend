@@ -130,3 +130,9 @@ return this.transactions.run(async (tx) => {
   return after;
 });
 ```
+
+## Trabajo después del commit (`afterCommit`)
+
+`TransactionService.afterCommit(tx, fn)` registra trabajo que no debe ocurrir dentro de la transacción, como el push de un aviso (PL-18). `fn` corre solo cuando `run()` confirmó el commit; los callbacks de un intento que se revierte o que se reintenta (conflicto de escritura, deadlock) se descartan, así un reintento no duplica el efecto. Un fallo de `fn` se registra en el log y nunca convierte en error una transacción ya confirmada. `run()` conserva su valor de retorno, reintentos, aislamiento y timeout.
+
+Debe recibir el `tx` que entrega `run()`: con otro `tx` no hay forma de saber cuándo hace commit, y el callback se programa de inmediato (con una advertencia en el log).

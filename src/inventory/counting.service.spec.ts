@@ -81,6 +81,12 @@ describe('CountingService', () => {
     ]);
     expect(notifier.pendingApproval).toHaveBeenCalledWith(
       expect.objectContaining({ publicId: ID(1), linesWithDifference: 1 }),
+      expect.anything(),
+    );
+    // The notice is written in the count's own transaction (PL-18 RT-04).
+    const auditTx = (audit.record.mock.calls[0] as unknown[])[2];
+    expect((notifier.pendingApproval.mock.calls[0] as unknown[])[1]).toBe(
+      auditTx,
     );
     expect(audit.record).toHaveBeenCalledWith(
       COUNTER,

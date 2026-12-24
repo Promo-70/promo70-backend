@@ -81,6 +81,16 @@ export interface OutgoingMove {
   lines: NewMove['lines'];
 }
 
+/** Units a warranty claim brought back, by where they were put (INCOMING_RETURN move lines). */
+export interface ClaimReturnLine {
+  productId: bigint;
+  locationId: bigint;
+  warehouseId: bigint;
+  lotId: bigint | null;
+  condition: ItemCondition;
+  qty: string;
+}
+
 /** A sellable AVAILABLE quant, locked for the transaction. */
 export interface LockedQuant {
   id: bigint;
@@ -108,6 +118,24 @@ export interface InventoryRepository {
   lockPurchase(tx: Tx, id: bigint): Promise<void>;
   findClaim(tx: Tx, publicId: string): Promise<ClaimForReceipt | null>;
   lockClaim(tx: Tx, id: bigint): Promise<void>;
+  /**
+   * Moves the claim from one status to another (SC-02: UNDER_REVIEW to IN_CUSTODY once every
+   * claimed unit is back); false when it was no longer in `from`.
+   */
+  setClaimStatus(
+    tx: Tx,
+    id: bigint,
+    from: 'UNDER_REVIEW',
+    to: 'IN_CUSTODY',
+    now: Date,
+  ): Promise<boolean>;
+  /**
+   * What the claim's INCOMING_RETURN pickings (not cancelled) put in stock, summed by product,
+   * location, lot and condition.
+   */
+  claimReturnLines(tx: Tx, claimId: bigint): Promise<ClaimReturnLine[]>;
+  /** First active DAMAGED location of the warehouse, or null. */
+  damagedLocation(tx: Tx, warehouseId: bigint): Promise<bigint | null>;
   findLocations(tx: Tx, ids: bigint[]): Promise<StockLocation[]>;
   /** Lots that exist and belong to the product, as "lotId|productId" keys. */
   findLots(
@@ -128,7 +156,10 @@ export interface InventoryRepository {
       | 'SALE_OUT'
       | 'SALE_CANCEL_RETURN'
       | 'COUNT_DIFF'
-      | 'SHRINKAGE_DAMAGE',
+      | 'SHRINKAGE_DAMAGE'
+      | 'WARRANTY_RETURN'
+      | 'WARRANTY_SCRAP'
+      | 'WARRANTY_REPLACEMENT',
   ): Promise<bigint>;
   /**
    * Moves of the sale's stock-out (OUTGOING_SALE, not cancelled) that no move reverses yet, with
@@ -215,6 +246,11 @@ export interface InventoryRepository {
   changeReserved(tx: Tx, quantId: bigint, qty: string): Promise<boolean>;
   /** Takes reserved units out of the quant (on hand and reserved go down together); fails with INSUFFICIENT_STOCK. */
   takeReserved(
+    tx: Tx,
+    quant: { quantId: bigint; productId: bigint; qty: string },
+  ): Promise<void>;
+  /** Takes free (not reserved) units out of a sellable quant; fails with INSUFFICIENT_STOCK. */
+  takeFree(
     tx: Tx,
     quant: { quantId: bigint; productId: bigint; qty: string },
   ): Promise<void>;

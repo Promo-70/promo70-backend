@@ -1,0 +1,39 @@
+meta {
+  name: 02 My claims
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyWarrantyClaims($skip: Int, $take: Int) {
+    myWarrantyClaims(skip: $skip, take: $take) {
+      publicId
+      claimNumber
+      status
+      statusLabel
+      claimedQty
+      customerDeclaredReason
+      resolutionType
+      resolutionNotes
+      createdAt
+      resolvedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "skip": 0,
+    "take": 20
+  }
+}

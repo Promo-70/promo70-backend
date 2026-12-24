@@ -20,6 +20,8 @@ export const DEFAULT_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS = 120_000;
 /** Maximum operations accepted in one offline sync batch (PL-01). */
 export const DEFAULT_SYNC_MAX_BATCH = 100;
+/** Default retry attempts for transient FCM push errors (PL-18). */
+export const DEFAULT_NOTIFICATIONS_SEND_RETRIES = 3;
 
 const DURATION_UNITS_MS: Record<string, number> = {
   ms: 1,
@@ -227,10 +229,12 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   parseDurationMs(backofficeAccessTokenTtl, 'AUTH_BACKOFFICE_ACCESS_TOKEN_TTL');
 
   const storage = validateStorage(config, isProduction(config));
+  const notifications = validateNotifications(config, isProduction(config));
 
   return {
     ...config,
     ...storage,
+    ...notifications,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,
@@ -297,4 +301,87 @@ function positiveInteger(config: Record<string, unknown>, name: string, fallback
     raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) ? fallback : Number(raw);
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer.`);
   return value;
+}
+
+function nonNegativeInteger(config: Record<string, unknown>, name: string, fallback: number): number {
+  const raw = config[name];
+  const value =
+    raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) ? fallback : Number(raw);
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer.`);
+  return value;
+}
+
+/**
+ * Push notifications (PL-18): Firebase Cloud Messaging credentials.
+ * In development without credentials, LogPushGateway is used; in production, credentials are required.
+ */
+export function validateNotifications(
+  config: Record<string, unknown>,
+  production: boolean,
+): Record<string, unknown> {
+  const json =
+    typeof config.FIREBASE_SERVICE_ACCOUNT_JSON === 'string'
+      ? config.FIREBASE_SERVICE_ACCOUNT_JSON.trim()
+      : '';
+  const path =
+    typeof config.FIREBASE_SERVICE_ACCOUNT_PATH === 'string'
+      ? config.FIREBASE_SERVICE_ACCOUNT_PATH.trim()
+      : '';
+  if (production && !json && !path) {
+    throw new Error(
+      'FIREBASE_SERVICE_ACCOUNT_JSON (or FIREBASE_SERVICE_ACCOUNT_PATH) is required when NODE_ENV=production.',
+    );
+  }
+  // Fails at boot with a message that never repeats the credential (it holds the private key).
+  if (json) parseFirebaseServiceAccount(json, 'FIREBASE_SERVICE_ACCOUNT_JSON');
+  return {
+    ...(json ? { FIREBASE_SERVICE_ACCOUNT_JSON: json } : {}),
+    ...(path ? { FIREBASE_SERVICE_ACCOUNT_PATH: path } : {}),
+    NOTIFICATIONS_SEND_RETRIES: nonNegativeInteger(
+      config,
+      'NOTIFICATIONS_SEND_RETRIES',
+      DEFAULT_NOTIFICATIONS_SEND_RETRIES,
+    ),
+  };
+}
+
+/** The fields of a Firebase service account that `cert()` needs (PL-18 RT-02). */
+export interface FirebaseServiceAccount {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+/**
+ * Parses a Firebase service account given as plain JSON or base64-encoded JSON. Error messages name
+ * the variable only: the content holds the private key and must never reach the logs.
+ */
+export function parseFirebaseServiceAccount(value: string, name: string): FirebaseServiceAccount {
+  const trimmed = value.trim();
+  let text = trimmed;
+  if (!trimmed.startsWith('{')) {
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed.replace(/\s+/g, ''))) {
+      throw new Error(`${name} must be the service account JSON, plain or base64-encoded.`);
+    }
+    text = Buffer.from(trimmed, 'base64').toString('utf8');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${name} must be the service account JSON, plain or base64-encoded.`);
+  }
+  const field = (key: string): string => {
+    const v = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>)[key] : undefined;
+    return typeof v === 'string' ? v.trim() : '';
+  };
+  const account = {
+    projectId: field('project_id'),
+    clientEmail: field('client_email'),
+    privateKey: field('private_key'),
+  };
+  if (!account.projectId || !account.clientEmail || !account.privateKey) {
+    throw new Error(`${name} must contain project_id, client_email and private_key.`);
+  }
+  return account;
 }

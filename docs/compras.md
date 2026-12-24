@@ -21,7 +21,7 @@ El módulo `src/purchasing/` agrega la lógica de compras sobre el modelo existe
 - **Número de orden:** sale de la secuencia `purchase_order_number_seq` (migración `20261220190000_secuencia_orden_compra`), con formato `OC-000001`. No se lee un máximo, así que dos órdenes simultáneas no repiten número.
 - **Idempotencia:** el mismo `publicId` devuelve la orden ya creada; el mismo `publicId` con otros datos es `CONFLICT`.
 - **Auditoría:** la orden se audita (CREATE, Purchase) en la misma transacción.
-- **Aviso al aprobador:** se envía después de guardar, con `PurchaseNotifier`. Mientras no exista el servicio de notificaciones (PL-18), solo se registra en el log. Si el aviso falla, la orden se conserva.
+- **Aviso al aprobador:** se envía después de guardar, con `PurchaseNotifier` y el servicio de notificaciones (PL-18, `docs/notificaciones.md`): a quienes tienen `purchasing.order.approve`; si el total supera `PURCHASE_APPROVAL_LIMIT_USD`, solo a quienes además tienen `purchasing.order.approve.unlimited`. Si el aviso falla, la orden se conserva.
 - **CRUD genérico:** se quitó el de Purchase y PurchaseLine. RepositionRule conserva el suyo, porque esta tarea no agrega otra forma de configurar las reglas.
 - El costo unitario de las líneas se muestra como `null` a quien no tiene `pricing.cost.read`.
 
@@ -49,7 +49,7 @@ Por confirmar con negocio: si ALMACENISTA puede emitir órdenes.
 - `rejectPurchaseOrder(publicId, reason)` la pasa a REJECTED. El motivo es obligatorio: sin él, `VAL-001` en `reason`.
 - **Solo se decide una vez.** El cambio se hace con `updateMany ... WHERE status = 'PENDING_APPROVAL'`. Si dos personas deciden al mismo tiempo, la segunda recibe `CONFLICT`, igual que cuando la orden ya no está pendiente.
 - **Auditoría:** se registra APPROVE o REJECT, con el estado anterior y el nuevo y el motivo, en la misma transacción.
-- **Aviso:** se avisa a quien emitió la orden por medio de `PurchaseNotifier.decided` (hoy solo deja un log, hasta PL-18). Si el aviso falla, la decisión se conserva.
+- **Aviso:** se avisa a quien emitió la orden por medio de `PurchaseNotifier.decided`, con el tipo `APPROVAL_DECISION` (PL-18). Si el aviso falla, la decisión se conserva.
 - **Autoridad por monto:**
   - El parámetro `PURCHASE_APPROVAL_LIMIT_USD` vale 0 por defecto, que significa sin límite. No se inventaron montos.
   - Con un límite mayor que 0, una orden de total superior exige `purchasing.order.approve.unlimited`. Sin ese permiso responde `FORBIDDEN` con `extensions.field = totalUsd`.

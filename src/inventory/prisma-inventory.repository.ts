@@ -21,6 +21,9 @@ const REASONS = {
   SALE_CANCEL_RETURN: 'Reintegro por anulación de venta',
   COUNT_DIFF: 'Ajuste por diferencia de conteo',
   SHRINKAGE_DAMAGE: 'Ajuste por merma o daño',
+  WARRANTY_RETURN: 'Devolución al cliente de pieza en garantía rechazada',
+  WARRANTY_SCRAP: 'Baja a dañados de pieza recibida por garantía',
+  WARRANTY_REPLACEMENT: 'Salida de pieza de reemplazo por garantía',
 } as const;
 /** Reasons of adjustments that a supervisor approves (SE-08). */
 const NEEDS_APPROVAL = new Set<string>(['COUNT_DIFF', 'SHRINKAGE_DAMAGE']);
@@ -119,6 +122,53 @@ export class PrismaInventoryRepository implements InventoryRepository {
 
   async lockClaim(tx: Tx, id: bigint) {
     await tx.$queryRaw`SELECT 1 FROM "WarrantyClaim" WHERE id = ${id} FOR UPDATE`;
+  }
+
+  async setClaimStatus(
+    tx: Tx,
+    id: bigint,
+    from: 'UNDER_REVIEW',
+    to: 'IN_CUSTODY',
+    now: Date,
+  ) {
+    const { count } = await tx.warrantyClaim.updateMany({
+      where: { id, status: from },
+      data: { status: to, updatedAt: now },
+    });
+    return count === 1;
+  }
+
+  async claimReturnLines(tx: Tx, claimId: bigint) {
+    const rows = await tx.$queryRaw<
+      Array<{
+        productId: bigint;
+        locationId: bigint;
+        warehouseId: bigint;
+        lotId: bigint | null;
+        condition: ItemCondition;
+        qty: string;
+      }>
+    >`SELECT m.product_id AS "productId", ml.dest_location_id AS "locationId",
+             l.warehouse_id AS "warehouseId", ml.lot_id AS "lotId", ml.condition,
+             SUM(ml.qty)::text AS qty
+        FROM "StockMoveLine" ml
+        JOIN "StockMove" m ON m.id = ml.stock_move_id
+        JOIN "StockPicking" p ON p.id = m.picking_id
+        JOIN "StockLocation" l ON l.id = ml.dest_location_id
+       WHERE p.warranty_claim_id = ${claimId} AND p.picking_type = 'INCOMING_RETURN'
+         AND p.status <> 'CANCELLED'
+       GROUP BY m.product_id, ml.dest_location_id, l.warehouse_id, ml.lot_id, ml.condition
+       ORDER BY ml.dest_location_id, ml.lot_id NULLS FIRST, ml.condition`;
+    return rows;
+  }
+
+  async damagedLocation(tx: Tx, warehouseId: bigint) {
+    const row = await tx.stockLocation.findFirst({
+      where: { warehouseId, locationType: 'DAMAGED', isActive: true },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+    return row?.id ?? null;
   }
 
   findLocations(tx: Tx, ids: bigint[]) {
@@ -464,6 +514,10 @@ export class PrismaInventoryRepository implements InventoryRepository {
     quant: { quantId: bigint; productId: bigint; qty: string },
   ) {
     return takeStock(tx, [{ ...quant, fromReservation: true }]);
+  }
+
+  takeFree(tx: Tx, quant: { quantId: bigint; productId: bigint; qty: string }) {
+    return takeStock(tx, [{ ...quant, fromReservation: false }]);
   }
 
   async locationWarehouses(tx: Tx, ids: bigint[]) {
