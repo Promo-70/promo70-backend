@@ -33,3 +33,11 @@ assert {
   res.body.errors: isUndefined
 }
 
+
+docs {
+  # updatePartner
+
+  Only the fields sent change. A customer's `creditLimitUsd` and `paymentTermId` change only with
+  `setCustomerCredit` (credit.limit.update and a reason): a different value here answers VAL-001 on that field;
+  sending the current value is accepted.
+}

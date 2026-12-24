@@ -20,6 +20,8 @@ export const DEFAULT_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_IMPORT_TRANSACTION_TIMEOUT_MS = 120_000;
 /** Maximum operations accepted in one offline sync batch (PL-01). */
 export const DEFAULT_SYNC_MAX_BATCH = 100;
+/** Maximum wait time (ms) for AI receipt extraction before falling back to manual entry (AF-04). */
+export const DEFAULT_RECEIPT_EXTRACTION_TIMEOUT_MS = 10_000;
 /** Default retry attempts for transient FCM push errors (PL-18). */
 export const DEFAULT_NOTIFICATIONS_SEND_RETRIES = 3;
 
@@ -253,6 +255,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     PASSWORD_RESET_TTL: passwordResetTtl,
     PASSWORD_RESET_COOLDOWN: passwordResetCooldown,
     SYNC_MAX_BATCH: positiveInteger(config, 'SYNC_MAX_BATCH', DEFAULT_SYNC_MAX_BATCH),
+    RECEIPT_EXTRACTION_TIMEOUT_MS: positiveInteger(
+      config,
+      'RECEIPT_EXTRACTION_TIMEOUT_MS',
+      DEFAULT_RECEIPT_EXTRACTION_TIMEOUT_MS,
+    ),
     ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
   };
 }

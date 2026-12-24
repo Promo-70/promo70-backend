@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CreditModule } from '../credit/credit.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { SystemParametersModule } from '../system-parameters/system-parameters.module.js';
@@ -18,7 +19,7 @@ import { SalesResolver } from './sales.resolver.js';
 /** Sales: quotations (GC-04) and counter sales with several payments (GC-03) and
  * annulment of confirmed sales (GC-10). Online orders live in src/orders. */
 @Module({
-  imports: [InventoryModule, PricingModule, SystemParametersModule],
+  imports: [CreditModule, InventoryModule, PricingModule, SystemParametersModule],
   providers: [
     QuotesService,
     QuotesResolver,

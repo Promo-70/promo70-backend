@@ -1,5 +1,6 @@
 import { GraphQLError } from 'graphql';
 import type { AuditRecorder } from '../common/audit.js';
+import type { CreditService } from '../credit/credit.service.js';
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
 import type { TransactionService, Tx } from '../common/transaction.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -20,7 +21,7 @@ const code = (e: unknown) => (e as GraphQLError).extensions?.code;
 const details = (e: unknown) =>
   (e as GraphQLError).extensions?.details as Record<string, unknown>;
 
-function setup() {
+function setup(credit?: CreditService) {
   const repo = new FakeCounterOrdersRepository();
   const stock = new FakeInventoryRepository();
   // Product 100: 3 units at the POS warehouse (location 1) and 5 at another warehouse (location 9).
@@ -126,6 +127,7 @@ function setup() {
     rates,
     transactions,
     audit,
+    credit,
   );
   return { service, repo, stock, audit, rates };
 }
@@ -374,5 +376,53 @@ describe('CounterOrdersService.confirm', () => {
     expect(code(await s.service.confirm(ORDER, CASHIER).catch((e) => e))).toBe(
       'NOT_FOUND',
     );
+  });
+});
+
+describe('CounterOrdersService.confirm on credit (AF-01)', () => {
+  function creditMock() {
+    return {
+      assertWithinLimit: vi.fn(
+        (_customerId: bigint, totalUsd: Prisma.Decimal) =>
+          Promise.resolve({
+            dueDate: new Date('2027-01-07T00:00:00Z'),
+            balanceDueUsd: new Prisma.Decimal(totalUsd).toFixed(2),
+            creditOverrideReason: null,
+          }),
+      ),
+      recordCreditRejection: vi.fn(),
+    } as unknown as CreditService & {
+      assertWithinLimit: ReturnType<typeof vi.fn>;
+    };
+  }
+
+  it('finances only what was not paid at the till', async () => {
+    const credit = creditMock();
+    const s = setup(credit);
+    await draft(s);
+    await s.service.registerPayment(pay(1, 1n, '10.00'), CASHIER);
+    const sale = await s.service.confirm(ORDER, CASHIER, { isCredit: true });
+    expect(sale.status).toBe('CONFIRMED');
+    expect(credit.assertWithinLimit).toHaveBeenCalledTimes(1);
+    const financed = credit.assertWithinLimit.mock
+      .calls[0][1] as Prisma.Decimal;
+    expect(new Prisma.Decimal(financed).toFixed(2)).toBe('15.00');
+  });
+
+  it('refuses credit for an order already paid in full', async () => {
+    const credit = creditMock();
+    const s = setup(credit);
+    await draft(s);
+    await s.service.registerPayment(pay(1, 1n, '25.00'), CASHIER);
+    const error = await s.service
+      .confirm(ORDER, CASHIER, { isCredit: true })
+      .catch((e) => e);
+    expect(code(error)).toBe('VAL-001');
+    expect(details(error)).toMatchObject({
+      field: 'isCredit',
+      reason: 'INVALID',
+    });
+    expect(credit.assertWithinLimit).not.toHaveBeenCalled();
+    expect(s.repo.sales[0].status).toBe('QUOTATION');
   });
 });

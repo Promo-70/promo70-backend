@@ -38,6 +38,8 @@ export const RAW_INDEXES = {
   regla_producto_unica: { where: '"product_id" IS NOT NULL' },
   regla_categoria_unica: { where: '"product_category_id" IS NOT NULL' },
   procedimiento_vigente_unico: { where: '"is_current"' },
+  sesion_caja_abierta_unica: { where: `"status" IN ('OPEN', 'CLOSING_CONTROL')` },
+  sesion_cajero_abierta_unica: { where: `"status" IN ('OPEN', 'CLOSING_CONTROL')` },
 };
 
 /** Indexes that are not in the DBML but are in modelo-postgresql.sql (v2.2). */

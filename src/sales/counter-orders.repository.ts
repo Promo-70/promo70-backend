@@ -79,9 +79,18 @@ export interface NewInvoice {
   }>;
 }
 
+export interface CounterCreditTerms {
+  paymentTermId: bigint;
+  dueDate: Date;
+  balanceDueUsd: string;
+  creditOverrideBy: bigint | null;
+  creditOverrideReason: string | null;
+}
+
 export interface CounterConfirmation {
   confirmedAt: Date;
   deliveredBy: bigint;
+  credit?: CounterCreditTerms | null;
 }
 
 export interface CounterOrdersRepository {

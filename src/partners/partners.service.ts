@@ -18,6 +18,7 @@ import {
 } from './partners.repository.js';
 import {
   CREDIT_FIELDS,
+  isCustomer,
   partnerData,
   selfPartnerData,
   typeChangeBlocker,
@@ -94,6 +95,7 @@ export class PartnersService {
     if (!existing) throw notFoundError();
     const data = partnerData(input, existing);
     await this.checkReferences(data, can);
+    creditThroughCreditModule(data, existing);
     return this.change(id, data, actor);
   }
 
@@ -208,6 +210,31 @@ export class PartnersService {
       throw error;
     }
   }
+}
+
+/**
+ * A customer's credit limit and payment term change only through setCustomerCredit (AF-01 RF-05,
+ * RF-06): credit.limit.update, a mandatory reason and the change history in AuditLog. Sending the
+ * values the customer already has is accepted (a form that sends every field); a supplier-only
+ * partner keeps its payment term here.
+ */
+function creditThroughCreditModule(data: PartnerData, existing: Partner) {
+  if (!isCustomer(data.partnerType ?? existing.partnerType)) return;
+  const changed =
+    data.creditLimitUsd !== undefined &&
+    !new Prisma.Decimal(data.creditLimitUsd).equals(existing.creditLimitUsd)
+      ? 'creditLimitUsd'
+      : data.paymentTermId !== undefined &&
+          data.paymentTermId !== existing.paymentTermId
+        ? 'paymentTermId'
+        : null;
+  if (changed)
+    throw new GraphQLError(t('errors.partners.creditViaSetCustomerCredit'), {
+      extensions: {
+        code: 'VAL-001',
+        details: { field: changed, reason: 'INVALID' },
+      },
+    });
 }
 
 function pick(row: object, keys: string[]): Record<string, unknown> {

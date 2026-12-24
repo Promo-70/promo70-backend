@@ -1,0 +1,48 @@
+meta {
+  name: 05 My receipt
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query MyReceipt($salePublicId: String!) {
+    myReceipt(salePublicId: $salePublicId) {
+      publicId
+      documentNumber
+      type
+      issueDate
+      exchangeRateVes
+      totalUsd
+      totalVes
+      invoiceLines {
+        productId
+        qty
+        unitPriceUsd
+        subtotalUsd
+        totalUsd
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "salePublicId": "00000000-0000-0000-0000-000000000000"
+  }
+}
+
+docs {
+  # myReceipt
+
+  The customer's own FC receipt for a sale. A sale of another customer, or without receipt, answers NOT_FOUND.
+}

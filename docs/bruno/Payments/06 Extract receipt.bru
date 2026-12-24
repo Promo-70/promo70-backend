@@ -1,0 +1,53 @@
+meta {
+  name: 06 Extract receipt
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ExtractReceipt($input: ExtractReceiptInput!) {
+    extractReceipt(input: $input) {
+      readable
+      message
+      amount
+      date
+      reference
+      confidence {
+        amount
+        date
+        reference
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "receiptImageUrl": "https://cdn.example.test/receipts/sample.jpg"
+    }
+  }
+}
+
+docs {
+  # extractReceipt
+
+  Reads a receipt image with the AI gateway and returns editable suggestions (never errors on an unreadable image).
+  - With `paymentPublicId`: the customer's own payment (NOT_FOUND otherwise) or any payment with `payments.receipt.extract`;
+    only its stored receipt is read (another `receiptImageUrl` answers VAL-001) and the result is saved to
+    Payment.aiExtraction only while it is REPORTED (audited).
+  - With only `receiptImageUrl` (before reporting): any signed-in user.
+  The URL must be http(s) on a receipt storage host: RECEIPT_IMAGE_HOSTS plus STORAGE_PUBLIC_ENDPOINT, or
+  STORAGE_ENDPOINT when no public endpoint is set (an internal STORAGE_ENDPOINT is never allowed); any other host
+  answers VAL-001 on `receiptImageUrl`.
+}

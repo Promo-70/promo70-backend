@@ -1,52 +1,13 @@
 // GENERATED FILE by scripts/dbml/to-graphql.mjs from docs/database/modelo-datos.dbml
 // Do not edit by hand: change the DBML and run pnpm db:generate
-import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { BigIntScalar } from '../../scalars.js';
-import { POSSessionCreateInput, POSSessionUpdateInput, POSSessionWhereInput } from '../inputs.js';
 import { POSSession, POS, User, Sale, Payment, POSSessionLine } from '../models.js';
 
-// Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
+// Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => POSSession)
 export class POSSessionResolver {
   constructor(private readonly crud: CrudService) {}
-
-  @Query(() => [POSSession], { name: "posSessions" })
-  posSessions(
-    @Args('where', { type: () => POSSessionWhereInput, nullable: true }) where?: POSSessionWhereInput,
-    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
-    @Args('take', { type: () => Int, nullable: true, description: 'Maximum 500; default 50' }) take?: number,
-  ) {
-    return this.crud.findMany("pOSSession", { where, skip, take });
-  }
-
-  @Query(() => Int, { name: "posSessionsCount" })
-  posSessionsCount(@Args('where', { type: () => POSSessionWhereInput, nullable: true }) where?: POSSessionWhereInput) {
-    return this.crud.count("pOSSession", where);
-  }
-
-  @Query(() => POSSession, { name: "posSession", nullable: true })
-  posSession(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.findById("pOSSession", id);
-  }
-
-  @Mutation(() => POSSession, { name: "createPOSSession" })
-  createPOSSession(@Args('data', { type: () => POSSessionCreateInput }) data: POSSessionCreateInput) {
-    return this.crud.create("pOSSession", data);
-  }
-
-  @Mutation(() => POSSession, { name: "updatePOSSession" })
-  updatePOSSession(
-    @Args('id', { type: () => BigIntScalar }) id: bigint,
-    @Args('data', { type: () => POSSessionUpdateInput }) data: POSSessionUpdateInput,
-  ) {
-    return this.crud.update("pOSSession", id, data, true);
-  }
-
-  @Mutation(() => POSSession, { name: "deletePOSSession" })
-  deletePOSSession(@Args('id', { type: () => BigIntScalar }) id: bigint) {
-    return this.crud.delete("pOSSession", id);
-  }
 
   @ResolveField("pos", () => POS)
   pos(@Parent() parent: POSSession) {

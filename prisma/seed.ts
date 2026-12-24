@@ -895,6 +895,106 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'sync',
     description: 'Acceso total al módulo de sincronización offline',
   },
+  // Credit rules (AF-01)
+  {
+    code: 'credit.limit.update',
+    module: 'credit',
+    description: 'Asignar y modificar límite de crédito y términos de pago de clientes',
+  },
+  {
+    code: 'credit.limit.override',
+    module: 'credit',
+    description: 'Autorizar ampliación o rechazo de crédito al superar el límite',
+  },
+  {
+    code: 'credit.status.read',
+    module: 'credit',
+    description: 'Consultar el estado de crédito de clientes',
+  },
+  {
+    code: 'credit.*',
+    module: 'credit',
+    description: 'Acceso total al módulo de crédito',
+  },
+  // Payments (AF-02/AF-03/AF-04). The customer's own credit account, payment reports and receipt need
+  // no permission (customers have no role, like myOrders): ownership is checked in the services.
+  {
+    code: 'payments.payment.read',
+    module: 'payments',
+    description: 'Consultar pagos reportados y verificados',
+  },
+  {
+    code: 'payments.payment.verify',
+    module: 'payments',
+    description: 'Verificar e imputar pagos reportados',
+  },
+  {
+    code: 'payments.payment.reject',
+    module: 'payments',
+    description: 'Rechazar pagos reportados con motivo',
+  },
+  {
+    code: 'payments.receipt.extract',
+    module: 'payments',
+    description: 'Extraer datos sugeridos de comprobantes de pago con IA',
+  },
+  {
+    code: 'payments.*',
+    module: 'payments',
+    description: 'Acceso total al módulo de pagos',
+  },
+  // Cash closing (AF-05)
+  {
+    code: 'cashclosing.session.close',
+    module: 'cashclosing',
+    description: 'Iniciar y confirmar el cierre de sesiones de caja',
+  },
+  {
+    code: 'cashclosing.difference.authorize',
+    module: 'cashclosing',
+    description: 'Autorizar diferencias de cierre de caja sobre la tolerancia',
+  },
+  {
+    code: 'cashclosing.report.read',
+    module: 'cashclosing',
+    description: 'Consultar reportes de cierre de caja',
+  },
+  {
+    code: 'cashclosing.pos.manage',
+    module: 'cashclosing',
+    description: 'Crear y modificar cajas (POS)',
+  },
+  {
+    code: 'cashclosing.*',
+    module: 'cashclosing',
+    description: 'Acceso total al módulo de cierre de caja',
+  },
+  // Period reports & customer receipt (AF-06)
+  {
+    code: 'reports.purchases.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de compras',
+  },
+  {
+    code: 'reports.stock.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de existencias',
+  },
+  {
+    code: 'reports.sales.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de ventas',
+  },
+  {
+    code: 'reports.cash.read',
+    module: 'reports',
+    description: 'Consultar reportes administrativos de caja',
+  },
+  {
+    code: 'reports.*',
+    module: 'reports',
+    description: 'Acceso total al módulo de reportes administrativos',
+  },
   // After-sales / warranty claims (SC-01, SC-02)
   {
     code: 'aftersales.claim.create',
@@ -985,6 +1085,14 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.cancel',
       // Offline sync queue (PL-01)
       'sync.*',
+      // Credit rules (AF-01)
+      'credit.*',
+      // Payments (AF-02)
+      'payments.*',
+      // Cash closing (AF-05)
+      'cashclosing.*',
+      // Reports (AF-06)
+      'reports.*',
       // After-sales (SC-01, SC-02)
       'aftersales.*',
       // Customer profiles (SC-04)
@@ -1042,6 +1150,7 @@ const BASE_ROLES: ReadonlyArray<{
       // Offline sync queue (PL-01)
       'sync.operation.submit',
       'procedures.document.read',
+      'credit.status.read',
     ],
   },
   {
@@ -1092,6 +1201,10 @@ const BASE_ROLES: ReadonlyArray<{
       P.pricing.priceList.read,
       P.pricing.priceListRule.read,
       'procedures.document.read',
+      'credit.status.read',
+      'payments.payment.read',
+      'payments.receipt.extract',
+      'cashclosing.session.close',
     ],
   },
   {

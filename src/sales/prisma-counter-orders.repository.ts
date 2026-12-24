@@ -185,6 +185,7 @@ export class PrismaCounterOrdersRepository implements CounterOrdersRepository {
   }
 
   async confirm(tx: Tx, id: bigint, data: CounterConfirmation) {
+    const credit = data.credit;
     const { count } = await tx.sale.updateMany({
       where: { id, status: 'QUOTATION', ...COUNTER },
       data: {
@@ -194,7 +195,12 @@ export class PrismaCounterOrdersRepository implements CounterOrdersRepository {
         fulfillmentStatus: 'DELIVERED',
         deliveredAt: data.confirmedAt,
         deliveredBy: data.deliveredBy,
-        balanceDueUsd: 0,
+        isCreditSale: Boolean(credit),
+        paymentTermId: credit ? credit.paymentTermId : null,
+        dueDate: credit ? credit.dueDate : null,
+        balanceDueUsd: credit ? credit.balanceDueUsd : 0,
+        creditOverrideBy: credit ? credit.creditOverrideBy : null,
+        creditOverrideReason: credit ? credit.creditOverrideReason : null,
         updatedAt: data.confirmedAt,
       },
     });

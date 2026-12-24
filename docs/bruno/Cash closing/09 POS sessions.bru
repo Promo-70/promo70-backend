@@ -1,0 +1,43 @@
+meta {
+  name: 09 POS sessions
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query PosSessions($filter: PosSessionFilter) {
+    posSessions(filter: $filter, skip: 0, take: 50) {
+      publicId
+      status
+      cashierId
+      openedAt
+      closedAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "status": "OPEN"
+    }
+  }
+}
+
+docs {
+  # posSessions
+
+  POS sessions, newest first. Filters (AND): posPublicId, cashierId, status, openedFrom, openedTo.
+  Needs `pos.posSession.read` or `cashclosing.report.read`. Without `cashclosing.report.read` (a cashier) only the
+  caller's own sessions are listed (asking for another cashierId returns an empty list).
+}

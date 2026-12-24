@@ -142,6 +142,38 @@ describe('PartnersService', () => {
     ).toBe('BOTH');
   });
 
+  it("keeps a customer's credit limit and payment term out of updatePartner (setCustomerCredit only)", async () => {
+    const { service, audit } = setup();
+    const partner = await service.create(
+      { ...CUSTOMER, creditLimitUsd: '100', paymentTermId: 7n },
+      ACTOR,
+      () => true,
+    );
+    audit.record.mockClear();
+    for (const [field, change] of [
+      ['creditLimitUsd', { creditLimitUsd: '500' }],
+      ['paymentTermId', { paymentTermId: 8n }],
+      ['paymentTermId', { paymentTermId: null }],
+    ] as const) {
+      const error = (await service
+        .update(partner.id, change, ACTOR, () => true)
+        .catch((e) => e)) as GraphQLError;
+      expect(error.extensions).toMatchObject({
+        code: 'VAL-001',
+        details: { field, reason: 'INVALID' },
+      });
+    }
+    expect(audit.record).not.toHaveBeenCalled();
+    // A form that sends the values the customer already has is accepted.
+    const same = await service.update(
+      partner.id,
+      { name: 'Taller 2', creditLimitUsd: '100.00', paymentTermId: 7n },
+      ACTOR,
+      () => true,
+    );
+    expect(same).toMatchObject({ name: 'Taller 2', paymentTermId: 7n });
+  });
+
   it('deletes only a partner nothing refers to', async () => {
     const { service, usage, rows } = setup();
     const partner = await service.create(CUSTOMER, ACTOR, () => false);
