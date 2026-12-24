@@ -1,0 +1,56 @@
+meta {
+  name: 01 Sales report
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query SalesReport($period: PeriodInput!, $skip: Int, $take: Int) {
+    salesReport(period: $period, skip: $skip, take: $take) {
+      totals { currencyCode amount }
+      cancelledTotals { currencyCode amount }
+      breakdown { channel status currencyCode amount count }
+      totalCount
+      details {
+        publicId
+        orderNumber
+        channel
+        status
+        totalUsd
+        totalVes
+        exchangeRateVes
+        confirmedAt
+        cancelledAt
+        creditNoteCount
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "period": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to": "2026-12-31T23:59:59.000Z"
+    },
+    "skip": 0,
+    "take": 20
+  }
+}
+
+docs {
+  # salesReport
+
+  Confirmed (by confirmation date) and cancelled (by cancellation date) sales of the period: totals per currency,
+  `breakdown` by channel, status and currency, and the detail. Needs `reports.sales.read`.
+}

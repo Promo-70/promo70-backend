@@ -153,7 +153,8 @@
     "hasSales": "The partner has sales or a balance as a customer: it cannot stop being a customer.",
     "hasPurchases": "The partner has purchases or reposition rules as a supplier: it cannot stop being a supplier.",
     "creditForbidden": "You are not allowed to change the credit, payment term or price list.",
-    "taxIdTaken": "A partner with that tax id already exists."
+    "taxIdTaken": "A partner with that tax id already exists.",
+    "creditViaSetCustomerCredit": "A customer's credit limit and payment term are changed with setCustomerCredit (credit.limit.update permission and a reason)."
   },
   "sales": {
     "quoteExpired": "The quotation expired on {validUntil}. Request a new quotation.",
@@ -188,6 +189,36 @@
     "notInConflict": "Only operations in CONFLICT_DETECTED status can be resolved.",
     "notApplicable": "This operation type cannot be applied yet: it can only be discarded.",
     "operationForbidden": "You do not have permission to perform this offline operation."
+  },
+  "credit": {
+    "limitExceeded": "The sale exceeds the customer's credit limit ({limitUsd} USD; current balance {balanceUsd} USD; excess {excessUsd} USD).",
+    "notACustomer": "Only customer partners can have credit settings.",
+    "noTerm": "The customer has no active payment term assigned for credit sales.",
+    "inactiveCustomer": "The customer is inactive: no new credit sales are allowed."
+  },
+  "payments": {
+    "saleNotPayable": "The order is not a confirmed credit sale with an open balance.",
+    "amountExceedsBalance": "The amount exceeds the open balance of the order (after the reported payments awaiting verification).",
+    "alreadyProcessed": "The payment has already been verified or rejected.",
+    "rateMissing": "There is no official rate recorded for the payment date.",
+    "sameUser": "The user who reported the payment cannot verify it.",
+    "receiptUnreadable": "The receipt could not be read automatically. Please enter the details manually.",
+    "saleMismatch": "The payment was reported for another order: it is verified against the order the customer indicated."
+  },
+  "cashClosing": {
+    "invalidState": "The POS session is not in the required status for this operation.",
+    "authorizationRequired": "Differences exceed the allowed tolerance and require management authorization with a reason.",
+    "toleranceMissing": "Cash closing tolerance parameters (CASH_DIFF_TOLERANCE_USD / CASH_DIFF_TOLERANCE_VES) are not configured.",
+    "sameCashier": "The session cashier cannot authorize their own cash closing difference.",
+    "notOwnSession": "Only the session cashier can close it; closing another cashier's session needs management authorization.",
+    "posCodeTaken": "A POS with that code already exists.",
+    "posInactive": "The POS is inactive.",
+    "posInUse": "The POS has a running session: close it before changing its warehouse or deactivating it.",
+    "posSessionOpen": "The POS already has a running session of another cashier or one being closed.",
+    "cashierSessionOpen": "You already have a running POS session: close it before opening another."
+  },
+  "reports": {
+    "invalidPeriod": "The specified period is invalid: start date must be on or before end date and within the allowed range."
   },
   "afterSales": {
     "outOfCoverage": "The purchase is outside the warranty coverage window ({days} days; expired on {deadline}).",

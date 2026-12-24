@@ -31,6 +31,7 @@ Todo usuario tiene su ficha de partner. Un trigger de base de datos (`User_ensur
 
 - `partners.partner.read|create|update|delete` (VENDEDOR lee, crea y edita; GERENTE y ADMIN todo).
 - `partners.credit.update` para límite de crédito, condición de pago y lista de precios (GERENTE, ADMIN).
+- En un cliente (`CUSTOMER` o `BOTH`), `updatePartner` no cambia `creditLimitUsd` ni `paymentTermId`: eso se hace solo con `setCustomerCredit` (`credit.limit.update`, motivo obligatorio y auditoría, AF-01). Enviar otro valor responde `VAL-001` en ese campo; enviar el valor actual se acepta. `createPartner` sí los fija al crear.
 - `deletePartner` solo borra un partner al que nada se refiere; si no, responde `CONFLICT` y hay que desactivarlo.
 
 ## Cotizaciones

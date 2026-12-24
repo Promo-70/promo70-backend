@@ -1,0 +1,39 @@
+meta {
+  name: 04 POS terminals
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query PosTerminals($isActive: Boolean) {
+    posTerminals(isActive: $isActive, skip: 0, take: 50) {
+      publicId
+      code
+      name
+      warehouseId
+      isActive
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "isActive": true
+  }
+}
+
+docs {
+  # posTerminals
+
+  POS terminals (tills) ordered by code. Needs `pos.pos.read` (CAJERO, GERENTE) or `cashclosing.pos.manage`.
+}

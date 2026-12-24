@@ -1,0 +1,52 @@
+meta {
+  name: 03 Stock report
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query StockReport($asOf: DateTime!, $skip: Int, $take: Int) {
+    stockReport(asOf: $asOf, skip: $skip, take: $take) {
+      asOf
+      totals { currencyCode amount }
+      totalCount
+      details {
+        productPublicId
+        internalSku
+        name
+        qtyAvailable
+        qtyReserved
+        qtyInCustody
+        qtyDamaged
+        unitCostUsd
+        valuationUsd
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "asOf": "2026-12-23T18:00:00.000Z",
+    "skip": 0,
+    "take": 20
+  }
+}
+
+docs {
+  # stockReport
+
+  Stock as of `asOf`: current quantities minus the stock moves completed after it (INTERNAL, CUSTODY and DAMAGED
+  locations); reserved units as of a past date come from the reservations active then. Valued at the current
+  Product.costUsd (no cost history), only with `pricing.cost.read`. Needs `reports.stock.read`.
+}

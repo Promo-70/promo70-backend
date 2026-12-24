@@ -14,6 +14,9 @@ import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
+import { CashClosingModule } from './cash-closing/cash-closing.module.js';
+import { CreditModule } from './credit/credit.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { formatGraphQLError } from './common/format-error.js';
 import { RequestContextMiddleware } from './common/request-context.js';
 import { validateEnv } from './config/env.validation.js';
@@ -21,6 +24,7 @@ import { GraphqlApiModule } from './graphql/graphql-api.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { PartnersModule } from './partners/partners.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { i18nOptions } from './i18n/i18n.options.js';
@@ -87,6 +91,10 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     ImportsModule,
     PartnersModule,
     SalesModule,
+    CreditModule,
+    PaymentsModule,
+    CashClosingModule,
+    ReportsModule,
     OrdersModule,
     SyncModule,
     ProceduresModule,

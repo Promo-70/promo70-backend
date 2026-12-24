@@ -88,7 +88,7 @@ export class PartnersResolver {
 
   @Mutation(() => Partner, {
     description:
-      'Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it',
+      "Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it. A customer's credit limit and payment term change only with setCustomerCredit",
   })
   async updatePartner(
     @Args('id', ID) id: bigint,

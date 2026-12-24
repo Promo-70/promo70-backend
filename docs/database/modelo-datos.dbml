@@ -1356,6 +1356,11 @@ Table POSSession {
   difference_authorized_by bigint [ref: > User.id, null]
   difference_authorization_reason text
   updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    pos_id [unique, name: 'sesion_caja_abierta_unica', note: 'Índice parcial WHERE status IN (OPEN, CLOSING_CONTROL): una sesión en curso por caja (AF-05)']
+    cashier_id [unique, name: 'sesion_cajero_abierta_unica', note: 'Índice parcial WHERE status IN (OPEN, CLOSING_CONTROL): una sesión en curso por cajero (AF-05)']
+  }
 }
 
 Table POSSessionLine {

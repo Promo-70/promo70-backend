@@ -261,13 +261,24 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
         )
       ).code,
     ).toBe('FORBIDDEN');
+    // AF-01: a customer's credit limit changes only with setCustomerCredit (permission + reason).
+    expect(
+      await errorOf(
+        `mutation($id: BigInt!) { updatePartner(id: $id, input: { creditLimitUsd: "100", customerCategory: "WORKSHOP_MECHANIC" }) { id } }`,
+        { id: ana },
+        tokens.gerente,
+      ),
+    ).toMatchObject({
+      code: 'VAL-001',
+      details: { field: 'creditLimitUsd', reason: 'INVALID' },
+    });
     const raised = await ok(
-      `mutation($id: BigInt!) { updatePartner(id: $id, input: { creditLimitUsd: "100", customerCategory: "WORKSHOP_MECHANIC" }) { creditLimitUsd customerCategory } }`,
+      `mutation($id: BigInt!) { updatePartner(id: $id, input: { creditLimitUsd: "0", customerCategory: "WORKSHOP_MECHANIC" }) { creditLimitUsd customerCategory } }`,
       { id: ana },
       tokens.gerente,
     );
     expect(raised.updatePartner).toEqual({
-      creditLimitUsd: '100',
+      creditLimitUsd: '0',
       customerCategory: 'WORKSHOP_MECHANIC',
     });
 

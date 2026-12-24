@@ -475,6 +475,109 @@ input CarWhereInput {
   yearTo: Int
 }
 
+"""
+Management authorization when any line difference exceeds its currency tolerance (AF-05)
+"""
+input CashClosingAuthorizationInput {
+  """Mandatory reason recorded on POSSession and AuditLog (RN-18)"""
+  reason: String
+}
+
+"""
+Expected amount for one (paymentMethod, currency) combination; USD and VES are never summed together (AF-05 RN-20)
+"""
+type CashClosingExpectedLine {
+  currencyCode: String!
+  expectedAmount: Decimal!
+  paymentMethodCode: String!
+  paymentMethodName: String!
+}
+
+"""
+Cashier-declared counted amount for one payment method and currency (AF-05)
+"""
+input CashClosingLineInput {
+  """Non-negative amount in the line currency, up to 2 decimals"""
+  countedAmount: String
+  currencyCode: String
+  paymentMethodCode: String
+}
+
+"""
+Preview returned when starting a cash closing (session moved to CLOSING_CONTROL, AF-05)
+"""
+type CashClosingPreview {
+  lines: [CashClosingExpectedLine!]!
+
+  """
+  Number of REPORTED (unverified) payments linked to this session; they are excluded from expectedAmount (RF-08)
+  """
+  pendingPaymentsCount: Int!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
+"""
+Full cash closing report per currency and payment method with authorization details (AF-05)
+"""
+type CashClosingReport {
+  cashierId: BigInt!
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  lines: [CashClosingReportLine!]!
+  openedAt: DateTime!
+  posCode: String!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
+"""
+Closed line summary with expected, counted, and difference (counted - expected) per method and currency (AF-05)
+"""
+type CashClosingReportLine {
+  countedAmount: Decimal!
+  currencyCode: String!
+
+  """
+  countedAmount - expectedAmount (positive = surplus, negative = shortage)
+  """
+  differenceAmount: Decimal!
+  expectedAmount: Decimal!
+  paymentMethodCode: String!
+  paymentMethodName: String!
+}
+
+type CashReport {
+  details: [CashReportItem!]!
+
+  """
+  Net differences (counted - expected) across closed sessions, separated by currency
+  """
+  differenceTotals: [CurrencyTotal!]!
+
+  """
+  Total expected amounts across closed sessions in the period, separated by currency
+  """
+  expectedTotals: [CurrencyTotal!]!
+  totalCount: Int!
+
+  """
+  Total counted amounts across closed sessions in the period, separated by currency
+  """
+  totals: [CurrencyTotal!]!
+}
+
+type CashReportItem {
+  closedAt: DateTime
+  differenceAuthorizationReason: String
+  differenceAuthorizedBy: BigInt
+  lines: [CashClosingReportLine!]!
+  posCode: String!
+  posSessionPublicId: String!
+  status: POSSessionStatus!
+}
+
 type CategoryUnitMeasure {
   createdAt: DateTime!
   id: BigInt!
@@ -530,6 +633,15 @@ enum CompatibilityLevel {
   ENGINE
   UNIVERSAL
   VEHICLE
+}
+
+"""
+Confirms a cash closing from CLOSING_CONTROL with declared counted amounts per method and currency (AF-05)
+"""
+input ConfirmCashClosingInput {
+  authorization: CashClosingAuthorizationInput
+  lines: [CashClosingLineInput!]
+  posSessionPublicId: String
 }
 
 type ControlQuery {
@@ -666,6 +778,16 @@ input CreateImportBatchInput {
   importType: String
 }
 
+"""A POS terminal (till) of a warehouse (AF-05)"""
+input CreatePosInput {
+  """Unique code, stored in upper case (CAJA-01)"""
+  code: String
+  name: String
+
+  """Active warehouse whose stock the counter sales of this POS take"""
+  warehouseId: BigInt
+}
+
 input CreatePromotionInput {
   description: String
 
@@ -690,6 +812,53 @@ input CreateStaffUserInput {
 
   """3 to 50: a-z, 0-9, dot, dash, underscore"""
   username: String
+}
+
+"""
+Customer credit order with total, verified paid amount, open balance, due date, and overdue flag (AF-02)
+"""
+type CreditOrder {
+  balanceDueUsd: Decimal!
+  confirmedAt: DateTime
+  dueDate: DateTime
+  isOverdue: Boolean!
+  orderNumber: String!
+  publicId: String!
+  totalUsd: Decimal!
+
+  """Verified paid amount (totalUsd - balanceDueUsd)"""
+  verifiedPaidUsd: Decimal!
+}
+
+"""
+Decision taken when a credit sale exceeds the customer credit limit (AF-01)
+"""
+enum CreditOverrideDecision {
+  EXTEND
+  REJECT
+}
+
+"""
+Explicit override decision when confirming a credit sale above the limit (AF-01)
+"""
+input CreditOverrideInput {
+  decision: CreditOverrideDecision!
+
+  """
+  Optional new credit limit in USD when decision = EXTEND (must cover balance + sale total; defaults to projected total)
+  """
+  newLimitUsd: String
+
+  """Mandatory reason recorded on Sale and AuditLog (RN-18)"""
+  reason: String
+}
+
+"""Summary of the customer active payment term (AF-01)"""
+type CreditPaymentTermSummary {
+  """Maximum daysDue across the term lines (determines dueDate)"""
+  maxDaysDue: Int!
+  name: String!
+  publicId: String!
 }
 
 type Currency {
@@ -730,6 +899,14 @@ input CurrencyCreateInput {
   symbol: String!
 }
 
+"""
+Aggregated amount for a single currency; USD and VES are never summed together (AF-06)
+"""
+type CurrencyTotal {
+  amount: Decimal!
+  currencyCode: String!
+}
+
 input CurrencyUpdateInput {
   code: String
   isActive: Boolean
@@ -764,6 +941,17 @@ enum CustomerCategory {
   FLEET
   PARTICULAR
   WORKSHOP_MECHANIC
+}
+
+"""
+Current credit limit, open balance, available credit, and payment term of a customer (AF-01)
+"""
+type CustomerCreditStatus {
+  availableCreditUsd: Decimal!
+  creditLimitUsd: Decimal!
+  currentBalanceUsd: Decimal!
+  partnerPublicId: String!
+  paymentTerm: CreditPaymentTermSummary
 }
 
 """
@@ -947,6 +1135,19 @@ input EvaluateWarrantyClaimInput {
 
   """Verified technical cause determined by after-sales evaluation (RN-12)"""
   verifiedTechnicalCause: String
+}
+
+"""
+Requests AI extraction of editable fields from a payment receipt image (AF-04)
+"""
+input ExtractReceiptInput {
+  """Optional Payment.publicId to attach the aiExtraction JSON to"""
+  paymentPublicId: String
+
+  """
+  Receipt image URL (http/https); optional when paymentPublicId already has receiptImageUrl
+  """
+  receiptImageUrl: String
 }
 
 enum FulfillmentStatus {
@@ -1347,9 +1548,14 @@ type Mutation {
   confirmAssistantCandidate(productId: ID!, queryId: ID!): AssistantConfirmation!
 
   """
-  Confirms a counter order whose payments match its total: one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
+  Confirms a cash closing from CLOSING_CONTROL; requires management authorization with reason when differences exceed tolerance (AF-05)
   """
-  confirmCounterOrder(publicId: String!): Sale!
+  confirmCashClosing(input: ConfirmCashClosingInput!): CashClosingReport!
+
+  """
+  Confirms a counter order (paid in full, or on credit when isCredit = true with optional creditOverride): one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order
+  """
+  confirmCounterOrder(creditOverride: CreditOverrideInput, isCredit: Boolean, publicId: String!): Sale!
 
   """
   A quotation in force becomes an order (pickup) with the quoted prices and rate, and its units are reserved. Expired: CONFLICT on validUntil with requote true
@@ -1374,9 +1580,6 @@ type Mutation {
   createImportBatch(input: CreateImportBatchInput!): ImportBatch!
   createLot(data: LotCreateInput!): Lot!
   createManufacturer(data: ManufacturerCreateInput!): Manufacturer!
-  createPOS(data: POSCreateInput!): POS!
-  createPOSSession(data: POSSessionCreateInput!): POSSession!
-  createPOSSessionLine(data: POSSessionLineCreateInput!): POSSessionLine!
 
   """
   Audited. Credit limit, payment term and price list need partners.credit.update
@@ -1385,6 +1588,11 @@ type Mutation {
   createPaymentMethod(data: PaymentMethodCreateInput!): PaymentMethod!
   createPaymentTerm(data: PaymentTermCreateInput!): PaymentTerm!
   createPaymentTermLine(data: PaymentTermLineCreateInput!): PaymentTermLine!
+
+  """
+  Creates a POS terminal on an active warehouse. Code taken answers CONFLICT. Audited (AF-05)
+  """
+  createPos(input: CreatePosInput!): POS!
 
   """Requires a bearer token: records the author"""
   createPriceList(data: PriceListCreateInput!): PriceList!
@@ -1428,9 +1636,6 @@ type Mutation {
   deleteEngine(id: BigInt!): Engine!
   deleteLot(id: BigInt!): Lot!
   deleteManufacturer(id: BigInt!): Manufacturer!
-  deletePOS(id: BigInt!): POS!
-  deletePOSSession(id: BigInt!): POSSession!
-  deletePOSSessionLine(id: BigInt!): POSSessionLine!
 
   """
   Only when nothing refers to it (CONFLICT otherwise: deactivate it). Audited
@@ -1474,6 +1679,11 @@ type Mutation {
   Records the verified technical cause of a warranty claim in custody without overwriting customerDeclaredReason (SC-02)
   """
   evaluateWarrantyClaim(input: EvaluateWarrantyClaimInput!): WarrantyClaim!
+
+  """
+  Extracts editable payment fields from a receipt image via AI gateway without altering status or balances (AF-04)
+  """
+  extractReceipt(input: ExtractReceiptInput!): ReceiptSuggestion!
 
   """
   Grants a permission to a role and bumps cache version. Requires rbac.manage
@@ -1529,6 +1739,11 @@ type Mutation {
   RECEIVED to SENT. The payment must be verified (except credit) and the order leaves stock. Repeating it returns the order
   """
   markOrderSent(publicId: String!): Sale!
+
+  """
+  The signed-in cashier opens a session on an active POS: one running session per POS and per cashier (CONFLICT otherwise); repeating it returns the open session. Its id is the posSessionId of createCounterOrder. Audited (AF-05)
+  """
+  openPosSession(input: OpenPosSessionInput!): POSSession!
 
   """
   Opens a post-sale warranty/return claim in UNDER_REVIEW linked to a confirmed sale line. Idempotent by publicId (SC-01)
@@ -1599,9 +1814,19 @@ type Mutation {
   """Rejects the adjustment of a count: stock does not change"""
   rejectInventoryAdjustment(input: RejectInventoryAdjustmentInput!): StockInventoryCount!
 
+  """
+  Rejects a REPORTED payment with a mandatory reason without changing balances (AF-03)
+  """
+  rejectPayment(input: RejectPaymentInput!): Payment!
+
   """PENDING_APPROVAL to REJECTED; the reason is required. Audited"""
   rejectPurchaseOrder(publicId: ID!, reason: String): Purchase!
   removePromotionLine(lineId: BigInt!): Boolean!
+
+  """
+  Reports a payment against a confirmed credit order; starts in REPORTED without reducing balances. Idempotent by publicId (AF-02)
+  """
+  reportCreditPayment(input: ReportCreditPaymentInput!): Payment!
 
   """
   Reports a payment of an order with its receipt. It stays REPORTED: the order is not paid until finance verifies it. Idempotent by publicId
@@ -1689,6 +1914,11 @@ type Mutation {
   saveMyCar(input: SaveMyCarInput!): ClientCar!
 
   """
+  Assigns or updates a customer credit limit and payment term, recording old/new values and reason in AuditLog (AF-01)
+  """
+  setCustomerCredit(input: SetCustomerCreditInput!): Partner!
+
+  """
   Accepts or withdraws commercial contact consent for the signed-in user Partner (SC-03).
   """
   setMarketingConsent(accepts: Boolean!): MarketingConsentStatus!
@@ -1697,6 +1927,11 @@ type Mutation {
   Activates or deactivates a user. Deactivating needs a reason and ends every open session. Audited
   """
   setUserActive(input: SetUserActiveInput!): User!
+
+  """
+  Moves an OPEN POS session to CLOSING_CONTROL and returns expected amounts per currency and payment method (AF-05)
+  """
+  startCashClosing(posSessionPublicId: String!): CashClosingPreview!
 
   """
   Records a physical count: APPROVED when nothing differs, otherwise PENDING_APPROVAL for a supervisor
@@ -1734,17 +1969,19 @@ type Mutation {
   The signed-in user edits their own contact data, tax id and marketing consent. Audited
   """
   updateMyPartner(input: MyPartnerUpdateInput!): Partner!
-  updatePOS(data: POSUpdateInput!, id: BigInt!): POS!
-  updatePOSSession(data: POSSessionUpdateInput!, id: BigInt!): POSSession!
-  updatePOSSessionLine(data: POSSessionLineUpdateInput!, id: BigInt!): POSSessionLine!
 
   """
-  Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it
+  Audited. Changing the type clears the fields of the side removed; refused while sales, purchases or a balance need it. A customer's credit limit and payment term change only with setCustomerCredit
   """
   updatePartner(id: BigInt!, input: PartnerUpdateInput!): Partner!
   updatePaymentMethod(data: PaymentMethodUpdateInput!, id: BigInt!): PaymentMethod!
   updatePaymentTerm(data: PaymentTermUpdateInput!, id: BigInt!): PaymentTerm!
   updatePaymentTermLine(data: PaymentTermLineUpdateInput!, id: BigInt!): PaymentTermLine!
+
+  """
+  Changes name, warehouse or isActive of a POS; warehouse and deactivation are refused while it has a running session. Audited (AF-05)
+  """
+  updatePos(input: UpdatePosInput!, publicId: String!): POS!
   updatePriceList(data: PriceListUpdateInput!, id: BigInt!): PriceList!
   updatePriceListRule(data: PriceListRuleUpdateInput!, id: BigInt!): PriceListRule!
 
@@ -1791,6 +2028,11 @@ type Mutation {
 
   """Confirms a user email address using the one-time verification token"""
   verifyEmail(token: String!): Boolean!
+
+  """
+  Verifies a REPORTED payment, recalculates VES equivalent at paymentDate, creates PaymentPartial, and reduces Sale/Partner balances (AF-03)
+  """
+  verifyPayment(input: VerifyPaymentInput!): Payment!
   withdrawPromotion(id: BigInt!): AdminPromotion!
 }
 
@@ -1836,6 +2078,12 @@ enum NotificationType {
   APPROVAL_DECISION
   APPROVAL_PENDING
   STOCK_ALERT
+}
+
+"""The signed-in cashier opens a session on a POS (AF-05)"""
+input OpenPosSessionInput {
+  """POS.publicId"""
+  posPublicId: String
 }
 
 """
@@ -1973,17 +2221,6 @@ type POS {
   warehouseId: BigInt!
 }
 
-input POSCreateInput {
-  """CAJA-01, CAJA-02"""
-  code: String!
-  isActive: Boolean
-  name: String!
-
-  """UUIDv7"""
-  publicId: String
-  warehouseId: BigInt!
-}
-
 type POSSession {
   cashier: User!
   cashierId: BigInt!
@@ -2003,19 +2240,6 @@ type POSSession {
   sales(skip: Int, take: Int): [Sale!]!
   status: POSSessionStatus!
   updatedAt: DateTime!
-}
-
-input POSSessionCreateInput {
-  cashierId: BigInt!
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  openedAt: DateTime
-  posId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-  status: POSSessionStatus
 }
 
 type POSSessionLine {
@@ -2042,95 +2266,11 @@ type POSSessionLine {
   publicId: String!
 }
 
-input POSSessionLineCreateInput {
-  """Monto físico declarado por el cajero"""
-  countedAmount: Decimal!
-
-  """USD y VES separados estrictamente (RN-20)"""
-  currencyId: BigInt!
-
-  """counted_amount - expected_amount"""
-  differenceAmount: Decimal!
-
-  """Monto cobrado según sistema"""
-  expectedAmount: Decimal!
-  paymentMethodId: BigInt!
-  posSessionId: BigInt!
-
-  """UUIDv7"""
-  publicId: String
-}
-
-input POSSessionLineUpdateInput {
-  countedAmount: Decimal
-  currencyId: BigInt
-  differenceAmount: Decimal
-  expectedAmount: Decimal
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSSessionLineWhereInput {
-  countedAmount: Decimal
-  createdAt: DateTime
-  currencyId: BigInt
-  differenceAmount: Decimal
-  expectedAmount: Decimal
-  id: BigInt
-  paymentMethodId: BigInt
-  posSessionId: BigInt
-  publicId: String
-}
-
 enum POSSessionStatus {
   CLOSED_MATCHED
   CLOSED_WITH_DIFFERENCE
   CLOSING_CONTROL
   OPEN
-}
-
-input POSSessionUpdateInput {
-  cashierId: BigInt
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  openedAt: DateTime
-  posId: BigInt
-  status: POSSessionStatus
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSSessionWhereInput {
-  cashierId: BigInt
-  closedAt: DateTime
-  differenceAuthorizationReason: String
-  differenceAuthorizedBy: BigInt
-  id: BigInt
-  openedAt: DateTime
-  posId: BigInt
-  publicId: String
-  status: POSSessionStatus
-  updatedAt: DateTime
-}
-
-input POSUpdateInput {
-  code: String
-  isActive: Boolean
-  name: String
-  warehouseId: BigInt
-}
-
-"""Equality filter; the given fields are combined with AND"""
-input POSWhereInput {
-  code: String
-  createdAt: DateTime
-  id: BigInt
-  isActive: Boolean
-  name: String
-  publicId: String
-  updatedAt: DateTime
-  warehouseId: BigInt
 }
 
 """customers (1) and suppliers (2)"""
@@ -2192,7 +2332,9 @@ input PartnerCreateInput {
   acceptsMarketingContact: Boolean
   address: String
 
-  """Customers only, USD with 2 decimals; needs partners.credit.update"""
+  """
+  Customers only, USD with 2 decimals; needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)
+  """
   creditLimitUsd: String
 
   """Customers only: PARTICULAR, WORKSHOP_MECHANIC or FLEET"""
@@ -2204,7 +2346,9 @@ input PartnerCreateInput {
   """CUSTOMER, SUPPLIER or BOTH"""
   partnerType: String
 
-  """Needs partners.credit.update"""
+  """
+  Needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)
+  """
   paymentTermId: BigInt
   phone: String
 
@@ -2244,7 +2388,9 @@ input PartnerUpdateInput {
   acceptsMarketingContact: Boolean
   address: String
 
-  """Customers only, USD with 2 decimals; needs partners.credit.update"""
+  """
+  Customers only, USD with 2 decimals; needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)
+  """
   creditLimitUsd: String
 
   """Customers only: PARTICULAR, WORKSHOP_MECHANIC or FLEET"""
@@ -2256,7 +2402,9 @@ input PartnerUpdateInput {
   """CUSTOMER, SUPPLIER or BOTH"""
   partnerType: String
 
-  """Needs partners.credit.update"""
+  """
+  Needs partners.credit.update. On update a customer keeps it: change it with setCustomerCredit (VAL-001 otherwise)
+  """
   paymentTermId: BigInt
   phone: String
 
@@ -2277,6 +2425,11 @@ input PartnerUpdateInput {
 
 type Payment {
   """
+  Fields whose final value differs from what the AI read on the receipt: amountOriginal, paymentDate, referenceNumber (AF-04 RF-05). Staff only
+  """
+  aiDiscrepancies: [String!]
+
+  """
   Monto, fecha y referencia leídos por el asistente, con su certeza (RF-12.3)
   """
   aiExtraction: JSON
@@ -2294,6 +2447,11 @@ type Payment {
 
   """Descripción reportada por el cliente (RF-07.3)"""
   description: String
+
+  """
+  Another non-rejected payment of the same method has this reference: a warning for the verifier, not a rejection (AF-02 RF-05). Staff only
+  """
+  duplicateReference: Boolean
 
   """Tasa oficial de la fecha del pago (AF-03)"""
   exchangeRateVes: Decimal!
@@ -2491,6 +2649,18 @@ input PaymentTermWhereInput {
   updatedAt: DateTime
 }
 
+"""Filters for staff listing of payments (AF-02)"""
+input PaymentsFilterInput {
+  partnerId: BigInt
+  status: PaymentStatus
+}
+
+"""Inclusive date range for administrative period reports (AF-06)"""
+input PeriodInput {
+  from: DateTime!
+  to: DateTime!
+}
+
 type Permission {
   """Ej: purchase.approve, stock.adjust, credit.override"""
   code: String!
@@ -2551,6 +2721,19 @@ input PlaceOrderInput {
   Quotation in force to turn into the order, with its prices and rate. Leave lines empty
   """
   quotePublicId: String
+}
+
+"""Filters of posSessions; the given fields combine with AND"""
+input PosSessionFilter {
+  cashierId: BigInt
+  openedFrom: DateTime
+  openedTo: DateTime
+
+  """POS.publicId"""
+  posPublicId: String
+
+  """OPEN, CLOSING_CONTROL, CLOSED_MATCHED or CLOSED_WITH_DIFFERENCE"""
+  status: String
 }
 
 """
@@ -3515,6 +3698,34 @@ type PurchaseReceipt {
   picking: StockPicking!
 }
 
+type PurchaseReportItem {
+  """
+  Value received in the period (done qty x line unit value) in the purchase currency (VES at the frozen purchase rate); only with pricing.cost.read
+  """
+  amount: Decimal
+  createdAt: DateTime!
+
+  """Currency the purchase was agreed in"""
+  currencyCode: String!
+  orderNumber: String!
+
+  """
+  USD total of the whole purchase order, received or not (reference only, never summed); only with pricing.cost.read
+  """
+  orderTotalUsd: Decimal
+  publicId: String!
+
+  """Last receipt of the purchase completed in the period"""
+  receivedAt: DateTime!
+  status: PurchaseStatus!
+  supplierName: String!
+
+  """
+  USD value of the goods received in the period; only with pricing.cost.read
+  """
+  totalUsd: Decimal
+}
+
 enum PurchaseStatus {
   APPROVED
   CANCELLED
@@ -3523,6 +3734,14 @@ enum PurchaseStatus {
   PENDING_APPROVAL
   RECEIVED
   REJECTED
+}
+
+"""Received purchases of one supplier in one currency (AF-06 RF-03)"""
+type PurchaseSupplierTotal {
+  amount: Decimal!
+  count: Int!
+  currencyCode: String!
+  supplierName: String!
 }
 
 """
@@ -3540,6 +3759,26 @@ type PurchasedProduct {
   """Orders that included it"""
   timesPurchased: Int!
   totalQty: Decimal!
+}
+
+"""
+Purchases received in the period: those with an INCOMING_PURCHASE receipt completed in it. Amounts are the value received in the period only, so a purchase received over several periods is counted once per receipt (AF-06)
+"""
+type PurchasesReport {
+  """Totals by supplier and currency. Only with pricing.cost.read"""
+  bySupplier: [PurchaseSupplierTotal!]!
+  details: [PurchaseReportItem!]!
+  totalCount: Int!
+
+  """
+  Value received in the period, in the currency each purchase was agreed in (USD purchases in USD, VES purchases in VES at their frozen rate); never added across currencies. Only with pricing.cost.read
+  """
+  totals: [CurrencyTotal!]!
+
+  """
+  USD equivalent of the value received in the period (a single USD entry). Only with pricing.cost.read
+  """
+  usdEquivalentTotals: [CurrencyTotal!]!
 }
 
 type Query {
@@ -3608,6 +3847,22 @@ type Query {
     where: CarWhereInput
   ): [Car!]!
   carsCount(where: CarWhereInput): Int!
+
+  """
+  Returns the cash closing report per currency and payment method with authorization details (AF-05)
+  """
+  cashClosingReport(posSessionPublicId: String!): CashClosingReport!
+
+  """
+  Closed POS sessions in the period with expected, counted, and difference totals separated by currency (AF-06)
+  """
+  cashReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): CashReport!
   categoryUnitMeasure(id: BigInt!): CategoryUnitMeasure
   categoryUnitMeasures(
     skip: Int
@@ -3629,6 +3884,11 @@ type Query {
 
   """Every control query run of the source, newest first"""
   controlQueryRuns(technicalSourceId: BigInt!): [ControlQueryRun!]!
+
+  """
+  Returns the customer credit limit, current balance, available credit, and active payment term (AF-01)
+  """
+  creditStatus(partnerPublicId: String!): CustomerCreditStatus!
   currencies(
     skip: Int
 
@@ -3701,6 +3961,16 @@ type Query {
   me: Me!
 
   """
+  Confirmed credit orders of the signed-in customer with open balance and due date (AF-02)
+  """
+  myCreditAccount(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [CreditOrder!]!
+
+  """
   Current marketing contact consent status of the signed-in user (SC-03).
   """
   myMarketingConsent: MarketingConsentStatus!
@@ -3713,6 +3983,11 @@ type Query {
     take: Int
     unreadOnly: Boolean
   ): [NotificationLog!]!
+
+  """
+  The signed-in cashier's running session (OPEN or CLOSING_CONTROL), or null (AF-05)
+  """
+  myOpenPosSession: POSSession
 
   """
   One of the signed-in customer's orders with its status timeline. Someone else's answers NOT_FOUND
@@ -3737,6 +4012,16 @@ type Query {
 
   """The partner record of the signed-in user"""
   myPartner: Partner
+
+  """
+  Payments of the signed-in customer with status and rejection reason if rejected (AF-02)
+  """
+  myPayments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
 
   """Effective permissions of the signed-in user with wildcards expanded"""
   myPermissions: [String!]!
@@ -3765,6 +4050,11 @@ type Query {
     """Maximum 500; default 50"""
     take: Int
   ): [Sale!]!
+
+  """
+  Returns the customer own FC receipt (Invoice) for a sale; someone else's sale answers NOT_FOUND (AF-06)
+  """
+  myReceipt(salePublicId: String!): Invoice!
 
   """
   Parts that fit one of the customer's saved vehicles. Someone else's vehicle answers NOT_FOUND
@@ -3863,38 +4153,48 @@ type Query {
   ): [PaymentTerm!]!
   paymentTermsCount(where: PaymentTermWhereInput): Int!
 
+  """Staff listing of payments (requires payments.payment.read, AF-02)"""
+  payments(
+    filter: PaymentsFilterInput
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
+
+  """Queue of REPORTED payments waiting for finance verification (AF-03)"""
+  pendingPayments(
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): [Payment!]!
+
   """Orders waiting for approval, newest first"""
   pendingPurchaseOrders(skip: Int, take: Int): [Purchase!]!
 
   """Lists permissions ordered by module and code. Requires rbac.manage"""
   permissions(module: String): [Permission!]!
-  pos(id: BigInt!): POS
-  posSession(id: BigInt!): POSSession
-  posSessionLine(id: BigInt!): POSSessionLine
-  posSessionLines(
-    skip: Int
 
-    """Maximum 500; default 50"""
-    take: Int
-    where: POSSessionLineWhereInput
-  ): [POSSessionLine!]!
-  posSessionLinesCount(where: POSSessionLineWhereInput): Int!
+  """
+  POS sessions, newest first, with filters (AF-05). Without cashclosing.report.read (a cashier) only the caller's own sessions are listed
+  """
   posSessions(
+    filter: PosSessionFilter
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: POSSessionWhereInput
   ): [POSSession!]!
-  posSessionsCount(where: POSSessionWhereInput): Int!
-  poses(
+
+  """POS terminals (tills), by code; filter by isActive (AF-05)"""
+  posTerminals(
+    isActive: Boolean
     skip: Int
 
     """Maximum 500; default 50"""
     take: Int
-    where: POSWhereInput
   ): [POS!]!
-  posesCount(where: POSWhereInput): Int!
   priceList(id: BigInt!): PriceList
   priceListRule(id: BigInt!): PriceListRule
 
@@ -3998,6 +4298,17 @@ type Query {
   """What is still to be received on a purchase order"""
   purchaseReceiptPreview(purchasePublicId: ID!): [ReceiptPreviewLine!]!
 
+  """
+  Received/partially received purchases in the period with per-currency totals and paginated details (AF-06)
+  """
+  purchasesReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): PurchasesReport!
+
   """A quotation (or the order it became). Someone else's answers NOT_FOUND"""
   quote(publicId: String!): Sale!
 
@@ -4065,6 +4376,17 @@ type Query {
     take: Int
   ): [Sale!]!
 
+  """
+  Confirmed sales in the period separated by currency using frozen operation rates, with cancelled sales kept separate (AF-06)
+  """
+  salesReport(
+    period: PeriodInput!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): SalesReport!
+
   """Searches by OEM or alternate code; ignores hyphens and spaces"""
   searchByCode(code: String): ProductSearchResult!
 
@@ -4084,6 +4406,17 @@ type Query {
 
   """Stock documents, newest first"""
   stockPickings(skip: Int, status: PickingStatus, take: Int, type: PickingType): [StockPicking!]!
+
+  """
+  Inventory status as of a date with per-product quantities and optional cost valuation (requires pricing.cost.read, AF-06)
+  """
+  stockReport(
+    asOf: DateTime!
+    skip: Int
+
+    """Maximum 500; default 50"""
+    take: Int
+  ): StockReport!
 
   """
   Lists supervised practices. Workers see only their own; supervisors/GERENTE see all (TH-02).
@@ -4295,6 +4628,13 @@ type ReceiptDifference {
   shortageQty: Decimal!
 }
 
+"""Per-field AI extraction confidence score in [0, 1] (AF-04)"""
+type ReceiptFieldConfidence {
+  amount: Float
+  date: Float
+  reference: Float
+}
+
 input ReceiptLineInput {
   """
   AVAILABLE (default for purchases) adds to sellable stock; DAMAGED and IN_CUSTODY (default for returns) do not
@@ -4320,6 +4660,20 @@ type ReceiptPreviewLine {
   productId: BigInt!
   purchaseLineId: BigInt!
   receivedQty: Decimal!
+}
+
+"""
+Editable values suggested by AI receipt extraction; never changes status or balances (AF-04)
+"""
+type ReceiptSuggestion {
+  amount: String
+  confidence: ReceiptFieldConfidence
+  date: String
+
+  """Localized fallback notice when readable is false"""
+  message: String
+  readable: Boolean!
+  reference: String
 }
 
 """Receipt against an APPROVED or PARTIALLY_RECEIVED purchase order"""
@@ -4462,6 +4816,45 @@ input RejectInventoryAdjustmentInput {
 
   """Why it is rejected (required); stock does not change"""
   reason: String
+}
+
+"""
+Rejects a REPORTED payment with a mandatory reason; balances remain unchanged (AF-03)
+"""
+input RejectPaymentInput {
+  paymentPublicId: String
+
+  """Mandatory rejection reason shown to the customer and audited (RF-05)"""
+  reason: String
+}
+
+"""
+Customer-reported payment against an open credit order; created in REPORTED status without changing balances (AF-02)
+"""
+input ReportCreditPaymentInput {
+  """Amount in the payment method currency, > 0, up to 2 decimals"""
+  amountOriginal: String
+
+  """Mandatory payment description reported by customer (RF-07.3)"""
+  description: String
+
+  """
+  Date/time of the payment (used to resolve official rate via RateService.at)
+  """
+  paymentDate: DateTime
+
+  """Active PaymentMethod.code (e.g. ZELLE, PAGO_MOVIL, CASH_USD)"""
+  paymentMethodCode: String
+
+  """Client-generated UUIDv7 idempotency key"""
+  publicId: String
+
+  """Optional receipt image URL (http or https)"""
+  receiptImageUrl: String
+
+  """Required when paymentMethod.requiresReference is true (RN-06)"""
+  referenceNumber: String
+  salePublicId: String
 }
 
 """
@@ -4773,16 +5166,58 @@ type SaleLine {
   warrantyClaims(skip: Int, take: Int): [WarrantyClaim!]!
 }
 
+type SaleReportItem {
+  cancelledAt: DateTime
+  channel: SalesChannel!
+  confirmedAt: DateTime
+  creditNoteCount: Int!
+
+  """Frozen exchange rate from the operation itself (RF-04)"""
+  exchangeRateVes: Decimal!
+  orderNumber: String!
+  publicId: String!
+  status: SaleStatus!
+  totalUsd: Decimal!
+  totalVes: Decimal!
+}
+
 enum SaleStatus {
   CANCELLED
   CONFIRMED
   QUOTATION
 }
 
+"""Sales of one channel and status in one currency (AF-06 RF-03)"""
+type SalesBreakdownItem {
+  """Sum of the frozen totals of the operations (totalUsd or totalVes)"""
+  amount: Decimal!
+  channel: SalesChannel!
+  count: Int!
+  currencyCode: String!
+  status: SaleStatus!
+}
+
 enum SalesChannel {
   COUNTER
   MOBILE
   WEB
+}
+
+type SalesReport {
+  """
+  Confirmed and cancelled sales of the period by channel, status and currency (never added across currencies)
+  """
+  breakdown: [SalesBreakdownItem!]!
+
+  """
+  Totals of CANCELLED sales in the period, kept separate from confirmed totals (RF-03)
+  """
+  cancelledTotals: [CurrencyTotal!]!
+  details: [SaleReportItem!]!
+  totalCount: Int!
+
+  """Totals of CONFIRMED sales in the period, separated by currency"""
+  totals: [CurrencyTotal!]!
 }
 
 """Registers a new vehicle for the signed-in customer (SC-04 RF-02)"""
@@ -4807,6 +5242,23 @@ input SaveMyCarInput {
 type SearchMessage {
   code: String!
   text: String!
+}
+
+"""
+Assigns or updates a customer credit limit and payment term with audit reason (AF-01)
+"""
+input SetCustomerCreditInput {
+  """Non-negative USD amount (0 = no credit), up to 2 decimals"""
+  creditLimitUsd: String
+  partnerPublicId: String
+
+  """
+  Public UUID of the active PaymentTerm to assign; omit to keep current or null to clear
+  """
+  paymentTermPublicId: String
+
+  """Mandatory reason recorded in AuditLog (RN-18)"""
+  reason: String
 }
 
 input SetUserActiveInput {
@@ -5095,6 +5547,38 @@ type StockQuant {
   qtyOnHand: Decimal!
   qtyReserved: Decimal!
   updatedAt: DateTime!
+}
+
+"""
+Stock as of a date: current quantities minus the stock moves completed after it; reserved units as of the date come from the reservations active then. Valued at the current product cost (Product.costUsd, weighted average; the model keeps no cost history) (AF-06)
+"""
+type StockReport {
+  asOf: DateTime!
+  details: [StockReportItem!]!
+  totalCount: Int!
+
+  """
+  USD valuation of the available units as of the date at the current cost (only with pricing.cost.read)
+  """
+  totals: [CurrencyTotal!]!
+}
+
+type StockReportItem {
+  internalSku: String!
+  name: String!
+  productPublicId: String!
+  qtyAvailable: Decimal!
+  qtyDamaged: Decimal!
+  qtyInCustody: Decimal!
+  qtyReserved: Decimal!
+
+  """Populated only when caller has pricing.cost.read (RN-19)"""
+  unitCostUsd: Decimal
+
+  """
+  qtyAvailable * unitCostUsd; populated only with pricing.cost.read (RN-19)
+  """
+  valuationUsd: Decimal
 }
 
 type StockReservation {
@@ -5505,6 +5989,16 @@ input UpdateMyCarInput {
   vin: String
 }
 
+"""Only the fields sent change (AF-05)"""
+input UpdatePosInput {
+  """Deactivating is refused while the POS has a running session"""
+  isActive: Boolean
+  name: String
+
+  """Refused while the POS has a running session"""
+  warehouseId: BigInt
+}
+
 input UpdatePromotionInput {
   description: String
 
@@ -5735,6 +6229,21 @@ input VehicleSearchInput {
 }
 
 union VehicleSearchResult = ProductSearchResult | VariantRequired
+
+"""
+Verifies a REPORTED payment and applies its USD equivalent to a confirmed credit order (AF-03)
+"""
+input VerifyPaymentInput {
+  paymentPublicId: String
+
+  """Optional verification note recorded in AuditLog (RN-18)"""
+  reason: String
+
+  """
+  Public UUID of the credit Sale to apply the payment to (optional if a PaymentPartial already links the payment)
+  """
+  salePublicId: String
+}
 
 type Warehouse {
   address: String

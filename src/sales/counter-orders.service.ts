@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { t } from '@nestjs/i18n';
 import { GraphQLError } from 'graphql';
 import {
@@ -10,6 +10,12 @@ import { conflictError, notFoundError, page } from '../common/errors.js';
 import { idempotent } from '../common/idempotency.js';
 import { TransactionService, type Tx } from '../common/transaction.js';
 import { validationError } from '../common/validation-error.js';
+import {
+  CreditOverrideRejectedError,
+  CreditService,
+  type CreditApproval,
+} from '../credit/credit.service.js';
+import type { CreditOverrideInput } from '../credit/credit.types.js';
 import {
   Prisma,
   type Invoice,
@@ -49,6 +55,12 @@ export interface CounterOrderInput {
   lines?: QuoteLineInput[] | null;
 }
 
+export interface ConfirmCounterOrderOptions {
+  isCredit?: boolean | null;
+  creditOverride?: CreditOverrideInput | null;
+  canOverrideCredit?: boolean;
+}
+
 const STATUSES = ['QUOTATION', 'CONFIRMED', 'CANCELLED'] as const;
 const CONFIRM_TIMEOUT_MS = 30_000;
 
@@ -71,6 +83,7 @@ export class CounterOrdersService {
     private readonly rates: RateService,
     private readonly transactions: TransactionService,
     @Inject(AUDIT_RECORDER) private readonly audit: AuditRecorder,
+    @Optional() private readonly credit?: CreditService,
   ) {}
 
   list(
@@ -259,19 +272,32 @@ export class CounterOrdersService {
    * issued, all in one transaction. A line without enough stock answers CONFLICT on lines.<i>.qty
    * and nothing changes. Confirming again returns the order.
    */
-  async confirm(publicId: string, actor: AuditActor): Promise<Sale> {
+  async confirm(
+    publicId: string,
+    actor: AuditActor,
+    options?: ConfirmCounterOrderOptions,
+  ): Promise<Sale> {
     const found = await this.find(publicId);
-    return this.transactions.run(
-      (tx) => this.confirmLocked(tx, found.id, actor),
-      // Stock-out, receipt and audit in one go; a concurrent confirmation waits for the lock.
-      { timeoutMs: CONFIRM_TIMEOUT_MS },
-    );
+    try {
+      return await this.transactions.run(
+        (tx) => this.confirmLocked(tx, found.id, actor, options),
+        // Stock-out, receipt, credit check and audit in one go; a concurrent confirmation waits for the lock.
+        { timeoutMs: CONFIRM_TIMEOUT_MS },
+      );
+    } catch (error) {
+      if (error instanceof CreditOverrideRejectedError && this.credit) {
+        await this.credit.recordCreditRejection(actor, error);
+        throw error.gqlError;
+      }
+      throw error;
+    }
   }
 
   private async confirmLocked(
     tx: Tx,
     id: bigint,
     actor: AuditActor,
+    options?: ConfirmCounterOrderOptions,
   ): Promise<Sale> {
     await this.repo.lock(tx, id);
     const order = (await this.repo.findById(tx, id))!;
@@ -279,18 +305,49 @@ export class CounterOrdersService {
     if (order.status !== 'QUOTATION')
       throw conflictError('status', t('errors.sales.notDraft'));
     const session = await this.openSession(order.posSessionId!, tx);
+    const now = new Date();
+    const isCredit = Boolean(options?.isCredit || options?.creditOverride);
+
+    let creditApproval: CreditApproval | null = null;
     const balance = paymentBalance(
       order.totalUsd.toString(),
       await this.repo.appliedUsd(tx, order.id),
     );
-    if (!balance.exact) throw mismatch(balance);
+    const paidUsd = balance.paid.toFixed(2);
 
-    const now = new Date();
+    if (isCredit) {
+      if (!this.credit) {
+        throw new GraphQLError('CreditService is not configured', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+      // Only what was not paid at the till is financed: it is the amount checked against the
+      // limit, the order's balanceDueUsd and what the customer's balance grows by. A sale already
+      // paid in full has nothing to finance.
+      const financed = balance.total.minus(balance.paid);
+      if (financed.lte(0)) throw validationError('isCredit', 'INVALID');
+      creditApproval = await this.credit.assertWithinLimit(
+        order.customerId,
+        financed,
+        tx,
+        {
+          actor,
+          salePublicId: order.publicId,
+          asOf: now,
+          canOverride: Boolean(options?.canOverrideCredit),
+          override: options?.creditOverride ?? null,
+        },
+      );
+    } else if (!balance.exact) {
+      throw mismatch(balance);
+    }
+
     await this.issueStock(tx, order, session, actor);
     if (
       !(await this.repo.confirm(tx, order.id, {
         confirmedAt: now,
         deliveredBy: actor.userId,
+        credit: creditApproval,
       }))
     )
       throw conflictError('status', t('errors.sales.notDraft'));
@@ -322,9 +379,18 @@ export class CounterOrdersService {
           status: 'CONFIRMED',
           fulfillmentStatus: 'DELIVERED',
           invoice: invoice.documentNumber,
-          totalUsd: balance.total.toFixed(2),
-          paidUsd: balance.paid.toFixed(2),
+          totalUsd: new Prisma.Decimal(order.totalUsd).toFixed(2),
+          paidUsd,
+          isCreditSale: isCredit,
+          ...(creditApproval
+            ? {
+                dueDate: creditApproval.dueDate.toISOString().slice(0, 10),
+                balanceDueUsd: creditApproval.balanceDueUsd,
+                creditOverrideReason: creditApproval.creditOverrideReason,
+              }
+            : {}),
         },
+        reason: creditApproval?.creditOverrideReason ?? undefined,
       },
       tx,
     );

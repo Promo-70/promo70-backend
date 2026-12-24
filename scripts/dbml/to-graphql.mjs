@@ -24,6 +24,7 @@ const MODULE_OWNED = new Set([
   'ImportBatch', // src/imports (validated, approved and imported only through PL-19)
   'Partner', // src/partners (validated and audited, GC-04)
   'Sale', 'SaleLine', 'Payment', 'PaymentPartial', 'Invoice', 'InvoiceLine', // src/sales and src/orders (quotes, orders, counter sales and payments only through their services, GC-03)
+  'POS', 'POSSession', 'POSSessionLine', // src/cash-closing (cash closing with currency separation and difference authorization, AF-05)
   'StockReservation', // src/orders (reserved, released and consumed only through ReservationsService, GC-05)
   'StockPicking', 'StockMove', 'StockMoveLine', 'StockQuant', 'StockLayer', // src/inventory (stock only through InventoryService)
   'StockInventoryCount', 'StockInventoryCountLine', // src/inventory (counts and approved adjustments only through CountingService, SE-08)

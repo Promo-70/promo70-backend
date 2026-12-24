@@ -2,7 +2,10 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthUser } from '../auth/auth.repository.js';
 import { auditActor } from '../common/audit.js';
+import { CreditOverrideInput } from '../credit/credit.types.js';
 import { Invoice, Payment, Sale } from '../graphql/generated/models.js';
+import { RbacService } from '../rbac/rbac.service.js';
+import { hasAnyPermission } from '../rbac/wildcards.js';
 import { CounterOrdersService } from './counter-orders.service.js';
 import {
   CreateCounterOrderInput,
@@ -25,7 +28,10 @@ type GqlContext = Parameters<typeof auditActor>[1];
  */
 @Resolver(() => Sale)
 export class CounterOrdersResolver {
-  constructor(private readonly service: CounterOrdersService) {}
+  constructor(
+    private readonly service: CounterOrdersService,
+    private readonly rbac: RbacService,
+  ) {}
 
   @Query(() => [Sale], {
     description:
@@ -96,13 +102,32 @@ export class CounterOrdersResolver {
 
   @Mutation(() => Sale, {
     description:
-      'Confirms a counter order whose payments match its total: one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order',
+      'Confirms a counter order (paid in full, or on credit when isCredit = true with optional creditOverride): one stock-out from the POS warehouse and the FC receipt. Repeating it returns the order',
   })
-  confirmCounterOrder(
+  async confirmCounterOrder(
     @Args('publicId', { type: () => String }) publicId: string,
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
+    @Args('isCredit', { type: () => Boolean, nullable: true })
+    isCredit?: boolean | null,
+    @Args('creditOverride', {
+      type: () => CreditOverrideInput,
+      nullable: true,
+    })
+    creditOverride?: CreditOverrideInput | null,
   ) {
-    return this.service.confirm(publicId, auditActor(user, ctx));
+    let canOverrideCredit = false;
+    if (creditOverride) {
+      const granted = await this.rbac.getPermissionsForContext(
+        ctx as object,
+        user,
+      );
+      canOverrideCredit = hasAnyPermission(granted, ['credit.limit.override']);
+    }
+    return this.service.confirm(publicId, auditActor(user, ctx), {
+      isCredit,
+      creditOverride,
+      canOverrideCredit,
+    });
   }
 }

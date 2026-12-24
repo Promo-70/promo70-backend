@@ -1,0 +1,64 @@
+meta {
+  name: 02 Confirm closing
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ConfirmCashClosing($input: ConfirmCashClosingInput!) {
+    confirmCashClosing(input: $input) {
+      posSessionPublicId
+      posCode
+      status
+      closedAt
+      differenceAuthorizedBy
+      differenceAuthorizationReason
+      lines {
+        paymentMethodCode
+        currencyCode
+        expectedAmount
+        countedAmount
+        differenceAmount
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "posSessionPublicId": "00000000-0000-0000-0000-000000000000",
+      "lines": [
+        {
+          "paymentMethodCode": "CASH_USD",
+          "currencyCode": "USD",
+          "countedAmount": "100.00"
+        },
+        {
+          "paymentMethodCode": "PAGO_MOVIL",
+          "currencyCode": "VES",
+          "countedAmount": "2500.00"
+        }
+      ],
+      "authorization": null
+    }
+  }
+}
+
+docs {
+  # confirmCashClosing
+
+  Declares the counted amounts. Differences over the tolerance of their currency need `authorization { reason }`
+  from another user with `cashclosing.difference.authorize`. Only the session cashier, or a user with
+  `cashclosing.difference.authorize`, can confirm (FORBIDDEN otherwise).
+}
