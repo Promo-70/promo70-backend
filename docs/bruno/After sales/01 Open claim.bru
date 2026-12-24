@@ -1,0 +1,44 @@
+meta {
+  name: 01 Open claim
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation OpenWarrantyClaim($input: OpenWarrantyClaimInput!) {
+    openWarrantyClaim(input: $input) {
+      publicId
+      claimNumber
+      status
+      statusLabel
+      claimedQty
+      customerDeclaredReason
+      evidenceUrls
+      createdAt
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "publicId": "0195a000-0000-7000-8000-000000000f10",
+      "saleLinePublicId": "00000000-0000-0000-0000-000000000000",
+      "claimedQty": "1",
+      "reason": "Repuesto presenta falla al instalar",
+      "evidenceUrls": [
+        "https://cdn.example.test/evidencia-1.jpg"
+      ]
+    }
+  }
+}

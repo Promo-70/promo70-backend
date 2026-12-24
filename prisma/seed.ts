@@ -995,6 +995,48 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     module: 'reports',
     description: 'Acceso total al módulo de reportes administrativos',
   },
+  // After-sales / warranty claims (SC-01, SC-02)
+  {
+    code: 'aftersales.claim.create',
+    module: 'aftersales',
+    description: 'Abrir expedientes de garantía o devolución en nombre de clientes',
+  },
+  {
+    code: 'aftersales.claim.read',
+    module: 'aftersales',
+    description: 'Consultar todos los expedientes de garantía y postventa',
+  },
+  {
+    code: 'aftersales.claim.receive',
+    module: 'aftersales',
+    description: 'Recibir piezas en custodia por reclamo de garantía o devolución',
+  },
+  {
+    code: 'aftersales.claim.evaluate',
+    module: 'aftersales',
+    description: 'Registrar la causa técnica comprobada de un expediente de postventa',
+  },
+  {
+    code: 'aftersales.claim.resolve',
+    module: 'aftersales',
+    description: 'Aprobar o rechazar expedientes de postventa y emitir notas de crédito',
+  },
+  {
+    code: 'aftersales.*',
+    module: 'aftersales',
+    description: 'Acceso total al módulo de postventa y garantías',
+  },
+  // Customer profile & vehicles (SC-04)
+  {
+    code: 'customers.profile.read',
+    module: 'customers',
+    description: 'Consultar la ficha consolidada, vehículos e historial de clientes',
+  },
+  {
+    code: 'customers.*',
+    module: 'customers',
+    description: 'Acceso total al módulo de ficha de clientes',
+  },
 ];
 
 const BASE_ROLES: ReadonlyArray<{
@@ -1051,6 +1093,10 @@ const BASE_ROLES: ReadonlyArray<{
       'cashclosing.*',
       // Reports (AF-06)
       'reports.*',
+      // After-sales (SC-01, SC-02)
+      'aftersales.*',
+      // Customer profiles (SC-04)
+      'customers.*',
       // Procedures & training (TH-01 / TH-02)
       'procedures.document.read',
       'procedures.document.manage',
@@ -1091,8 +1137,9 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.saleLine.update,
       P.sales.saleLine.delete,
       'promotions.promotion.read',
-      P.warranty.warrantyClaim.read,
-      P.warranty.warrantyClaim.create,
+      'aftersales.claim.read',
+      'aftersales.claim.create',
+      'customers.profile.read',
       P.assistant.assistantQuery.read,
       P.assistant.assistantQuery.create,
       P.finance.currency.read,
@@ -1145,6 +1192,7 @@ const BASE_ROLES: ReadonlyArray<{
       P.sales.sale.read,
       P.sales.saleLine.read,
       P.partners.partner.read,
+      'customers.profile.read',
       P.finance.currency.read,
       P.finance.rate.read,
       P.finance.paymentMethod.read,
@@ -1186,6 +1234,9 @@ const BASE_ROLES: ReadonlyArray<{
       'orders.order.read',
       P.sales.sale.read,
       P.sales.saleLine.read,
+      // After-sales custody receipt (SC-02)
+      'aftersales.claim.read',
+      'aftersales.claim.receive',
       // Offline sync queue (PL-01)
       'sync.operation.submit',
       'procedures.document.read',

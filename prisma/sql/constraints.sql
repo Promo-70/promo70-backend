@@ -22,7 +22,7 @@ ALTER TABLE "StockQuant" ADD CONSTRAINT "quant_cantidades" CHECK (qty_on_hand >=
 ALTER TABLE "StockReservation" ADD CONSTRAINT "reserva_qty" CHECK (qty > 0);
 ALTER TABLE "StockReservation" ADD CONSTRAINT "reserva_estado" CHECK ((status = 'CONSUMED') = (consumed_move_id IS NOT NULL) AND ((status = 'RELEASED') = (release_reason IS NOT NULL)));
 CREATE UNIQUE INDEX "picking_salida_unica" ON "StockPicking" ("sale_id") WHERE "picking_type" = 'OUTGOING_SALE' AND "status" <> 'CANCELLED';
-ALTER TABLE "StockPicking" ADD CONSTRAINT "picking_documento_origen" CHECK ((picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL));
+ALTER TABLE "StockPicking" ADD CONSTRAINT "picking_documento_origen" CHECK ((picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL) AND (picking_type <> 'OUTGOING_WARRANTY' OR warranty_claim_id IS NOT NULL));
 ALTER TABLE "StockMove" ADD CONSTRAINT "move_qty" CHECK (expected_qty >= 0 AND done_qty >= 0);
 ALTER TABLE "StockMove" ADD CONSTRAINT "move_una_linea" CHECK (NOT (purchase_line_id IS NOT NULL AND sale_line_id IS NOT NULL));
 ALTER TABLE "StockInventoryCount" ADD CONSTRAINT "conteo_aprobado" CHECK (status <> 'APPROVED' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL));

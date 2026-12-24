@@ -7,6 +7,7 @@ import {
 } from '../../generated/prisma/client.js';
 import type {
   ClaimForReceipt,
+  ClaimReturnLine,
   InventoryRepository,
   LockedQuant,
   NewPicking,
@@ -138,7 +139,10 @@ export class FakeInventoryRepository implements InventoryRepository {
     const claim = this.claims.find((c) => c.publicId === publicId);
     if (!claim) return Promise.resolve(null);
     const returned = this.pickings
-      .filter((p) => p.warrantyClaimId === claim.id)
+      .filter(
+        (p) =>
+          p.warrantyClaimId === claim.id && p.pickingType === 'INCOMING_RETURN',
+      )
       .flatMap((p) => p.moves)
       .reduce((sum, m) => sum.plus(m.doneQty), new Prisma.Decimal(0));
     return Promise.resolve({ ...claim, returnedQty: returned.toString() });
@@ -146,6 +150,61 @@ export class FakeInventoryRepository implements InventoryRepository {
 
   lockClaim() {
     return Promise.resolve();
+  }
+
+  setClaimStatus(_tx: Tx, id: bigint, from: string, to: string) {
+    const claim = this.claims.find((c) => c.id === id);
+    if (!claim || claim.status !== from) return Promise.resolve(false);
+    claim.status = to;
+    return Promise.resolve(true);
+  }
+
+  claimReturnLines(_tx: Tx, claimId: bigint): Promise<ClaimReturnLine[]> {
+    const sums = new Map<string, ClaimReturnLine>();
+    for (const picking of this.pickings.filter(
+      (p) =>
+        p.warrantyClaimId === claimId && p.pickingType === 'INCOMING_RETURN',
+    ))
+      for (const move of picking.moves)
+        for (const line of move.lines) {
+          const key = `${move.productId}|${line.destLocationId}|${line.lotId ?? ''}|${line.condition}`;
+          const before = sums.get(key);
+          sums.set(key, {
+            productId: move.productId,
+            locationId: line.destLocationId,
+            warehouseId: this.locations.find(
+              (l) => l.id === line.destLocationId,
+            )!.warehouseId,
+            lotId: line.lotId,
+            condition: line.condition,
+            qty: new Prisma.Decimal(before?.qty ?? 0).plus(line.qty).toString(),
+          });
+        }
+    return Promise.resolve([...sums.values()]);
+  }
+
+  damagedLocation(_tx: Tx, warehouseId: bigint) {
+    return Promise.resolve(
+      this.locations.find(
+        (l) =>
+          l.warehouseId === warehouseId &&
+          l.locationType === 'DAMAGED' &&
+          l.isActive,
+      )?.id ?? null,
+    );
+  }
+
+  /** Product.costUsd per product, for exits. */
+  costs = new Map<bigint, string>();
+
+  productCosts(_tx: Tx, ids: bigint[]) {
+    return Promise.resolve(
+      new Map(
+        ids.flatMap((id) =>
+          this.costs.has(id) ? [[id, this.costs.get(id)!] as const] : [],
+        ),
+      ),
+    );
   }
 
   findLocations(_tx: Tx, ids: bigint[]) {
@@ -369,6 +428,17 @@ export class FakeInventoryRepository implements InventoryRepository {
     quant.qtyReserved = new Prisma.Decimal(quant.qtyReserved)
       .minus(row.qty)
       .toString();
+    quant.qtyOnHand = new Prisma.Decimal(quant.qtyOnHand)
+      .minus(row.qty)
+      .toString();
+    return Promise.resolve();
+  }
+
+  takeFree(_tx: Tx, row: { quantId: bigint; productId: bigint; qty: string }) {
+    const quant = this.sellable.find((q) => q.id === row.quantId)!;
+    const free = new Prisma.Decimal(quant.qtyOnHand).minus(quant.qtyReserved);
+    if (free.lt(row.qty))
+      return Promise.reject(new Error('INSUFFICIENT_STOCK'));
     quant.qtyOnHand = new Prisma.Decimal(quant.qtyOnHand)
       .minus(row.qty)
       .toString();

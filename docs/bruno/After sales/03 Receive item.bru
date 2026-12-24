@@ -1,0 +1,43 @@
+meta {
+  name: Receive warranty item
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  mutation ReceiveWarrantyItem($input: ReceiveWarrantyItemInput!) {
+    receiveWarrantyItem(input: $input) {
+      id
+      publicId
+      claimNumber
+      status
+      statusLabel
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "claimPublicId": "01950000-0000-7000-8000-000000000101",
+      "pickingPublicId": "01950000-0000-7000-8000-000000000201",
+      "destLocationId": "1",
+      "qty": "1"
+    }
+  }
+}
+
+docs {
+  Recibe las unidades del reclamo en custodia. `qty` es opcional (por defecto, todas las pendientes);
+  el reclamo pasa a IN_CUSTODY cuando se recibieron todas las unidades reclamadas.
+}

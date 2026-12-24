@@ -88,7 +88,9 @@
     "countStale": "El stock del producto {productId} cambió desde el conteo: repite el conteo antes de ajustar.",
     "adjustReserved": "El ajuste dejaría el producto {productId} con menos unidades que las reservadas en la ubicación.",
     "selfReview": "Quien hizo el conteo no puede aprobar ni rechazar su propio ajuste.",
-    "countNotPending": "El conteo no está pendiente de aprobación: está {status}."
+    "countNotPending": "El conteo no está pendiente de aprobación: está {status}.",
+    "noDamagedLocation": "El almacén donde está la pieza no tiene una ubicación activa de tipo dañados (DAMAGED) para darla de baja.",
+    "custodyMissing": "Las unidades recibidas por el expediente ya no están en la ubicación donde se recibieron: revisa el inventario de custodia."
   },
   "assistant": {
     "abstain": "No dispongo de información documentada suficiente para sugerir una pieza.",
@@ -167,7 +169,8 @@
     "sessionClosed": "La sesión de caja no está abierta.",
     "paymentMismatch": "Los pagos suman {paid} USD y el total es {total} USD: deben ser iguales.",
     "notCancellable": "La venta no se puede anular: está {status}. Una cotización se cancela con cancelQuote.",
-    "creditNoteInUse": "Ese identificador de nota de crédito ya pertenece a otra venta."
+    "creditNoteInUse": "Ese identificador de nota de crédito ya pertenece a otra venta.",
+    "openClaims": "La venta tiene expedientes de garantía abiertos: resuélvelos o recházalos antes de anularla."
   },
   "orders": {
     "insufficientStock": "No hay existencias suficientes para la línea {line}.",
@@ -216,5 +219,25 @@
   },
   "reports": {
     "invalidPeriod": "El período indicado no es válido: la fecha inicial debe ser menor o igual a la final y no superar el rango permitido."
+  },
+  "afterSales": {
+    "outOfCoverage": "La compra está fuera del plazo de cobertura ({days} días; venció el {deadline}).",
+    "qtyExceeded": "La cantidad reclamada supera el máximo disponible para esta línea ({available}).",
+    "saleNotClaimable": "Solo se pueden abrir expedientes sobre ventas confirmadas y no anuladas.",
+    "invalidTransition": "El expediente no puede pasar de {from} a {to}.",
+    "alreadyResolved": "El expediente ya fue cerrado y no admite cambios.",
+    "missingOriginalReceipt": "La venta original no tiene comprobante (FC) emitido para generar la nota de crédito.",
+    "notEvaluated": "El expediente no tiene causa técnica comprobada: evalúalo antes de resolverlo.",
+    "notInCustody": "Solo se puede evaluar un expediente en custodia (estado actual: {status}).",
+    "replacementStock": "No hay existencias disponibles suficientes en el almacén de la pieza para entregar el reemplazo.",
+    "missingReceiptLine": "El comprobante (FC) de la venta no tiene una línea del producto reclamado para generar la nota de crédito.",
+    "receiveQtyExceeded": "La cantidad a recibir supera lo pendiente por recibir del expediente ({pending})."
+  },
+  "customers": {
+    "plateTaken": "Ya tienes un vehículo activo registrado con esa placa.",
+    "profileForbidden": "No tienes permiso para consultar la ficha de este cliente."
+  },
+  "notifications": {
+    "staffOnly": "Solo el personal del negocio con un rol activo puede registrar dispositivos o consultar avisos."
   }
 }

@@ -192,15 +192,19 @@ export class CountingService {
       },
       tx,
     );
+    // Inside the count's transaction: the notice commits or rolls back with it, the push leaves after commit.
     if (count.status === 'PENDING_APPROVAL')
-      await this.notifier.pendingApproval({
-        publicId: count.publicId,
-        locationId: count.locationId,
-        countedBy: count.countedBy,
-        linesWithDifference: count.lines.filter(
-          (l) => !new Prisma.Decimal(l.differenceQty).isZero(),
-        ).length,
-      });
+      await this.notifier.pendingApproval(
+        {
+          publicId: count.publicId,
+          locationId: count.locationId,
+          countedBy: count.countedBy,
+          linesWithDifference: count.lines.filter(
+            (l) => !new Prisma.Decimal(l.differenceQty).isZero(),
+          ).length,
+        },
+        tx,
+      );
     return count;
   }
 

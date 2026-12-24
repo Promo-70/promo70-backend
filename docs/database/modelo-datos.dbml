@@ -106,6 +106,7 @@ Enum PickingType {
   INTERNAL_TRANSFER
   INVENTORY_ADJUSTMENT
   INCOMING_CANCELLATION [note: 'Reintegro de la salida de una venta anulada (GC-10)']
+  OUTGOING_WARRANTY [note: 'Salida al cliente por un reclamo: pieza rechazada devuelta o pieza de reemplazo (SC-02)']
 }
 
 Enum PickingStatus {
@@ -189,6 +190,7 @@ Enum DevicePlatform {
 Enum NotificationType {
   STOCK_ALERT
   APPROVAL_PENDING
+  APPROVAL_DECISION [note: 'Aprobación o rechazo comunicado a quien originó la solicitud']
 }
 
 Enum AssistantQueryStatus {
@@ -376,8 +378,12 @@ Table NotificationLog {
   reference_id uuid [note: 'public_id del registro para abrirlo desde el aviso']
   data_payload jsonb
   is_read bool [not null, default: false]
-  sent_at timestamptz [not null, default: `now()`]
+  sent_at timestamptz [not null, default: `now()`, note: 'Hora en que el aviso entra a la bandeja (con la operación que lo origina); el push FCM sale después del commit y su resultado queda en los logs']
   read_at timestamptz
+
+  indexes {
+    (user_id, is_read, sent_at) [name: 'notification_log_inbox_idx', note: 'Contador de no leídos y bandeja con unreadOnly: con is_read fijo, PostgreSQL lo recorre hacia atrás para ORDER BY sent_at DESC. La bandeja completa (sin filtrar is_read) usa user_id pero ordena las filas del usuario; si se vuelve lenta, agregar un índice en (user_id, sent_at)']
+  }
 }
 
 Table SyncQueueLog {
@@ -946,7 +952,7 @@ Table RepositionRule {
 Table ReasonStockMove {
   id bigint [pk, increment]
   public_id uuid [unique, not null, note: 'UUIDv7']
-  code varchar(50) [unique, not null, note: 'PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, SHRINKAGE_DAMAGE, COUNT_DIFF']
+  code varchar(50) [unique, not null, note: 'PURCHASE_IN, SALE_OUT, WARRANTY_CUSTODY, WARRANTY_RETURN, WARRANTY_SCRAP, WARRANTY_REPLACEMENT, SHRINKAGE_DAMAGE, COUNT_DIFF']
   name varchar(150) [not null]
   requires_approval bool [not null, default: false, note: 'true para ajustes y mermas según RN-10']
   created_at timestamptz [not null, default: `now()`]
@@ -973,7 +979,7 @@ Table StockPicking {
   updated_at timestamptz [not null, default: `now()`]
 
   checks {
-    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL)` [name: 'picking_documento_origen']
+    `(picking_type <> 'INCOMING_PURCHASE' OR purchase_id IS NOT NULL) AND (picking_type <> 'INCOMING_RETURN' OR warranty_claim_id IS NOT NULL) AND (picking_type <> 'OUTGOING_SALE' OR sale_id IS NOT NULL) AND (picking_type <> 'INCOMING_CANCELLATION' OR sale_id IS NOT NULL) AND (picking_type <> 'OUTGOING_WARRANTY' OR warranty_claim_id IS NOT NULL)` [name: 'picking_documento_origen']
   }
 
   indexes {

@@ -76,9 +76,31 @@ export class PrismaCancelSaleRepository implements CancelSaleRepository {
 
   creditNote(saleId: bigint, tx?: Tx) {
     return (tx ?? this.prisma).invoice.findFirst({
-      where: { saleId, type: 'NC' },
+      where: { saleId, type: 'NC', warrantyClaimId: null },
       orderBy: { id: 'asc' },
     });
+  }
+
+  async claims(tx: Tx, saleId: bigint) {
+    const rows = await tx.warrantyClaim.findMany({
+      where: { saleId },
+      orderBy: { id: 'asc' },
+      select: {
+        saleLineId: true,
+        status: true,
+        resolutionType: true,
+        claimedQty: true,
+      },
+    });
+    return rows.map((r) => ({ ...r, claimedQty: r.claimedQty.toString() }));
+  }
+
+  async warrantyCreditUsd(tx: Tx, saleId: bigint) {
+    const { _sum } = await tx.invoice.aggregate({
+      where: { saleId, type: 'NC', warrantyClaimId: { not: null } },
+      _sum: { totalUsd: true },
+    });
+    return _sum.totalUsd?.toString() ?? '0';
   }
 
   findInvoice(publicId: string, tx?: Tx) {
@@ -110,6 +132,13 @@ export class PrismaCancelSaleRepository implements CancelSaleRepository {
       },
     });
     return count === 1;
+  }
+
+  async reduceSaleBalance(tx: Tx, saleId: bigint, amountUsd: string) {
+    await tx.sale.update({
+      where: { id: saleId },
+      data: { balanceDueUsd: { decrement: amountUsd } },
+    });
   }
 
   async reduceCustomerBalance(tx: Tx, partnerId: bigint, amountUsd: string) {

@@ -10,6 +10,7 @@ import type {
   InvoiceWithLines,
   NewCreditNote,
   SaleAnnulment,
+  SaleClaim,
 } from '../cancel-sale.repository.js';
 
 type Reservation = ActiveReservation & { saleId: bigint; status: string };
@@ -21,6 +22,8 @@ export class FakeCancelSaleRepository implements CancelSaleRepository {
   collected = new Map<bigint, string>();
   invoices: InvoiceWithLines[] = [];
   balances = new Map<bigint, Prisma.Decimal>();
+  /** Warranty claims by sale (SC-02). */
+  saleClaims = new Map<bigint, SaleClaim[]>();
   private seq = 0n;
 
   snapshot() {
@@ -78,7 +81,28 @@ export class FakeCancelSaleRepository implements CancelSaleRepository {
 
   creditNote(saleId: bigint) {
     return Promise.resolve(
-      this.invoices.find((i) => i.saleId === saleId && i.type === 'NC') ?? null,
+      this.invoices.find(
+        (i) =>
+          i.saleId === saleId && i.type === 'NC' && i.warrantyClaimId == null,
+      ) ?? null,
+    );
+  }
+
+  claims(_tx: Tx, saleId: bigint) {
+    return Promise.resolve(
+      (this.saleClaims.get(saleId) ?? []).map((c) => ({ ...c })),
+    );
+  }
+
+  warrantyCreditUsd(_tx: Tx, saleId: bigint) {
+    return Promise.resolve(
+      this.invoices
+        .filter(
+          (i) =>
+            i.saleId === saleId && i.type === 'NC' && i.warrantyClaimId != null,
+        )
+        .reduce((sum, i) => sum.plus(i.totalUsd), new Prisma.Decimal(0))
+        .toString(),
     );
   }
 
@@ -98,7 +122,7 @@ export class FakeCancelSaleRepository implements CancelSaleRepository {
       id: BigInt(this.invoices.length + 1),
       type: 'NC',
       purchaseId: null,
-      warrantyClaimId: null,
+      warrantyClaimId: data.warrantyClaimId ?? null,
       rate: new Prisma.Decimal(data.rate),
       totalUsd: new Prisma.Decimal(data.totalUsd),
       totalVes: new Prisma.Decimal(data.totalVes),
@@ -118,6 +142,14 @@ export class FakeCancelSaleRepository implements CancelSaleRepository {
       balanceDueUsd: new Prisma.Decimal(0),
     });
     return Promise.resolve(true);
+  }
+
+  reduceSaleBalance(_tx: Tx, saleId: bigint, amountUsd: string) {
+    const sale = this.sales.find((s) => s.id === saleId)!;
+    sale.balanceDueUsd = new Prisma.Decimal(sale.balanceDueUsd).minus(
+      amountUsd,
+    );
+    return Promise.resolve();
   }
 
   reduceCustomerBalance(_tx: Tx, partnerId: bigint, amountUsd: string) {

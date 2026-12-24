@@ -249,6 +249,12 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
         where: { paymentId: { in: payments } },
       });
       await prisma.payment.deleteMany({ where: { id: { in: payments } } });
+      const claims = (
+        await prisma.warrantyClaim.findMany({
+          where: { saleId: { in: sales } },
+          select: { id: true },
+        })
+      ).map((c) => c.id);
       await prisma.invoiceLine.deleteMany({
         where: { invoiceId: { in: invoices } },
       });
@@ -266,6 +272,7 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
       });
       await prisma.stockMove.deleteMany({ where: { id: { in: moves } } });
       await prisma.stockPicking.deleteMany({ where: { id: { in: pickings } } });
+      await prisma.warrantyClaim.deleteMany({ where: { id: { in: claims } } });
       await prisma.saleLine.deleteMany({ where: { saleId: { in: sales } } });
       await prisma.sale.deleteMany({ where: { id: { in: sales } } });
       await prisma.pOSSession.deleteMany({ where: { id: ids.session || -1n } });
@@ -422,5 +429,86 @@ describe('Sale annulment (e2e, GC-10)', { timeout: 180_000 }, () => {
         )
       ).errors![0].extensions.code,
     ).toBe('CONFLICT');
+  });
+
+  it('an open warranty claim blocks the annulment; after a credited claim only the rest comes back and is credited', async () => {
+    const order = await confirmedSale('2');
+    const shelfBefore = await onHand(ids.posShelf);
+    const sale = await prisma.sale.findUniqueOrThrow({
+      where: { id: BigInt(order.id) },
+      include: { saleLines: true },
+    });
+    const receipt = await prisma.invoice.findFirstOrThrow({
+      where: { saleId: sale.id, type: 'FC' },
+      include: { invoiceLines: true },
+    });
+    const claim = await prisma.warrantyClaim.create({
+      data: {
+        claimNumber: `GAR-${s}`.slice(0, 50),
+        saleId: sale.id,
+        saleLineId: sale.saleLines[0].id,
+        customerId: ids.customer,
+        productId: ids.product,
+        claimedQty: '1.000',
+        customerDeclaredReason: 'Ruido al frenar',
+      },
+    });
+    const vars = (ncId: string) => ({
+      i: {
+        salePublicId: order.publicId,
+        reason: 'Devolución con reclamo de garantía',
+        creditNotePublicId: ncId,
+      },
+    });
+
+    // The claim is still open: no annulment, nothing moves
+    expect(
+      (await gql(CANCEL, vars(randomUUID()), tokens.gerente)).errors![0]
+        .extensions,
+    ).toMatchObject({ code: 'CONFLICT', details: { field: 'salePublicId' } });
+    expect(await onHand(ids.posShelf)).toBe(shelfBefore);
+
+    // The claim got a warranty NC for 1 unit (SC-02), the unit stayed with the claim
+    const line = receipt.invoiceLines[0];
+    const unitTotal = line.totalUsd.div(line.qty).toDecimalPlaces(2);
+    await prisma.warrantyClaim.update({
+      where: { id: claim.id },
+      data: {
+        status: 'RESOLVED',
+        resolutionType: 'CREDIT_NOTE',
+        resolvedAt: new Date(),
+      },
+    });
+    await prisma.invoice.create({
+      data: {
+        type: 'NC',
+        documentNumber: `NCG-${s}`.slice(0, 50),
+        parentId: receipt.id,
+        saleId: sale.id,
+        warrantyClaimId: claim.id,
+        partnerId: ids.customer,
+        issueDate: new Date(),
+        rateId: receipt.rateId,
+        rate: receipt.rate,
+        totalUsd: unitTotal,
+        totalVes: unitTotal.mul(receipt.rate).toDecimalPlaces(2),
+      },
+    });
+
+    const ncId = randomUUID();
+    const { creditNote } = (await ok(CANCEL, vars(ncId), tokens.gerente))
+      .cancelSale;
+    // Paid in full; what the warranty NC already credited is not credited again
+    expect(creditNote.publicId).toBe(ncId);
+    expect(Number(creditNote.totalUsd)).toBe(
+      receipt.totalUsd.minus(unitTotal).toNumber(),
+    );
+    // Only the unit not under the claim goes back to the shelf
+    expect(await onHand(ids.posShelf)).toBe(shelfBefore + 1);
+    expect(
+      await prisma.invoice.count({
+        where: { saleId: sale.id, type: 'NC', warrantyClaimId: null },
+      }),
+    ).toBe(1);
   });
 });

@@ -34,6 +34,6 @@ import { SalesResolver } from './sales.resolver.js';
     SalesResolver,
     { provide: CANCEL_SALE_REPOSITORY, useClass: PrismaCancelSaleRepository },
   ],
-  exports: [QuotesService],
+  exports: [QuotesService, CancelSaleService],
 })
 export class SalesModule {}
