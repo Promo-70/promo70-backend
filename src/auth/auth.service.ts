@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationShutdown, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AuthenticationStorage,
@@ -78,7 +78,7 @@ export interface RegisterOutcome {
 }
 
 @Injectable()
-export class AuthService implements OnModuleDestroy {
+export class AuthService implements OnApplicationShutdown {
   private readonly logger = new Logger(AuthService.name);
   private readonly refreshExpiresIn: number;
   private readonly backofficeAccessExpiresIn: number;
@@ -175,7 +175,8 @@ export class AuthService implements OnModuleDestroy {
       : `/${configuredResetPath}`;
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Waits for emails still being sent, after the HTTP server closed (no new request adds one). */
+  async onApplicationShutdown(): Promise<void> {
     await Promise.allSettled([...this.pendingMails]);
   }
 

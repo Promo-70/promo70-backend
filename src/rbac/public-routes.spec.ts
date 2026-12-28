@@ -7,6 +7,7 @@ describe('public routes', () => {
     expect(isPublicHttpRoute('GET', '/health/')).toBe(true);
     expect(isPublicHttpRoute('POST', '/health')).toBe(false);
     expect(isPublicHttpRoute('GET', '/graphql')).toBe(false);
+    expect(isPublicHttpRoute('GET', '/')).toBe(false);
   });
 
   it('lists the public GraphQL coordinates', () => {

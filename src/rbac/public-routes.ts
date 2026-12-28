@@ -50,7 +50,6 @@ export interface PublicHttpRoute {
 }
 
 export const PUBLIC_HTTP_ROUTES: readonly PublicHttpRoute[] = [
-  { method: 'GET', path: '/' },
   { method: 'GET', path: '/health' },
   { method: 'GET', path: '/ready' },
 ];

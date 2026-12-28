@@ -772,7 +772,7 @@ describe(
       });
     });
 
-    it('a credit pickup order is handed over at the store and gets its due date', async () => {
+    it('a credit pickup order is handed over at the store and gets its due date from the confirmation', async () => {
       const order = (
         await ok(PLACE, place([{ productId: ids.many, qty: '1' }]), tokens.ana)
       ).placeOrder;
@@ -793,9 +793,13 @@ describe(
         where: { id: BigInt(order.id) },
         data: { isCreditSale: true, paymentTermId: ids.term },
       });
-      // 2 h ago in Caracas time: the due date counts from that day.
+      // The credit term runs from the confirmation day in Caracas, not from the delivery (AF-01).
       const at = new Date(Date.now() - 2 * 3_600_000);
-      const local = new Date(at.getTime() - 4 * 3_600_000);
+      const { confirmedAt } = await prisma.sale.findUniqueOrThrow({
+        where: { id: BigInt(order.id) },
+        select: { confirmedAt: true },
+      });
+      const local = new Date(confirmedAt!.getTime() - 4 * 3_600_000);
       const due = new Date(
         Date.UTC(
           local.getUTCFullYear(),

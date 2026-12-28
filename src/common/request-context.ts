@@ -38,6 +38,22 @@ export function resolveTraceId(
   return randomUUID().slice(0, MAX_TRACE_ID);
 }
 
+/** Where the request's trace id is kept, so NestJS Observe and the middleware agree on it. */
+const TRACE_ID = Symbol.for('karsys.traceId');
+
+/**
+ * The request's trace id, resolved once from its headers and remembered on the request. NestJS
+ * Observe names its trace with it and `RequestContextMiddleware` binds it, in whichever order they run.
+ */
+export function traceIdForRequest(req: unknown): string {
+  const carrier = (req ?? {}) as {
+    [TRACE_ID]?: string;
+    headers?: Record<string, string | string[] | undefined>;
+  };
+  carrier[TRACE_ID] ??= resolveTraceId(carrier.headers ?? {});
+  return carrier[TRACE_ID];
+}
+
 /** Returns the active request's trace id, or `undefined` outside a request context. */
 export function getRequestTraceId(): string | undefined {
   return requestContextStorage.getStore()?.traceId;
@@ -68,9 +84,7 @@ export function runWithRequestContext<T>(ctx: RequestContextStore, fn: () => T):
 @Injectable()
 export class RequestContextMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
-    const traceId = resolveTraceId(
-      req.headers as Record<string, string | string[] | undefined>,
-    );
+    const traceId = traceIdForRequest(req);
     res.setHeader('x-request-id', traceId);
     requestContextStorage.run({ traceId, userId: null }, () => next());
   }

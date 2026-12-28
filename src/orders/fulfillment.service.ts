@@ -75,16 +75,18 @@ export class FulfillmentService {
       // Picked up at the store without being sent: it leaves stock now.
       if (order.fulfillmentStatus === 'RECEIVED')
         await this.dispatch(tx, order, actor);
-      let due: Date | null = null;
-      if (order.isCreditSale) {
+      // The credit term runs from the confirmation, not the delivery (AF-01 RF-02): a due date set when
+      // the sale was confirmed stays; one still missing is counted from the confirmation day.
+      let due: Date | undefined;
+      if (order.isCreditSale && !order.dueDate) {
         const days = await this.repo.termDays(tx, order.id);
-        due = days == null ? null : dueDate(received, days);
+        if (days != null) due = dueDate(order.confirmedAt ?? received, days);
       }
       return {
         fulfillmentStatus: 'DELIVERED',
         deliveredAt: received,
         deliveredBy: actor.userId,
-        dueDate: due,
+        dueDate: order.isCreditSale ? (due ?? order.dueDate ?? null) : null,
       };
     });
   }

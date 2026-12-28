@@ -2,7 +2,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  type OnModuleDestroy,
   type OnModuleInit,
   Optional,
 } from '@nestjs/common';
@@ -84,7 +83,7 @@ const REFERENCE_ENTITY_MAX = 50;
  *   still reads tokens and deactivates invalid ones; the inbox keeps every notice anyway.
  */
 @Injectable()
-export class NotificationService implements OnModuleInit, OnModuleDestroy {
+export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
   private readonly maxRetries: number;
   private readonly pendingDispatches = new Set<Promise<void>>();
@@ -227,17 +226,12 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Nest calls every `onModuleDestroy` (Prisma's `$disconnect` included) before any
-   * `onApplicationShutdown`, and the order between global modules is not fixed. So the drain is
-   * registered with Prisma to run before it disconnects, and also runs on this module's destroy;
-   * both share one bounded wait.
+   * Pushes still in flight need the database (they mark the notices sent). The drain is registered
+   * with Prisma, which runs it right before disconnecting: after the HTTP server closed, so no new
+   * request adds a push behind it.
    */
   onModuleInit(): void {
     this.prisma?.beforeDisconnect(() => this.drainForShutdown());
-  }
-
-  onModuleDestroy(): Promise<void> {
-    return this.drainForShutdown();
   }
 
   /** Lets pushes in flight finish before shutdown, once and for at most `SHUTDOWN_FLUSH_TIMEOUT_MS`. */

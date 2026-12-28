@@ -249,7 +249,7 @@ describe('AuthService', () => {
       expect(mail.send).toHaveBeenCalledTimes(2);
 
       deliver(true);
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
     });
   });
 
@@ -556,7 +556,7 @@ describe('AuthService', () => {
 
     it('sends a reset link for an existing email and stores only its SHA-256 hash', async () => {
       await expect(service.requestPasswordReset('PEREZ@example.com')).resolves.toBe(true);
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
 
       expect(mail.send).toHaveBeenCalledTimes(1);
       const rawToken = lastResetToken();
@@ -568,12 +568,12 @@ describe('AuthService', () => {
 
     it('returns true and sends nothing for unknown or inactive accounts, and validates email format', async () => {
       await expect(service.requestPasswordReset('no-existe@example.com')).resolves.toBe(true);
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       expect(mail.send).not.toHaveBeenCalled();
 
       repo.accounts[0].isActive = false;
       await expect(service.requestPasswordReset('perez@example.com')).resolves.toBe(true);
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       expect(mail.send).not.toHaveBeenCalled();
 
       await expectValidationError(service.requestPasswordReset('invalido'), 'email', 'INVALID');
@@ -581,7 +581,7 @@ describe('AuthService', () => {
 
     it('rejects a 31-minute-old link and a used link with UNAUTHENTICATED (RESET_LINK_INVALID)', async () => {
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const expiredToken = lastResetToken();
 
       now = new Date(now.getTime() + 31 * 60_000);
@@ -592,7 +592,7 @@ describe('AuthService', () => {
 
       // Issue a fresh link and consume it
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const freshToken = lastResetToken();
       await expect(service.resetPassword(freshToken, 'nueva-clave-123', 'trace-reset')).resolves.toBe(true);
 
@@ -605,20 +605,20 @@ describe('AuthService', () => {
 
     it('a new link invalidates the previous one (after cooldown)', async () => {
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const first = lastResetToken();
       mail.send.mockClear();
 
       // Within 60s cooldown -> ignored silently
       now = new Date(now.getTime() + 30_000);
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       expect(mail.send).not.toHaveBeenCalled();
 
       // Past cooldown -> new link invalidates first
       now = new Date(now.getTime() + 31_000);
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const second = lastResetToken();
       expect(second).not.toBe(first);
 
@@ -628,7 +628,7 @@ describe('AuthService', () => {
 
     it('rejects an invalid password without consuming the reset link', async () => {
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const tok = lastResetToken();
 
       await expectValidationError(service.resetPassword(tok, ''), 'newPassword', 'REQUIRED');
@@ -644,7 +644,7 @@ describe('AuthService', () => {
       repo.accounts[0].lockedUntil = new Date(now.getTime() + 60_000);
 
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const tok = lastResetToken();
 
       await expect(service.resetPassword(tok, 'nueva-clave-999', 'trace-p15')).resolves.toBe(true);
@@ -667,7 +667,7 @@ describe('AuthService', () => {
 
     it('allows only one winner under two simultaneous resetPassword calls with the same token', async () => {
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const tok = lastResetToken();
 
       const results = await Promise.allSettled([
@@ -687,7 +687,7 @@ describe('AuthService', () => {
     it('rolls back password change and responds SERVICE_UNAVAILABLE when Redis fails (RT-05)', async () => {
       const originalHash = repo.accounts[0].passwordHash;
       await service.requestPasswordReset('perez@example.com');
-      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
       const tok = lastResetToken();
 
       tokens.revokeAll.mockRejectedValueOnce(new Error('Redis down'));

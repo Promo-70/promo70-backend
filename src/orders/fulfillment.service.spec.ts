@@ -173,10 +173,11 @@ describe('FulfillmentService.markDelivered', () => {
     );
   });
 
-  it("gives a credit order its due date from the payment term's last installment", async () => {
+  it("counts a credit order's due date from its confirmation, not its delivery", async () => {
     const { fulfillment, repo } = await fixture({ credit: true });
     repo.terms.set(10n, 15);
-    // 2026-12-01 02:00 UTC is still 30 November in Caracas.
+    // Confirmed 2026-11-21 02:00 UTC, still 20 November in Caracas; delivered ten days later.
+    Object.assign(repo.sales[0], { confirmedAt: new Date('2026-11-21T02:00:00Z') });
     const at = new Date('2026-12-01T02:00:00Z');
     vi.useFakeTimers({ now: new Date('2026-12-02T12:00:00Z') });
     try {
@@ -185,7 +186,21 @@ describe('FulfillmentService.markDelivered', () => {
         sentAt: new Date('2026-11-30T12:00:00Z'),
       });
       const delivered = await fulfillment.markDelivered(ID1, at, ACTOR);
-      expect(delivered.dueDate).toEqual(new Date('2026-12-15T00:00:00Z'));
+      expect(delivered.dueDate).toEqual(new Date('2026-12-05T00:00:00Z'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the due date set when the credit sale was confirmed', async () => {
+    const { fulfillment, repo } = await fixture({ credit: true });
+    repo.terms.set(10n, 15);
+    const confirmedDue = new Date('2026-12-20T00:00:00Z');
+    Object.assign(repo.sales[0], { dueDate: confirmedDue });
+    vi.useFakeTimers({ now: new Date('2026-12-02T12:00:00Z') });
+    try {
+      const delivered = await fulfillment.markDelivered(ID1, null, ACTOR);
+      expect(delivered.dueDate).toEqual(confirmedDue);
     } finally {
       vi.useRealTimers();
     }

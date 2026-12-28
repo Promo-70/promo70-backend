@@ -180,6 +180,8 @@ function approvalTitleFor(entity: string | null): string {
       return 'Ajuste de inventario pendiente de aprobación';
     case 'POSSession':
       return 'Diferencia de caja pendiente de aprobación';
+    case 'Payment':
+      return 'Pago reportado pendiente de verificación';
     default:
       return 'Aprobación pendiente';
   }
@@ -200,6 +202,17 @@ function approvalBodyFor(
       return `Un conteo de inventario con diferencias espera tu aprobación.`;
     case 'POSSession':
       return `Un cierre de caja registró diferencias pendientes de autorización.`;
+    case 'Payment': {
+      const amount =
+        typeof meta.amountUsdEquivalent === 'string' && meta.amountUsdEquivalent.trim()
+          ? ` por ${meta.amountUsdEquivalent.trim()} USD`
+          : '';
+      const duplicate =
+        meta.duplicateReferenceWarning === true
+          ? ' Su referencia coincide con la de otro pago.'
+          : '';
+      return `Un cliente reportó un pago${amount} que espera tu verificación.${duplicate}`;
+    }
     default:
       return `Tienes una operación${refLabel} pendiente de aprobación.`;
   }

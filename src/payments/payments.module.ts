@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { RbacModule } from '../rbac/rbac.module.js';
 import {
-  LogPaymentNotifier,
+  NotificationPaymentNotifier,
   PAYMENT_NOTIFIER,
 } from './payment-notifier.js';
 import { PaymentVerificationService } from './payment-verification.service.js';
@@ -24,7 +24,7 @@ import { ReceiptExtractionService } from './receipt-extraction.service.js';
     ReceiptExtractionService,
     PaymentsResolver,
     { provide: PAYMENTS_REPOSITORY, useClass: PrismaPaymentsRepository },
-    { provide: PAYMENT_NOTIFIER, useClass: LogPaymentNotifier },
+    { provide: PAYMENT_NOTIFIER, useClass: NotificationPaymentNotifier },
     {
       provide: RECEIPT_EXTRACTION_GATEWAY,
       useClass: NullReceiptExtractionGateway,

@@ -6,7 +6,8 @@ import { HealthController } from './health.controller.js';
 import { RedisHealthIndicator } from './redis.health.js';
 
 @Module({
-  // On SIGTERM, /ready answers 503 for 2 s before Nest closes, so traffic is drained first.
+  // On SIGTERM, /ready answers 503 for 2 s while traffic drains; then the HTTP server closes and only
+  // then PostgreSQL and Redis disconnect (onApplicationShutdown), so requests in flight finish.
   imports: [TerminusModule.forRoot({ gracefulShutdownTimeoutMs: 2000 }), PrismaModule],
   controllers: [HealthController],
   providers: [DatabaseHealthIndicator, RedisHealthIndicator],

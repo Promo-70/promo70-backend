@@ -1,3 +1,5 @@
+import { validateSecurity } from '../security/security.config.js';
+
 export const DEFAULT_RBAC_CACHE_TTL = 600;
 export const DEFAULT_REFRESH_TOKEN_TTL = '30d';
 export const DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL = '90d';
@@ -232,11 +234,13 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
 
   const storage = validateStorage(config, isProduction(config));
   const notifications = validateNotifications(config, isProduction(config));
+  const security = validateSecurity(config);
 
   return {
     ...config,
     ...storage,
     ...notifications,
+    ...security,
     RBAC_CACHE_TTL: rbacCacheTtl,
     AUTH_REFRESH_TOKEN_TTL: refreshTokenTtl,
     AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: refreshTokenAbsoluteTtl,

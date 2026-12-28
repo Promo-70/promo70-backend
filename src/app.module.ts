@@ -9,8 +9,6 @@ import { StorageModule } from '@nestjs/storage';
 import { join } from 'node:path';
 import { AfterSalesModule } from './after-sales/after-sales.module.js';
 import { CustomersModule } from './customers/customers.module.js';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
@@ -42,6 +40,10 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { RbacEngine } from './rbac/rbac.engine.js';
 import { RbacModule } from './rbac/rbac.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { SecurityModule } from './security/security.module.js';
+import { graphqlLimitsRule } from './security/graphql-limits.js';
+import { graphqlLimitSettings, observeSettings } from './security/security.config.js';
+import { ObserveModule } from './observe.js';
 import { StockModule } from './stock/stock.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { storageOptions } from './storage/storage.options.js';
@@ -50,6 +52,29 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // First of the global modules: they close in reverse order, so telemetry is sent last.
+    ObserveModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const observe = observeSettings({
+          NODE_ENV: config.get('NODE_ENV'),
+          OBSERVE_APP_KEY: config.get('OBSERVE_APP_KEY'),
+          OBSERVE_APP_SECRET: config.get('OBSERVE_APP_SECRET'),
+          OBSERVE_SERVICE_ID: config.get('OBSERVE_SERVICE_ID'),
+        });
+        return {
+          // Reports only in production once linked; otherwise records and sends nothing.
+          enabled: observe.enabled,
+          appKey: observe.appKey,
+          appSecret: observe.appSecret,
+          serviceId: observe.serviceId,
+          http: {
+            ignore: ['/health', '/ready'],
+            getUserId: (req: { user?: { publicId?: string } | null }) => req.user?.publicId ?? '',
+          },
+        };
+      },
+    }),
     I18nModule.forRoot(i18nOptions()),
     ScheduleModule.forRoot(),
     PrismaModule,
@@ -59,14 +84,25 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     AppMailModule,
     AuthModule,
     RbacModule,
+    SecurityModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      inject: [RbacEngine],
-      useFactory: (rbac: RbacEngine) => ({
+      inject: [RbacEngine, ConfigService],
+      useFactory: (rbac: RbacEngine, config: ConfigService) => ({
         // schema.gql is written for development; production builds the schema in memory (read-only image).
         autoSchemaFile: process.env.NODE_ENV === 'production' ? true : join(process.cwd(), 'schema.gql'),
         sortSchema: true,
         formatError: formatGraphQLError,
+        // Depth, field and alias limits, checked before the operation runs.
+        validationRules: [
+          graphqlLimitsRule(
+            graphqlLimitSettings({
+              GRAPHQL_MAX_DEPTH: config.get('GRAPHQL_MAX_DEPTH'),
+              GRAPHQL_MAX_FIELDS: config.get('GRAPHQL_MAX_FIELDS'),
+              GRAPHQL_MAX_ALIASES: config.get('GRAPHQL_MAX_ALIASES'),
+            }),
+          ),
+        ],
         // The authentication guard reads the request from here.
         context: ({ req, res }: { req: unknown; res: unknown }) => ({ req, res }),
         buildSchemaOptions: {
@@ -104,8 +140,6 @@ import { TechnicalSourcesModule } from './technical-sources/technical-sources.mo
     NotificationsModule,
     HealthModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

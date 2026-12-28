@@ -239,5 +239,11 @@
   },
   "notifications": {
     "staffOnly": "Solo el personal del negocio con un rol activo puede registrar dispositivos o consultar avisos."
+  },
+  "security": {
+    "rateLimited": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+    "queryTooDeep": "La consulta anida {actual} niveles; el máximo es {limit}.",
+    "queryTooManyFields": "La consulta pide {actual} campos; el máximo es {limit}.",
+    "queryTooManyAliases": "La consulta usa {actual} alias; el máximo es {limit}."
   }
 }
