@@ -234,10 +234,6 @@ export class CountingService {
             args: { productId: stale.productId.toString() },
           }),
         );
-      const costs = await this.repo.productCosts(
-        tx,
-        count.lines.map((l) => l.productId),
-      );
       const picking = await this.inventory
         .adjust(tx, {
           locationId: count.locationId,
@@ -249,7 +245,6 @@ export class CountingService {
             productId: l.productId,
             lotId: l.lotId,
             difference: new Prisma.Decimal(l.differenceQty),
-            unitCostUsd: costs.get(l.productId) ?? '0',
           })),
         })
         .catch((error: unknown) => {

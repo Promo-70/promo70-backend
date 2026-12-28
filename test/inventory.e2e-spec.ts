@@ -354,6 +354,19 @@ describe('Inventory receipts (e2e, SE-07)', { timeout: 120_000 }, () => {
     const stock = await stockOf(ids.product);
     expect(stock.product).toEqual({ available: 5, damaged: 1, custody: 0 });
     expect(stock.quants).toEqual(stock.product);
+    // Good units enter at the purchase cost (COSTING_METHOD, AVERAGE by default): the product had none,
+    // so its cost becomes 4.50; damaged units open no layer. The retry did not add a second layer.
+    const { costUsd } = await prisma.product.findUniqueOrThrow({
+      where: { id: ids.product },
+      select: { costUsd: true },
+    });
+    expect(costUsd.toFixed(2)).toBe('4.50');
+    const layers = await prisma.stockLayer.findMany({
+      where: { productId: ids.product },
+    });
+    expect(
+      layers.map((l) => [l.remainingQty.toString(), l.unitCostUsd.toFixed(2)]),
+    ).toEqual([['5', '4.50']]);
     expect(
       (await prisma.purchase.findUniqueOrThrow({ where: { id: ids.purchase } }))
         .status,

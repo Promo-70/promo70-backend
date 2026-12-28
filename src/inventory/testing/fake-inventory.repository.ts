@@ -1,4 +1,5 @@
 import type { Tx } from '../../common/transaction.js';
+import type { OpenLayer } from '../costing.rules.js';
 import {
   Prisma,
   type ItemCondition,
@@ -93,6 +94,10 @@ export class FakeInventoryRepository implements InventoryRepository {
     qty: string;
     unitCostUsd: string;
   }> = [];
+  /** Remaining units of each layer, by index in `layers` (layer id = index + 1). */
+  layerRemaining: string[] = [];
+  /** Product.cost_usd; '0.00' when not set. */
+  costs = new Map<bigint, string>();
   products = new Map<
     bigint,
     { available: string; inCustody: string; damaged: string }
@@ -191,19 +196,6 @@ export class FakeInventoryRepository implements InventoryRepository {
           l.locationType === 'DAMAGED' &&
           l.isActive,
       )?.id ?? null,
-    );
-  }
-
-  /** Product.costUsd per product, for exits. */
-  costs = new Map<bigint, string>();
-
-  productCosts(_tx: Tx, ids: bigint[]) {
-    return Promise.resolve(
-      new Map(
-        ids.flatMap((id) =>
-          this.costs.has(id) ? [[id, this.costs.get(id)!] as const] : [],
-        ),
-      ),
     );
   }
 
@@ -364,6 +356,58 @@ export class FakeInventoryRepository implements InventoryRepository {
     },
   ) {
     this.layers.push(row);
+    this.layerRemaining.push(row.qty);
+    return Promise.resolve();
+  }
+
+  async lockProductCost(_tx: Tx, productId: bigint) {
+    return {
+      costUsd: this.costs.get(productId) ?? '0.00',
+      onHand: await this.valuedOnHand(productId),
+    };
+  }
+
+  setProductCost(_tx: Tx, productId: bigint, costUsd: string) {
+    this.costs.set(productId, costUsd);
+    return Promise.resolve();
+  }
+
+  /** AVAILABLE units of the product in `quants` and `sellable`. */
+  private valuedOnHand(productId: bigint) {
+    const fromQuants = [...this.quants]
+      .filter(([key]) => {
+        const [p, , , c] = key.split('|');
+        return BigInt(p) === productId && c === 'AVAILABLE';
+      })
+      .reduce((total, [, qty]) => total.plus(qty), new Prisma.Decimal(0));
+    const fromSellable = this.sellable
+      .filter((q) => q.productId === productId)
+      .reduce((total, q) => total.plus(q.qtyOnHand), new Prisma.Decimal(0));
+    return Promise.resolve(fromQuants.plus(fromSellable).toString());
+  }
+
+  openLayers(_tx: Tx, productId: bigint): Promise<OpenLayer[]> {
+    return Promise.resolve(
+      this.layers.flatMap((layer, i) =>
+        layer.productId === productId &&
+        new Prisma.Decimal(this.layerRemaining[i]).gt(0)
+          ? [
+              {
+                id: BigInt(i + 1),
+                remainingQty: this.layerRemaining[i],
+                unitCostUsd: layer.unitCostUsd,
+              },
+            ]
+          : [],
+      ),
+    );
+  }
+
+  consumeLayer(_tx: Tx, layerId: bigint, qty: string) {
+    const i = Number(layerId) - 1;
+    this.layerRemaining[i] = new Prisma.Decimal(this.layerRemaining[i])
+      .minus(qty)
+      .toString();
     return Promise.resolve();
   }
 

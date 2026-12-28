@@ -8,6 +8,7 @@ import {
   type PickingType,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { OpenLayer } from './costing.rules.js';
 import type {
   InventoryRepository,
   NewPicking,
@@ -168,14 +169,6 @@ export class PrismaInventoryRepository implements InventoryRepository {
       select: { id: true },
     });
     return row?.id ?? null;
-  }
-
-  async productCosts(tx: Tx, ids: bigint[]) {
-    const rows = await tx.product.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, costUsd: true },
-    });
-    return new Map(rows.map((r) => [r.id, r.costUsd.toFixed(2)]));
   }
 
   findLocations(tx: Tx, ids: bigint[]) {
@@ -410,6 +403,39 @@ export class PrismaInventoryRepository implements InventoryRepository {
         unitCostUsd: row.unitCostUsd,
       },
     });
+  }
+
+  async lockProductCost(tx: Tx, productId: bigint) {
+    const [row] = await tx.$queryRaw<
+      Array<{ costUsd: string; onHand: string }>
+    >`SELECT p.cost_usd::text AS "costUsd",
+             (SELECT COALESCE(SUM(q.qty_on_hand), 0) FROM "StockQuant" q
+               WHERE q.product_id = p.id AND q.condition = 'AVAILABLE')::text AS "onHand"
+        FROM "Product" p WHERE p.id = ${productId} FOR UPDATE OF p`;
+    if (!row)
+      throw new Error(`lockProductCost: product ${productId} not found`);
+    return row;
+  }
+
+  async setProductCost(tx: Tx, productId: bigint, costUsd: string) {
+    await tx.product.update({
+      where: { id: productId },
+      data: { costUsd, updatedAt: new Date() },
+    });
+  }
+
+  openLayers(tx: Tx, productId: bigint) {
+    return tx.$queryRaw<OpenLayer[]>`
+      SELECT id, remaining_qty::text AS "remainingQty", unit_cost_usd::text AS "unitCostUsd"
+        FROM "StockLayer"
+       WHERE product_id = ${productId} AND remaining_qty > 0
+       ORDER BY created_at, id
+         FOR UPDATE`;
+  }
+
+  async consumeLayer(tx: Tx, layerId: bigint, qty: string) {
+    await tx.$executeRaw`UPDATE "StockLayer" SET remaining_qty = remaining_qty - ${qty}::numeric
+      WHERE id = ${layerId} AND remaining_qty >= ${qty}::numeric`;
   }
 
   async recalcProducts(tx: Tx, productIds: bigint[]) {

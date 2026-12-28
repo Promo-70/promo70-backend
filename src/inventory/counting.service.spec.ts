@@ -6,6 +6,7 @@ import { CountingService } from './counting.service.js';
 import { InventoryService } from './inventory.service.js';
 import { FakeCountingRepository } from './testing/fake-counting.repository.js';
 import { FakeInventoryRepository } from './testing/fake-inventory.repository.js';
+import { costingParameters } from './testing/costing-parameters.js';
 
 const COUNTER = { userId: 5n, traceId: 't' };
 const BOSS = { userId: 9n, traceId: 't' };
@@ -50,7 +51,7 @@ function setup() {
     repo,
     transactions,
     audit,
-    new InventoryService(stock),
+    new InventoryService(stock, costingParameters()),
     notifier,
   );
   return { service, repo, stock, audit, notifier };

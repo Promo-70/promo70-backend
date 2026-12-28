@@ -117,6 +117,4 @@ export interface CounterOrdersRepository {
   /** Issues the FC receipt with its lines and ties the order's payments to it. */
   createInvoice(tx: Tx, data: NewInvoice): Promise<Invoice>;
   invoices(saleId: bigint): Promise<Invoice[]>;
-  /** Product cost (USD), for the outgoing moves. */
-  productCosts(tx: Tx, ids: bigint[]): Promise<Map<bigint, string>>;
 }

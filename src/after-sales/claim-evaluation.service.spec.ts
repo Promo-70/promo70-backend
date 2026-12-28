@@ -1,3 +1,4 @@
+import { costingParameters } from '../inventory/testing/costing-parameters.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuditActor, AuditEntry, AuditRecorder } from '../common/audit.js';
 import type { TransactionService, Tx } from '../common/transaction.js';
@@ -72,7 +73,7 @@ function setup() {
     },
   ];
   stock.costs.set(PRODUCT, '25.00');
-  const inventory = new InventoryService(stock);
+  const inventory = new InventoryService(stock, costingParameters());
   const audited: AuditEntry[] = [];
   const audit: AuditRecorder = {
     record: async (_actor, entry) => {

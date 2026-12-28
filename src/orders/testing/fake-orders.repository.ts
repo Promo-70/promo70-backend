@@ -68,7 +68,6 @@ export class FakeOrdersRepository implements OrdersRepository {
       },
     ],
   ]);
-  costs = new Map<bigint, string>();
   /** Payment term days by customer (partner) id. */
   terms = new Map<bigint, number | null>();
   private seq = 0n;
@@ -375,12 +374,6 @@ export class FakeOrdersRepository implements OrdersRepository {
           (s) => s.status === 'CONFIRMED' && s.fulfillmentStatus === status,
         )
         .slice(skip, skip + take),
-    );
-  }
-
-  productCosts(_tx: Tx, ids: bigint[]) {
-    return Promise.resolve(
-      new Map(ids.map((id) => [id, this.costs.get(id) ?? '1.00'])),
     );
   }
 }

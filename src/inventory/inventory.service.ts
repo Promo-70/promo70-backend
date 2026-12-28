@@ -8,6 +8,15 @@ import {
   type StockPicking,
 } from '../generated/prisma/client.js';
 import '../i18n/translations.js';
+import { SystemParameterService } from '../system-parameters/system-parameters.service.js';
+import type { CostingMethod } from '../system-parameters/system-parameters.rules.js';
+import {
+  consumeFifo,
+  impliedUntrackedCost,
+  remainingCost,
+  untrackedQty,
+  weightedAverage,
+} from './costing.rules.js';
 import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
@@ -26,6 +35,13 @@ export interface ReservedIssue {
   saleLineId: bigint;
   productId: bigint;
   locationId: bigint;
+  qty: Prisma.Decimal;
+}
+
+/** Valued units that entered stock through a move, at their unit cost. */
+export interface CostEntry {
+  productId: bigint;
+  stockMoveId: bigint;
   qty: Prisma.Decimal;
   unitCostUsd: string;
 }
@@ -47,13 +63,134 @@ export interface StockEntry {
 
 /**
  * The only place that changes stock (SE-07). It runs inside the caller's transaction: quants and the
- * Product totals change together with the document that moved them, or not at all.
+ * Product totals change together with the document that moved them, or not at all. It also costs
+ * every movement of valued (AVAILABLE) units with the COSTING_METHOD parameter: see costing.rules.ts.
  */
 @Injectable()
 export class InventoryService {
   constructor(
     @Inject(INVENTORY_REPOSITORY) private readonly repo: InventoryRepository,
+    private readonly parameters: SystemParameterService,
   ) {}
+
+  /**
+   * Costs valued units already on hand that came in through a move: opens a layer each and updates the
+   * product cost (weighted average with AVERAGE, average of the layers with FIFO).
+   */
+  async costIn(tx: Tx, entries: CostEntry[]): Promise<void> {
+    const byProduct = groupByProduct(entries.filter((e) => e.qty.gt(0)));
+    if (!byProduct.length) return;
+    const method = await this.method();
+    for (const [productId, group] of byProduct) {
+      // The units are already on hand: before the entry there was their total less.
+      const { costUsd: current, onHand } = await this.repo.lockProductCost(
+        tx,
+        productId,
+      );
+      const before = await this.repo.openLayers(tx, productId);
+      const qty = group.reduce((sum, e) => sum.plus(e.qty), ZERO);
+      const value = group.reduce(
+        (sum, e) => sum.plus(e.qty.mul(e.unitCostUsd)),
+        ZERO,
+      );
+      const onHandBefore = new Prisma.Decimal(onHand).minus(qty);
+      const added = [];
+      for (const entry of group) {
+        const row = {
+          productId,
+          stockMoveId: entry.stockMoveId,
+          qty: entry.qty.toFixed(3),
+          unitCostUsd: entry.unitCostUsd,
+        };
+        await this.repo.createLayer(tx, row);
+        added.push({
+          id: 0n,
+          remainingQty: row.qty,
+          unitCostUsd: row.unitCostUsd,
+        });
+      }
+      const cost =
+        method === 'AVERAGE'
+          ? weightedAverage({
+              onHandBefore,
+              currentCost: current,
+              qty,
+              unitCost: value.div(qty),
+            })
+          : remainingCost(
+              [...before, ...added],
+              onHand,
+              impliedUntrackedCost(before, onHandBefore, current),
+            );
+      await this.saveCost(tx, productId, current, cost);
+    }
+  }
+
+  /**
+   * Cost of valued units that already left stock: consumes the oldest layers and returns the unit cost
+   * of the exit (the product cost with AVERAGE, the cost of the layers taken with FIFO). `pending`
+   * is units already on hand whose layer is not open yet (a surplus of the same count), left out.
+   */
+  private async costOut(
+    tx: Tx,
+    productId: bigint,
+    qty: Prisma.Decimal,
+    method: CostingMethod,
+    pending: Prisma.Decimal = ZERO,
+  ): Promise<string> {
+    const locked = await this.repo.lockProductCost(tx, productId);
+    const current = locked.costUsd;
+    const layers = await this.repo.openLayers(tx, productId);
+    // The units have already left: on hand before the exit is what is left plus qty.
+    const onHand = new Prisma.Decimal(locked.onHand).minus(pending);
+    const onHandBefore = new Prisma.Decimal(onHand).plus(qty);
+    const untrackedCost =
+      method === 'AVERAGE'
+        ? new Prisma.Decimal(current)
+        : impliedUntrackedCost(layers, onHandBefore, current);
+    const fifo = consumeFifo(
+      layers,
+      qty,
+      untrackedCost,
+      untrackedQty(layers, onHandBefore),
+    );
+    for (const take of fifo.takes)
+      await this.repo.consumeLayer(tx, take.layerId, take.qty.toFixed(3));
+    if (method === 'AVERAGE') return new Prisma.Decimal(current).toFixed(2);
+    const left = layers.map((layer) => {
+      const taken = fifo.takes.find((t) => t.layerId === layer.id)?.qty;
+      return taken
+        ? {
+            ...layer,
+            remainingQty: new Prisma.Decimal(layer.remainingQty)
+              .minus(taken)
+              .toString(),
+          }
+        : layer;
+    });
+    await this.saveCost(
+      tx,
+      productId,
+      current,
+      remainingCost(left, onHand, untrackedCost),
+    );
+    return fifo.unitCost.toFixed(2);
+  }
+
+  private async saveCost(
+    tx: Tx,
+    productId: bigint,
+    current: string,
+    cost: Prisma.Decimal,
+  ) {
+    if (!cost.equals(current))
+      await this.repo.setProductCost(tx, productId, cost.toFixed(2));
+  }
+
+  /** COSTING_METHOD in force, read once per movement. */
+  private method(): Promise<CostingMethod> {
+    return this.parameters.get('COSTING_METHOD');
+  }
 
   /** Adds units to stock and recalculates the totals of the products touched. */
   async receive(tx: Tx, entries: StockEntry[]): Promise<void> {
@@ -204,6 +341,19 @@ export class InventoryService {
       lines.set(index, moveLines);
     }
     for (const take of takes) await this.repo.takeReserved(tx, take);
+    // One exit per product, whatever the number of shelves it left from.
+    const method = await this.method();
+    const unitCostOf = new Map<bigint, string>();
+    for (const [productId, group] of groupByProduct(items))
+      unitCostOf.set(
+        productId,
+        await this.costOut(
+          tx,
+          productId,
+          group.reduce((sum, i) => sum.plus(i.qty), ZERO),
+          method,
+        ),
+      );
 
     const first = items[0].locationId;
     const { moveIdList } = await this.repo.createPicking(tx, {
@@ -222,7 +372,7 @@ export class InventoryService {
         destLocationId: destOf(item.locationId),
         expectedQty: item.qty.toFixed(3),
         doneQty: item.qty.toFixed(3),
-        unitCostUsd: item.unitCostUsd,
+        unitCostUsd: unitCostOf.get(item.productId)!,
         purchaseLineId: null,
         saleLineId: item.saleLineId,
         lines: lines.get(index)!,
@@ -312,14 +462,26 @@ export class InventoryService {
         lines: move.lines.map(back),
       })),
     });
+    // Units back on the shelf enter at the cost they left with.
+    await this.costIn(
+      tx,
+      moves.map((move, i) => ({
+        productId: move.productId,
+        stockMoveId: moveIdList[i],
+        qty: move.lines
+          .filter((l) => l.condition === 'AVAILABLE')
+          .reduce((sum, l) => sum.plus(l.qty), ZERO),
+        unitCostUsd: move.unitCostUsd,
+      })),
+    );
     return moveIdList;
   }
 
   /**
    * Applies the differences of an approved count (SE-08) at one location, on AVAILABLE units: a
    * surplus enters from the warehouse's virtual adjustments location, a shortage leaves to it. One
-   * INVENTORY_ADJUSTMENT picking with a move per line; a surplus also gets a cost layer at the
-   * product cost. Fails with ADJUST_RESERVED when a shortage would leave less on hand than is
+   * INVENTORY_ADJUSTMENT picking with a move per line. A surplus enters at the product cost; a
+   * shortage leaves at the cost COSTING_METHOD gives. Fails with ADJUST_RESERVED when a shortage would leave less on hand than is
    * reserved. Returns the picking.
    */
   async adjust(
@@ -334,7 +496,6 @@ export class InventoryService {
         productId: bigint;
         lotId: bigint | null;
         difference: Prisma.Decimal;
-        unitCostUsd: string;
       }>;
     },
   ) {
@@ -350,6 +511,10 @@ export class InventoryService {
       data.warehouseId,
       'INVENTORY_LOSS',
     );
+    const method = await this.method();
+    const unitCosts: string[] = [];
+    // Surplus units added in this loop get their layer at the end: shortages leave them out.
+    const pending = new Map<bigint, Prisma.Decimal>();
     for (const line of lines) {
       const row = {
         productId: line.productId,
@@ -358,11 +523,32 @@ export class InventoryService {
         condition: 'AVAILABLE' as const,
         qty: line.difference.abs().toFixed(3),
       };
-      if (line.difference.isPositive()) await this.repo.addToQuant(tx, row);
-      else if (!(await this.repo.removeFromQuant(tx, row)))
+      if (line.difference.isPositive()) {
+        await this.repo.addToQuant(tx, row);
+        pending.set(
+          line.productId,
+          (pending.get(line.productId) ?? ZERO).plus(line.difference),
+        );
+        // A surplus enters at the product cost.
+        unitCosts.push(
+          new Prisma.Decimal(
+            (await this.repo.lockProductCost(tx, line.productId)).costUsd,
+          ).toFixed(2),
+        );
+      } else if (!(await this.repo.removeFromQuant(tx, row)))
         throw new AdjustReservedError(line.productId);
+      else
+        unitCosts.push(
+          await this.costOut(
+            tx,
+            line.productId,
+            line.difference.abs(),
+            method,
+            pending.get(line.productId),
+          ),
+        );
     }
-    const moves = lines.map((line) => {
+    const moves = lines.map((line, i) => {
       const surplus = line.difference.isPositive();
       const from = surplus ? loss : data.locationId;
       const to = surplus ? data.locationId : loss;
@@ -373,7 +559,7 @@ export class InventoryService {
         destLocationId: to,
         expectedQty: qty,
         doneQty: qty,
-        unitCostUsd: line.unitCostUsd,
+        unitCostUsd: unitCosts[i],
         purchaseLineId: null,
         saleLineId: null,
         lines: [
@@ -400,14 +586,21 @@ export class InventoryService {
       createdBy: data.userId,
       moves,
     });
-    for (const [i, line] of lines.entries())
-      if (line.difference.isPositive())
-        await this.repo.createLayer(tx, {
-          productId: line.productId,
-          stockMoveId: moveIdList[i],
-          qty: moves[i].doneQty,
-          unitCostUsd: line.unitCostUsd,
-        });
+    await this.costIn(
+      tx,
+      lines.flatMap((line, i) =>
+        line.difference.isPositive()
+          ? [
+              {
+                productId: line.productId,
+                stockMoveId: moveIdList[i],
+                qty: line.difference,
+                unitCostUsd: unitCosts[i],
+              },
+            ]
+          : [],
+      ),
+    );
     await this.repo.recalcProducts(tx, [
       ...new Set(lines.map((l) => l.productId)),
     ]);
@@ -523,7 +716,7 @@ export class InventoryService {
    * The new unit of an approved REPLACEMENT claim (SC-02 RF-07), from the warehouse that received
    * the claimed part: free AVAILABLE units of its sellable quants (locked in id order; reserved
    * units are never taken) leave in one OUTGOING_WARRANTY picking to the warehouse's CUSTOMER
-   * location, reason WARRANTY_REPLACEMENT, costed at Product.costUsd like a sale exit. Null when the
+   * location, reason WARRANTY_REPLACEMENT, costed by COSTING_METHOD like a sale exit. Null when the
    * warehouse lacks free units: nothing moves then.
    */
   async issueReplacement(
@@ -578,12 +771,13 @@ export class InventoryService {
       warehouseId,
       'CUSTOMER',
     );
-    // Same cost as a sale exit (orders / counter sales: Product.costUsd). If sale exits change how
-    // they are costed, this exit must follow them.
-    const cost =
-      (await this.repo.productCosts(tx, [item.productId])).get(
-        item.productId,
-      ) ?? '0.00';
+    // Costed like a sale exit: consumes the oldest layers (COSTING_METHOD).
+    const cost = await this.costOut(
+      tx,
+      item.productId,
+      item.qty,
+      await this.method(),
+    );
     const locations = [...new Set(takes.map((x) => x.locationId))];
     const { picking } = await this.repo.createPicking(tx, {
       pickingNumber: `REEMP-${claim.claimNumber}`,
@@ -637,6 +831,16 @@ export class AdjustReservedError extends Error {
   }
 }
 type NewMoveLine = NewMove['lines'][number];
+
+/** Items grouped by product, in product order (the lock order of costing). */
+function groupByProduct<T extends { productId: bigint }>(
+  items: T[],
+): Array<[bigint, T[]]> {
+  const groups = new Map<bigint, T[]>();
+  for (const item of items)
+    groups.set(item.productId, [...(groups.get(item.productId) ?? []), item]);
+  return [...groups].sort((a, b) => cmp(a[0], b[0]));
+}
 
 /** The move lines without their last `qty` units (taken from the last lines first). */
 function trimLines(

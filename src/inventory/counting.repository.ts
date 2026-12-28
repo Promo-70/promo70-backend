@@ -96,7 +96,6 @@ export interface CountingRepository {
   review(tx: Tx, id: bigint, data: CountReview): Promise<boolean>;
   /** Reason of the adjustment on the lines with a difference. */
   setLineReason(tx: Tx, countId: bigint, reasonId: bigint): Promise<void>;
-  productCosts(tx: Tx, ids: bigint[]): Promise<Map<bigint, string>>;
 }
 
 export const quantKey = (productId: bigint, lotId: bigint | null) =>

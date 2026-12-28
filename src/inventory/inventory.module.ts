@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SystemParametersModule } from '../system-parameters/system-parameters.module.js';
 import { COUNT_NOTIFIER, LogCountNotifier } from './count-notifier.js';
 import { COUNTING_REPOSITORY } from './counting.repository.js';
 import { CountingService } from './counting.service.js';
@@ -11,6 +12,7 @@ import { ReceivingService } from './receiving.service.js';
 
 /** Stock: InventoryService is the only place that moves it. Receipts (SE-07); counts and adjustments (SE-08). */
 @Module({
+  imports: [SystemParametersModule],
   providers: [
     InventoryService,
     ReceivingService,

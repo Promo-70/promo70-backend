@@ -1,4 +1,5 @@
 import type { Tx } from '../common/transaction.js';
+import type { OpenLayer } from './costing.rules.js';
 import type {
   ItemCondition,
   PickingStatus,
@@ -135,8 +136,6 @@ export interface InventoryRepository {
   claimReturnLines(tx: Tx, claimId: bigint): Promise<ClaimReturnLine[]>;
   /** First active DAMAGED location of the warehouse, or null. */
   damagedLocation(tx: Tx, warehouseId: bigint): Promise<bigint | null>;
-  /** Product.costUsd of each product, to cost an exit. */
-  productCosts(tx: Tx, ids: bigint[]): Promise<Map<bigint, string>>;
   findLocations(tx: Tx, ids: bigint[]): Promise<StockLocation[]>;
   /** Lots that exist and belong to the product, as "lotId|productId" keys. */
   findLots(
@@ -217,6 +216,19 @@ export interface InventoryRepository {
       unitCostUsd: string;
     },
   ): Promise<void>;
+  /**
+   * Product.cost_usd and the valued units on hand (AVAILABLE quants of the product in every
+   * location), locking the product row so its cost changes one movement at a time.
+   */
+  lockProductCost(
+    tx: Tx,
+    productId: bigint,
+  ): Promise<{ costUsd: string; onHand: string }>;
+  setProductCost(tx: Tx, productId: bigint, costUsd: string): Promise<void>;
+  /** Layers with units left, oldest first, locked FOR UPDATE. */
+  openLayers(tx: Tx, productId: bigint): Promise<OpenLayer[]>;
+  /** Takes qty from a layer's remaining units. */
+  consumeLayer(tx: Tx, layerId: bigint, qty: string): Promise<void>;
   /** Sets Product.qtyAvailable, qtyReserved, qtyInCustody and qtyDamaged from StockQuant. */
   recalcProducts(tx: Tx, productIds: bigint[]): Promise<void>;
   /**
