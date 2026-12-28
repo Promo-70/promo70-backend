@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import type { AuditRecorder } from '../common/audit.js';
 import { expectValidationError } from '../common/testing/expect-validation-error.js';
+import { validationError } from '../common/validation-error.js';
 import type { TransactionService, Tx } from '../common/transaction.js';
 import { Prisma, type Sale } from '../generated/prisma/client.js';
 import type { PricingService } from '../pricing/pricing.service.js';
@@ -86,18 +87,38 @@ function setup() {
     [101n, '2.50'],
     [102n, '0'],
   ]);
+  /** Lists compatible with each customer, default first; list 6 is 10 % below list 5. */
+  const compatible = new Map<bigint, bigint[]>([
+    [10n, [5n, 6n]],
+    [11n, [5n]],
+  ]);
+  const listsOf = (partner: bigint) =>
+    (compatible.get(partner) ?? []).map((id) => ({ id }));
   const pricing = {
-    priceForCustomer: vi.fn((_partner: bigint, productId: bigint) => {
+    compatibleLists: vi.fn((partner: bigint) =>
+      Promise.resolve(listsOf(partner)),
+    ),
+    customerPriceList: vi.fn(
+      (partner: bigint, _now: Date, requested?: bigint | null) => {
+        const lists = listsOf(partner);
+        const defaultList = lists[0] ?? null;
+        if (requested == null)
+          return Promise.resolve({ list: defaultList, defaultList });
+        const list = lists.find((l) => l.id === requested);
+        if (!list)
+          return Promise.reject(validationError('priceListId', 'INVALID'));
+        return Promise.resolve({ list, defaultList });
+      },
+    ),
+    priceWithList: vi.fn((list: { id: bigint } | null, productId: bigint) => {
       const usd = prices.get(productId);
-      return Promise.resolve(
-        usd === undefined
-          ? null
-          : {
-              usd: new Prisma.Decimal(usd),
-              priceListId: 5n,
-              priceListRuleId: productId === 100n ? 7n : null,
-            },
-      );
+      if (usd === undefined) return Promise.resolve(null);
+      const base = new Prisma.Decimal(usd);
+      return Promise.resolve({
+        usd: list?.id === 6n ? base.mul('0.9') : base,
+        priceListId: list?.id ?? null,
+        priceListRuleId: productId === 100n && list?.id === 5n ? 7n : null,
+      });
     }),
   } as unknown as PricingService;
   let rate: {
@@ -144,13 +165,23 @@ function setup() {
     partnerId: 99n,
     can: (p) => p === 'sales.quote.read' || p === 'sales.quote.create',
   };
+  const manager: QuoteCaller = {
+    actor: { userId: 4n, traceId: 't' },
+    partnerId: 98n,
+    can: (p) =>
+      p === 'sales.quote.read' ||
+      p === 'sales.quote.create' ||
+      p === 'sales.priceList.override',
+  };
   return {
     repo,
     service,
     audit,
+    pricing,
     customer,
     other,
     seller,
+    manager,
     noRate: () => (rate = null),
   };
 }
@@ -341,5 +372,132 @@ describe('QuotesService find and requote', () => {
       [ID1],
     );
     expect(await service.count(null)).toBe(2);
+  });
+});
+
+describe('QuotesService price list choice', () => {
+  it("prices with the customer's default list when none is chosen", async () => {
+    const { service, seller } = setup();
+    const quote = await service.request(
+      { publicId: ID1, customerId: 10n, lines: LINES },
+      seller,
+    );
+    expect(quote.priceListId).toBe(5n);
+  });
+
+  it('refuses a chosen list without sales.priceList.override, before pricing anything', async () => {
+    const { service, seller, customer, pricing, repo } = setup();
+    for (const caller of [seller, customer]) {
+      const err = await service
+        .request(
+          { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 6n },
+          caller,
+        )
+        .catch((e: unknown) => e);
+      expect(code(err)).toBe('FORBIDDEN');
+      expect((err as GraphQLError).extensions?.required).toEqual([
+        'sales.priceList.override',
+      ]);
+    }
+    expect(pricing.customerPriceList).not.toHaveBeenCalled();
+    expect(repo.sales).toHaveLength(0);
+  });
+
+  it('prices with a compatible list chosen by a user with the permission and audits the default one', async () => {
+    const { service, manager, repo, audit } = setup();
+    const quote = await service.request(
+      { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 6n },
+      manager,
+    );
+    expect(quote).toMatchObject({ priceListId: 6n, subtotalUsd: '32.54' });
+    const saved = (repo.sales[0] as unknown as { saved: NewQuote['lines'] })
+      .saved;
+    expect(saved[0]).toMatchObject({
+      unitPriceUsd: '9.72',
+      priceListRuleId: null,
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      manager.actor,
+      expect.objectContaining({
+        newValues: expect.objectContaining({
+          priceListId: 6n,
+          priceListOverride: { defaultPriceListId: 5n },
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('does not mark an override when the chosen list is the default one', async () => {
+    const { service, manager, audit } = setup();
+    await service.request(
+      { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 5n },
+      manager,
+    );
+    const values = (
+      audit.record.mock.calls[0] as unknown as [
+        unknown,
+        { newValues: Record<string, unknown> },
+      ]
+    )[1].newValues;
+    expect(values).not.toHaveProperty('priceListOverride');
+  });
+
+  it('refuses a list that is not compatible with the customer', async () => {
+    const { service, manager, repo } = setup();
+    await expectValidationError(
+      service.request(
+        { publicId: ID1, customerId: 11n, lines: LINES, priceListId: 6n },
+        manager,
+      ),
+      'priceListId',
+      'INVALID',
+    );
+    expect(repo.sales).toHaveLength(0);
+  });
+
+  it('uses base prices when the customer has no compatible list', async () => {
+    const { service, manager, repo } = setup();
+    repo.customers.set(13n, {
+      id: 13n,
+      partnerType: 'CUSTOMER',
+      isActive: true,
+    });
+    const quote = await service.request(
+      { publicId: ID1, customerId: 13n, lines: LINES },
+      manager,
+    );
+    expect(quote).toMatchObject({ priceListId: null, subtotalUsd: '36.15' });
+  });
+
+  it('treats a retry with another chosen list as a different request', async () => {
+    const { service, manager } = setup();
+    await service.request(
+      { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 6n },
+      manager,
+    );
+    const err = await service
+      .request(
+        { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 5n },
+        manager,
+      )
+      .catch((e: unknown) => e);
+    expect(code(err)).toBe('CONFLICT');
+  });
+
+  it('keeps the chosen list on requote for a user with the permission, and the default one otherwise', async () => {
+    const { service, manager, customer } = setup();
+    const chosen = await service.request(
+      { publicId: ID1, customerId: 10n, lines: LINES, priceListId: 6n },
+      manager,
+    );
+    const again = await service.requote(chosen.publicId, ID2, manager);
+    expect(again.priceListId).toBe(6n);
+    const own = await service.requote(
+      chosen.publicId,
+      '0190b3a0-0000-7000-8000-000000000003',
+      customer,
+    );
+    expect(own.priceListId).toBe(5n);
   });
 });

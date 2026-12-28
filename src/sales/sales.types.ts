@@ -48,6 +48,12 @@ export class RequestQuoteInput {
     description: '1 to 100 lines, each product once',
   })
   lines?: QuoteLineInput[] | null;
+  @Field(() => BigIntScalar, {
+    nullable: true,
+    description:
+      "A price list compatible with the customer (customerPriceLists) instead of their default one. Needs sales.priceList.override (FORBIDDEN otherwise); a list that is not compatible answers VAL-001 on priceListId. Empty = the customer's default list",
+  })
+  priceListId?: bigint | null;
 }
 
 // ---- Counter sales (GC-03) ----
@@ -78,6 +84,12 @@ export class CreateCounterOrderInput {
     description: '1 to 100 lines, each product once',
   })
   lines?: QuoteLineInput[] | null;
+  @Field(() => BigIntScalar, {
+    nullable: true,
+    description:
+      "A price list compatible with the customer (customerPriceLists) instead of their default one. Needs sales.priceList.override (FORBIDDEN otherwise); a list that is not compatible answers VAL-001 on priceListId. Empty = the customer's default list",
+  })
+  priceListId?: bigint | null;
 }
 
 @InputType({

@@ -43,7 +43,7 @@ Todo usuario tiene su ficha de partner. Un trigger de base de datos (`User_ensur
 | `convertQuoteToOrder(publicId)`, `requote(publicId, newPublicId)` | El dueño o el personal con `sales.quote.create` |
 | `quotes`, `quotesCount` | `sales.quote.read` |
 
-- **Precios del servidor:** cada línea toma el precio con la lista del cliente (GC-02) y la tasa oficial vigente. Se congelan en la línea `unit_price_usd`, `unit_price_ves`, los subtotales y `price_list_rule_id`; la venta guarda `rate_id` y `exchange_rate_ves`. VES = USD × tasa, 2 decimales, ROUND_HALF_UP.
+- **Precios del servidor:** cada línea toma el precio con la lista por defecto del cliente (GC-02), u otra lista compatible elegida con `priceListId` y el permiso `sales.priceList.override` (ver `docs/listas-precios.md`), y la tasa oficial vigente. Se congelan en la línea `unit_price_usd`, `unit_price_ves`, los subtotales y `price_list_rule_id`; la venta guarda `rate_id` y `exchange_rate_ves`. VES = USD × tasa, 2 decimales, ROUND_HALF_UP.
 - **Vigencia:** `valid_until` = ahora + `QUOTE_VALIDITY_DAYS`. Es convertible estrictamente antes de esa hora; `quoteExpired` lo indica.
 - **Idempotencia:** el `publicId` (UUIDv7 del cliente) es obligatorio; repetirlo devuelve la misma cotización y repetirlo con otras líneas responde `CONFLICT`.
 - **Conversión:** una cotización vigente pasa a `CONFIRMED` con `confirmed_at`, mismos precios y misma tasa, auditada. La actualización exige `status = QUOTATION AND valid_until > now()`, así que dos conversiones no coinciden. Vencida: `CONFLICT` en `validUntil` con `requote: true`, y `requote` crea una nueva a precios de hoy.

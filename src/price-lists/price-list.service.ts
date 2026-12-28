@@ -3,6 +3,7 @@ import { t } from '@nestjs/i18n';
 import { conflictError, db, mustExist, notFoundError, page } from '../common/errors.js';
 import { present } from '../common/input.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { CustomerCategory } from '../graphql/generated/enums.js';
 import '../i18n/translations.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { minQty, priceListData, rulePrice, ruleTarget, validity } from './price-list.rules.js';
@@ -40,8 +41,14 @@ export class PriceListService {
     const data = priceListData(input, true);
     validity(data.validFrom ?? null, data.validTo ?? null);
     await this.checkUnique(null, data.code, data.customerCategory);
+    const categories = allowedCategories(input.allowedCustomerCategories);
+    const allowed = categories?.length
+      ? { priceListCustomerCategories: { create: categories.map((customerCategory) => ({ customerCategory })) } }
+      : {};
     return db(() =>
-      this.prisma.priceList.create({ data: { ...data, createdBy: author } as Prisma.PriceListUncheckedCreateInput }),
+      this.prisma.priceList.create({
+        data: { ...data, createdBy: author, ...allowed } as Prisma.PriceListUncheckedCreateInput,
+      }),
     );
   }
 
@@ -54,7 +61,37 @@ export class PriceListService {
       data.validTo === undefined ? current.validTo : data.validTo,
     );
     await this.checkUnique(id, data.code, data.customerCategory);
-    return db(() => this.prisma.priceList.update({ where: { id }, data: { ...data, updatedAt: new Date() } }));
+    const categories = allowedCategories(input.allowedCustomerCategories);
+    const allowed =
+      categories === undefined
+        ? {}
+        : {
+            priceListCustomerCategories: {
+              deleteMany: {},
+              create: categories.map((customerCategory) => ({ customerCategory })),
+            },
+          };
+    return db(() => this.prisma.priceList.update({ where: { id }, data: { ...data, updatedAt: new Date(), ...allowed } }));
+  }
+
+  /** Customer categories the list is allowed for (PriceListCustomerCategory), in enum order. */
+  async allowedCustomerCategories(priceListId: bigint): Promise<CustomerCategory[]> {
+    const rows = await db(() =>
+      this.prisma.priceListCustomerCategory.findMany({
+        where: { priceListId },
+        select: { customerCategory: true },
+        orderBy: { customerCategory: 'asc' },
+      }),
+    );
+    return rows.map((r) => r.customerCategory as CustomerCategory);
+  }
+
+  /** Lists by id, in the order of the ids. */
+  async byIds(ids: bigint[]) {
+    if (!ids.length) return [];
+    const rows = await db(() => this.prisma.priceList.findMany({ where: { id: { in: ids } } }));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
   /** Deletes the list and its rules. Fails with FOREIGN_KEY while customers or sales point to it: deactivate it instead. */
@@ -144,6 +181,12 @@ export class PriceListService {
     });
     if (taken) throw conflictError('minQty', t('errors.priceList.ruleExists'));
   }
+}
+
+/** The categories sent, without repeats: undefined = leave as they are, null or [] = none. */
+export function allowedCategories(value: CustomerCategory[] | null | undefined): CustomerCategory[] | undefined {
+  if (value === undefined) return undefined;
+  return [...new Set(value ?? [])];
 }
 
 function listWhere(filter: PriceListFilter): Prisma.PriceListWhereInput {

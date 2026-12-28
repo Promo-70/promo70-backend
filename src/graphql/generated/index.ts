@@ -53,6 +53,7 @@ import { PurchaseResolver } from './resolvers/purchase.resolver.js';
 import { PurchaseLineResolver } from './resolvers/purchase-line.resolver.js';
 import { PriceListResolver } from './resolvers/price-list.resolver.js';
 import { PriceListRuleResolver } from './resolvers/price-list-rule.resolver.js';
+import { PriceListCustomerCategoryResolver } from './resolvers/price-list-customer-category.resolver.js';
 import { PromotionResolver } from './resolvers/promotion.resolver.js';
 import { PromotionLineResolver } from './resolvers/promotion-line.resolver.js';
 import { SaleResolver } from './resolvers/sale.resolver.js';
@@ -123,6 +124,7 @@ export const GENERATED_RESOLVERS = [
   PurchaseLineResolver,
   PriceListResolver,
   PriceListRuleResolver,
+  PriceListCustomerCategoryResolver,
   PromotionResolver,
   PromotionLineResolver,
   SaleResolver,

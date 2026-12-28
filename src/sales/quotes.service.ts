@@ -38,6 +38,8 @@ export type Can = (permission: string) => boolean;
 
 export const QUOTE_READ = 'sales.quote.read';
 export const QUOTE_CREATE = 'sales.quote.create';
+/** Choose, for a quotation or counter order, a price list other than the customer's default. */
+export const PRICE_LIST_OVERRIDE = 'sales.priceList.override';
 
 const CHANNELS = [
   'WEB',
@@ -66,6 +68,19 @@ export interface SaleDraft {
     | 'totalVes'
     | 'lines'
   >;
+  /** The customer's default list, which `sale.priceListId` replaces when one was chosen. */
+  defaultPriceListId: bigint | null;
+}
+
+/** FORBIDDEN on priceListId without sales.priceList.override. */
+export function priceListForbidden(): GraphQLError {
+  return new GraphQLError(t('errors.auth.forbidden'), {
+    extensions: {
+      code: 'FORBIDDEN',
+      required: [PRICE_LIST_OVERRIDE],
+      details: { field: 'priceListId' },
+    },
+  });
 }
 
 export interface RequestQuoteInput {
@@ -74,6 +89,11 @@ export interface RequestQuoteInput {
   customerId?: bigint | null;
   channel?: string | null;
   lines?: QuoteLineInput[] | null;
+  /**
+   * A list compatible with the customer instead of their default one; needs sales.priceList.override.
+   * Empty = the default list.
+   */
+  priceListId?: bigint | null;
 }
 
 /**
@@ -137,14 +157,19 @@ export class QuotesService {
       throw conflictError('customerId', t('errors.sales.noPartner'));
     const channel = this.channel(input.channel, staff);
     const lines = quoteLines(input.lines);
+    const requestedList = input.priceListId ?? null;
+    if (requestedList != null && !caller.can(PRICE_LIST_OVERRIDE))
+      throw priceListForbidden();
     const now = new Date();
     const days = await this.parameters.get('QUOTE_VALIDITY_DAYS');
 
-    const draft = await this.draft(customerId, lines, now);
+    const draft = await this.draft(customerId, lines, now, requestedList);
     return this.transactions.run((tx) =>
       idempotent(publicId, {
         find: () => this.repo.findByPublicId(publicId, tx),
-        same: (existing) => sameRequest(existing, customerId, lines),
+        same: (existing) =>
+          sameRequest(existing, customerId, lines) &&
+          (requestedList == null || existing.priceListId === requestedList),
         create: async () => {
           const data: NewQuote = {
             ...draft.sale,
@@ -161,7 +186,7 @@ export class QuotesService {
               action: 'CREATE',
               entityName: 'Sale',
               entityPublicId: quote.publicId,
-              newValues: data,
+              newValues: withListOverride(data, draft),
             },
             tx,
           );
@@ -174,11 +199,14 @@ export class QuotesService {
   /**
    * Prices lines for a customer: checks the customer, takes the official rate in force and the
    * customer's price list (GC-02), and freezes USD and VES per line. Shared with orders (GC-05).
+   * `priceListId` prices with that list instead of the default one: it must be compatible with the
+   * customer (VAL-001 otherwise); the caller checks sales.priceList.override.
    */
   async draft(
     customerId: bigint,
     lines: QuoteLineRequest[],
     now = new Date(),
+    priceListId?: bigint | null,
   ): Promise<SaleDraft> {
     const customer = await this.repo.customer(customerId);
     if (!customer) throw validationError('customerId', 'INVALID');
@@ -197,13 +225,17 @@ export class QuotesService {
       });
 
     const rateValue = new Prisma.Decimal(rate.rateValue.toString());
+    const { list, defaultList } = await this.pricing.customerPriceList(
+      customerId,
+      now,
+      priceListId,
+    );
     const priced = await Promise.all(
       lines.map(async (line, i) => {
-        const price = await this.pricing.priceForCustomer(
-          customerId,
+        const price = await this.pricing.priceWithList(
+          list,
           line.productId,
           line.qty,
-          now,
         );
         if (!price) throw validationError(`lines.${i}.productId`, 'INVALID');
         if (price.usd.lte(0))
@@ -226,9 +258,7 @@ export class QuotesService {
         customerId,
         currencyId,
         rateId: rate.id,
-        priceListId:
-          priced.find((p) => p.price.priceListId != null)?.price.priceListId ??
-          null,
+        priceListId: list?.id ?? null,
         exchangeRateVes: rateValue.toFixed(6),
         subtotalUsd: totals.subtotalUsd.toFixed(2),
         totalUsd: totals.totalUsd.toFixed(2),
@@ -243,10 +273,15 @@ export class QuotesService {
           subtotalVes: amounts.subtotalVes.toFixed(2),
         })),
       },
+      defaultPriceListId: defaultList?.id ?? null,
     };
   }
 
-  /** A new quotation with the same customer and lines at today's prices and rate. */
+  /**
+   * A new quotation with the same customer and lines at today's prices and rate. A list chosen on the
+   * original is kept when the caller may choose lists and it is still compatible with the customer;
+   * otherwise the customer's default list applies.
+   */
   async requote(
     publicId: string,
     newPublicId: string | null | undefined,
@@ -254,6 +289,12 @@ export class QuotesService {
   ): Promise<Sale> {
     const quote = await this.repo.findByPublicId(publicId);
     if (!quote || !this.mayConvert(quote, caller)) throw notFoundError();
+    const keepList =
+      quote.priceListId != null &&
+      caller.can(PRICE_LIST_OVERRIDE) &&
+      (await this.pricing.compatibleLists(quote.customerId)).some(
+        (l) => l.id === quote.priceListId,
+      );
     return this.request(
       {
         publicId: newPublicId,
@@ -264,6 +305,7 @@ export class QuotesService {
             ? null
             : quote.channel,
         lines: quote.lines.map((l) => ({ productId: l.productId, qty: l.qty })),
+        priceListId: keepList ? quote.priceListId : null,
       },
       caller,
     );
@@ -296,6 +338,19 @@ export class QuotesService {
       (sale.customerId === caller.partnerId || caller.can(QUOTE_CREATE))
     );
   }
+}
+
+/** Audit values of a new sale; a chosen list also records the customer's default one. */
+export function withListOverride<T extends { priceListId?: bigint | null }>(
+  values: T,
+  draft: SaleDraft,
+): T | (T & { priceListOverride: { defaultPriceListId: bigint | null } }) {
+  return values.priceListId === draft.defaultPriceListId
+    ? values
+    : {
+        ...values,
+        priceListOverride: { defaultPriceListId: draft.defaultPriceListId },
+      };
 }
 
 function sameRequest(

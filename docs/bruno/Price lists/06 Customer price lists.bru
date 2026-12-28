@@ -1,0 +1,41 @@
+meta {
+  name: Customer price lists
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:graphql {
+  query CustomerPriceLists($customerId: BigInt!) {
+    customerPriceLists(customerId: $customerId) {
+      isDefault
+      priceList { id code name defaultAdjustmentPct allowedCustomerCategories }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "customerId": "{{customerId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.errors: isUndefined
+}
+
+docs {
+  # customerPriceLists
+
+  Lists a sale for the customer can use, active and in force, default first: the customer's assigned list, the default list of their category, then the lists allowed for their category (`allowedCustomerCategories`) by code. Pass one as `priceListId` of `requestQuote` or `createCounterOrder` to price with it. Needs `sales.priceList.override`. Empty: base prices.
+}

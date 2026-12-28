@@ -184,6 +184,9 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
         prisma,
         users.map((u) => u.id),
       );
+      await prisma.priceList.deleteMany({
+        where: { code: { startsWith: s.toUpperCase() } },
+      });
     }
     await app?.close();
   }, 120_000);
@@ -445,5 +448,112 @@ describe('Partners and quotations (e2e, GC-04)', { timeout: 120_000 }, () => {
       quoteExpired: false,
       totalUsd: '12.5',
     });
+  });
+
+  it('a user with sales.priceList.override quotes with another list compatible with the customer', async () => {
+    const S = s.toUpperCase();
+    const ana = await prisma.user.findUniqueOrThrow({
+      where: { username: `${s}-ana` },
+      select: { partnerId: true },
+    });
+    const author = await prisma.user.findUniqueOrThrow({
+      where: { username: `${s}-gerente` },
+      select: { id: true },
+    });
+    // Assigned to Ana (her default), allowed for FLEET (her category) and not allowed for her.
+    const own = await prisma.priceList.create({
+      data: { code: `${S}-L0`, name: 'Asignada e2e', createdBy: author.id },
+    });
+    const CREATE = `mutation($d: PriceListCreateInput!) { createPriceList(data: $d) { id allowedCustomerCategories } }`;
+    const fleet = (
+      await ok(
+        CREATE,
+        {
+          d: {
+            code: `${S}-L1`,
+            name: 'Flota e2e',
+            defaultAdjustmentPct: '-10',
+            allowedCustomerCategories: ['FLEET', 'FLEET'],
+          },
+        },
+        tokens.gerente,
+      )
+    ).createPriceList;
+    expect(fleet.allowedCustomerCategories).toEqual(['FLEET']);
+    const other = (
+      await ok(
+        CREATE,
+        {
+          d: {
+            code: `${S}-L2`,
+            name: 'Taller e2e',
+            defaultAdjustmentPct: '-30',
+            allowedCustomerCategories: ['WORKSHOP_MECHANIC'],
+          },
+        },
+        tokens.gerente,
+      )
+    ).createPriceList;
+    await prisma.partner.update({
+      where: { id: ana.partnerId! },
+      data: { priceListId: own.id, customerCategory: 'FLEET' },
+    });
+
+    const OPTIONS = `query($c: BigInt!) { customerPriceLists(customerId: $c) { isDefault priceList { id code } } }`;
+    const options = (
+      await ok(OPTIONS, { c: ana.partnerId!.toString() }, tokens.gerente)
+    ).customerPriceLists as { isDefault: boolean; priceList: { id: string } }[];
+    expect(options[0]).toMatchObject({
+      isDefault: true,
+      priceList: { id: own.id.toString() },
+    });
+    const offered = options.map((o) => o.priceList.id);
+    expect(offered).toContain(fleet.id);
+    expect(offered).not.toContain(other.id);
+    expect(
+      (
+        await errorOf(
+          OPTIONS,
+          { c: ana.partnerId!.toString() },
+          tokens.vendedor,
+        )
+      ).code,
+    ).toBe('FORBIDDEN');
+
+    const quote = (i: Record<string, unknown>, token: string) =>
+      gql(
+        `mutation($i: RequestQuoteInput!) { requestQuote(input: $i) { priceListId saleLines { unitPriceUsd } } }`,
+        {
+          i: {
+            publicId: randomUUID(),
+            customerId: ana.partnerId!.toString(),
+            lines: [{ productId: ids.product.toString(), qty: '1' }],
+            ...i,
+          },
+        },
+        token,
+      );
+    // Default: the assigned list, at the base price.
+    expect((await quote({}, tokens.gerente)).data?.requestQuote).toMatchObject({
+      priceListId: own.id.toString(),
+      saleLines: [{ unitPriceUsd: '12.5' }],
+    });
+    // Chosen: the FLEET list, 10 % off.
+    expect(
+      (await quote({ priceListId: fleet.id }, tokens.gerente)).data
+        ?.requestQuote,
+    ).toMatchObject({
+      priceListId: fleet.id,
+      saleLines: [{ unitPriceUsd: '11.25' }],
+    });
+    // A seller without the permission, and a list not allowed for her category.
+    expect(
+      (await quote({ priceListId: fleet.id }, tokens.vendedor)).errors?.[0]
+        .extensions.code,
+    ).toBe('FORBIDDEN');
+    expect(
+      (await quote({ priceListId: other.id }, tokens.gerente)).errors?.[0]
+        .extensions,
+    ).toMatchObject({ code: 'VAL-001', details: { field: 'priceListId' } });
   });
 });

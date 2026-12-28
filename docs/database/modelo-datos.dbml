@@ -13,6 +13,8 @@
 //   - PriceListRule: excepciones por producto o categoría de producto, con precio fijo o %, y cantidad mínima
 //   - Partner.price_list_id: lista asignada a un cliente puntual (manda sobre la de su categoría)
 //   - Sale.price_list_id y SaleLine.price_list_rule_id: trazabilidad del precio aplicado
+// Versión 2.7 · 28/12/2026: PriceListCustomerCategory, categorías de cliente para las que se permite cada lista
+//   (lista por defecto de la venta y cambio manual con sales.priceList.override)
 // Versión 2.6 · 06/12/2026: se retiran RefreshTokenFamily y RefreshToken (v2.5); los refresh tokens irán en Redis
 // Las cláusulas NULLS NOT DISTINCT y los índices parciales no tienen sintaxis DBML; se indican en la nota del índice y están en modelo-postgresql.sql
 // Convenciones: sección 3.3 del Manual del Sistema
@@ -1130,7 +1132,9 @@ Table PriceList {
   }
 
   note: '''v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
-1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+1. Lista (v2.7): la que se eligió en la venta (sales.priceList.override, solo entre las compatibles con el cliente) o, por defecto:
+   Partner.price_list_id; si no, la lista de su customer_category; si no, la primera por código de las permitidas para su
+   categoría (PriceListCustomerCategory). Solo listas activas y vigentes. Si no hay ninguna, Product.price_usd.
 2. Regla del producto con el mayor min_qty <= cantidad.
 3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
 4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
@@ -1167,6 +1171,24 @@ Table PriceListRule {
 
   note: 'v2.4: excepción de una lista. Exactamente un destino (producto o categoría) y exactamente un precio (fijo o %)'
 }
+
+Table PriceListCustomerCategory {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7']
+  price_list_id bigint [not null, note: 'Ref con delete: cascade al final de la tabla']
+  customer_category CustomerCategory [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (price_list_id, customer_category) [unique, name: 'lista_categoria_unica']
+    customer_category [name: 'lista_por_categoria_cliente']
+  }
+
+  note: '''v2.7: categorías de cliente para las que se permite la lista. Las compatibles con un cliente son su lista asignada
+(Partner.price_list_id), la lista por defecto de su categoría (PriceList.customer_category) y las permitidas para su categoría.'''
+}
+
+Ref: PriceListCustomerCategory.price_list_id > PriceList.id [delete: cascade]
 
 // Al borrar la lista, el producto o la categoría, la excepción deja de tener sentido y se borra con ellos
 Ref: PriceListRule.price_list_id > PriceList.id [delete: cascade]

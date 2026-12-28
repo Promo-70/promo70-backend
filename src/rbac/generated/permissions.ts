@@ -276,6 +276,12 @@ export const P = {
       update: "pricing.priceList.update",
       delete: "pricing.priceList.delete",
     },
+    priceListCustomerCategory: {
+      read: "pricing.priceListCustomerCategory.read",
+      create: "pricing.priceListCustomerCategory.create",
+      update: "pricing.priceListCustomerCategory.update",
+      delete: "pricing.priceListCustomerCategory.delete",
+    },
     priceListRule: {
       read: "pricing.priceListRule.read",
       create: "pricing.priceListRule.create",
@@ -564,6 +570,10 @@ export const GENERATED_PERMISSIONS: readonly PermissionSeedEntry[] = [
   { code: "pricing.priceList.delete", module: "pricing", description: "Eliminar PriceList" },
   { code: "pricing.priceList.read", module: "pricing", description: "Leer PriceList" },
   { code: "pricing.priceList.update", module: "pricing", description: "Actualizar PriceList" },
+  { code: "pricing.priceListCustomerCategory.create", module: "pricing", description: "Crear PriceListCustomerCategory" },
+  { code: "pricing.priceListCustomerCategory.delete", module: "pricing", description: "Eliminar PriceListCustomerCategory" },
+  { code: "pricing.priceListCustomerCategory.read", module: "pricing", description: "Leer PriceListCustomerCategory" },
+  { code: "pricing.priceListCustomerCategory.update", module: "pricing", description: "Actualizar PriceListCustomerCategory" },
   { code: "pricing.priceListRule.create", module: "pricing", description: "Crear PriceListRule" },
   { code: "pricing.priceListRule.delete", module: "pricing", description: "Eliminar PriceListRule" },
   { code: "pricing.priceListRule.read", module: "pricing", description: "Leer PriceListRule" },

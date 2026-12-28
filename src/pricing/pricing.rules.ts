@@ -61,6 +61,33 @@ export function inForce(
   return !(list.validTo && list.validTo <= now);
 }
 
+/** The lists a customer may be priced with, as the repository reads them. */
+export interface CustomerListSet {
+  /** Partner.price_list_id */
+  assigned: ListRecord | null;
+  /** The default list of the partner's customer_category (PriceList.customer_category) */
+  byCategory: ListRecord | null;
+  /** Lists allowed for the partner's customer_category (PriceListCustomerCategory), by code */
+  allowed?: ListRecord[];
+}
+
+/**
+ * Lists compatible with a customer, active and in force, without repeats and in order of preference:
+ * the list assigned to the customer, the default list of their category, then the lists allowed for
+ * their category by code. The first one is the default list of a sale; none means base prices.
+ */
+export function compatibleLists(
+  lists: CustomerListSet | null,
+  now: Date,
+): ListRecord[] {
+  if (!lists) return [];
+  const out: ListRecord[] = [];
+  for (const list of [lists.assigned, lists.byCategory, ...(lists.allowed ?? [])]) {
+    if (inForce(list, now) && !out.some((l) => l.id === list.id)) out.push(list);
+  }
+  return out;
+}
+
 /** Base price with a percentage applied: -10 = 10 % off, 15 = 15 % more. */
 export function adjust(base: Prisma.Decimal, pct: string): Prisma.Decimal {
   return money(base.mul(new Prisma.Decimal(100).plus(pct)).div(100));

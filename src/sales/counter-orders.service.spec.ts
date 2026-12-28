@@ -129,7 +129,7 @@ function setup(credit?: CreditService) {
     audit,
     credit,
   );
-  return { service, repo, stock, audit, rates };
+  return { service, repo, stock, audit, rates, quotes };
 }
 
 /** A draft of 2 × product 100 (25.00 USD, 2500.00 VES at 100). */
@@ -205,6 +205,29 @@ describe('CounterOrdersService.create', () => {
       ),
       'posSessionId',
       'INVALID',
+    );
+  });
+
+  it('chooses a price list only with sales.priceList.override (from the resolver)', async () => {
+    const s = setup();
+    const input = {
+      publicId: ORDER,
+      customerId: 10n,
+      posSessionId: 1n,
+      lines: [{ productId: 100n, qty: '1' }],
+      priceListId: 6n,
+    };
+    const denied = await s.service.create(input, SELLER).catch((e) => e);
+    expect(code(denied)).toBe('FORBIDDEN');
+    expect(s.quotes.draft).not.toHaveBeenCalled();
+    expect(s.repo.sales).toHaveLength(0);
+
+    await s.service.create(input, SELLER, true);
+    expect(s.quotes.draft).toHaveBeenCalledWith(
+      10n,
+      expect.any(Array),
+      expect.any(Date),
+      6n,
     );
   });
 });

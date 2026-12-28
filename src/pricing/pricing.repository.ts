@@ -1,4 +1,4 @@
-import type { ListRecord, RuleRecord } from './pricing.rules.js';
+import type { CustomerListSet, RuleRecord } from './pricing.rules.js';
 
 export const PRICING_REPOSITORY = Symbol('PRICING_REPOSITORY');
 
@@ -8,12 +8,8 @@ export interface PricedProduct {
   categoryId: bigint;
 }
 
-export interface CustomerLists {
-  /** Partner.price_list_id */
-  assigned: ListRecord | null;
-  /** The list of the partner's customer_category */
-  byCategory: ListRecord | null;
-}
+/** The partner's assigned list, its category's default list and the lists allowed for its category. */
+export type CustomerLists = CustomerListSet;
 
 /** Reads what the price algorithm needs. */
 export interface PricingRepository {

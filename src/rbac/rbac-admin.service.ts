@@ -48,6 +48,7 @@ const EXTRA_CONCRETE_PERMISSIONS = [
   'sales.order.create',
   'sales.order.confirm',
   'sales.payment.create',
+  'sales.priceList.override',
   'orders.order.read',
   'orders.dispatch.read',
   'orders.dispatch.update',
