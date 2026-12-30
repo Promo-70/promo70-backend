@@ -3,7 +3,7 @@ import { RbacModule } from '../rbac/rbac.module.js';
 import { SystemParametersModule } from '../system-parameters/system-parameters.module.js';
 import {
   CASH_CLOSING_NOTIFIER,
-  LogCashClosingNotifier,
+  NotificationCashClosingNotifier,
 } from './cash-closing-notifier.js';
 import { CASH_CLOSING_REPOSITORY } from './cash-closing.repository.js';
 import { CashClosingResolver } from './cash-closing.resolver.js';
@@ -23,7 +23,7 @@ import { PosService } from './pos.service.js';
     PosResolver,
     { provide: CASH_CLOSING_REPOSITORY, useClass: PrismaCashClosingRepository },
     { provide: POS_REPOSITORY, useClass: PrismaPosRepository },
-    { provide: CASH_CLOSING_NOTIFIER, useClass: LogCashClosingNotifier },
+    { provide: CASH_CLOSING_NOTIFIER, useClass: NotificationCashClosingNotifier },
   ],
   exports: [CashClosingService, PosService],
 })

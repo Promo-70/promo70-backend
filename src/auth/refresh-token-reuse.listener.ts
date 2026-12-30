@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { AuthenticationEvents } from '@nestjs/authentication';
 import type { Subscription } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -9,7 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
  * with `userId` and `familyId` (never the raw token), and writes an `AuditLog` entry.
  */
 @Injectable()
-export class RefreshTokenReuseListener implements OnModuleInit, OnModuleDestroy {
+export class RefreshTokenReuseListener implements OnModuleInit {
   private readonly logger = new Logger(RefreshTokenReuseListener.name);
   private subscription?: Subscription;
   private readonly pending = new Set<Promise<void>>();
@@ -20,6 +20,8 @@ export class RefreshTokenReuseListener implements OnModuleInit, OnModuleDestroy 
   ) {}
 
   onModuleInit(): void {
+    // The audit rows need the database: drain right before Prisma disconnects, after the HTTP server closed.
+    this.prisma.beforeDisconnect?.(() => this.drain());
     this.subscription = this.events.events$.subscribe((event) => {
       if (event.type !== 'refresh-token-reused') return;
       const { userId, tokenFamilyId } = event;
@@ -33,7 +35,8 @@ export class RefreshTokenReuseListener implements OnModuleInit, OnModuleDestroy 
     });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Stops listening and waits for the audit rows still being written. */
+  async drain(): Promise<void> {
     this.subscription?.unsubscribe();
     await Promise.allSettled([...this.pending]);
   }

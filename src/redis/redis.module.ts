@@ -1,4 +1,4 @@
-import { Global, Inject, Logger, Module, type OnModuleDestroy } from '@nestjs/common';
+import { Global, Inject, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 import { resolveRedisUrl } from '../config/env.validation.js';
@@ -49,10 +49,11 @@ export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
   ],
   exports: [REDIS_CLIENT],
 })
-export class RedisModule implements OnModuleDestroy {
+export class RedisModule implements OnApplicationShutdown {
   constructor(@Inject(REDIS_CLIENT) private readonly client: Redis | null) {}
 
-  async onModuleDestroy(): Promise<void> {
+  /** Closes after the HTTP server (see PrismaService.onApplicationShutdown): in-flight requests keep Redis. */
+  async onApplicationShutdown(): Promise<void> {
     if (!this.client) return;
     try {
       await this.client.quit();

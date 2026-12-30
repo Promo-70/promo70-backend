@@ -50,6 +50,16 @@ describe('notifications.rules (PL-18)', () => {
       referenceId: '01950000-0000-7000-8000-000000000040',
     });
     expect(cash.title).toBe('Diferencia de caja pendiente de aprobación');
+
+    const payment = buildNotificationContent({
+      type: 'APPROVAL_PENDING',
+      referenceEntity: 'Payment',
+      referenceId: '01950000-0000-7000-8000-000000000050',
+      meta: { amountUsdEquivalent: '125.50', duplicateReferenceWarning: true },
+    });
+    expect(payment.title).toBe('Pago reportado pendiente de verificación');
+    expect(payment.body).toContain('125.50 USD');
+    expect(payment.body).toContain('coincide con la de otro pago');
   });
 
   it('builds FCM string data payload with notificationId and reference fields', () => {

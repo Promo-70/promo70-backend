@@ -162,11 +162,11 @@ export function receivedAt(
 const CARACAS_OFFSET_MS = 4 * 3_600_000;
 
 /**
- * Due date of a credit order: the receipt day in Caracas plus `days`, as a date without time
- * (midnight UTC, how Prisma writes a @db.Date).
+ * Due date of a credit order: the confirmation day in Caracas plus `days`, as a date without time
+ * (midnight UTC, how Prisma writes a @db.Date). Same rule as CreditService at confirmation.
  */
-export function dueDate(received: Date, days: number): Date {
-  const local = new Date(received.getTime() - CARACAS_OFFSET_MS);
+export function dueDate(confirmedAt: Date, days: number): Date {
+  const local = new Date(confirmedAt.getTime() - CARACAS_OFFSET_MS);
   return new Date(
     Date.UTC(
       local.getUTCFullYear(),

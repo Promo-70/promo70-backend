@@ -26,7 +26,7 @@ describe('PrismaService shutdown', () => {
       order.push('drained');
     });
 
-    const destroy = prisma.onModuleDestroy();
+    const destroy = prisma.onApplicationShutdown();
     await Promise.resolve();
     expect(order).toEqual([]);
     release();
@@ -39,7 +39,7 @@ describe('PrismaService shutdown', () => {
     prisma.beforeDisconnect(async () => {
       throw new Error('boom');
     });
-    await expect(prisma.onModuleDestroy()).resolves.toBeUndefined();
+    await expect(prisma.onApplicationShutdown()).resolves.toBeUndefined();
     expect(order).toEqual(['disconnect']);
   });
 });

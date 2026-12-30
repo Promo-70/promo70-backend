@@ -1,4 +1,4 @@
-import { Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import type { CacheStamp, PermissionCache } from './permission-cache.interface.js';
 
@@ -29,7 +29,7 @@ export interface RedisLike {
  * Redis-backed `PermissionCache` storing each user's effective permission codes as a Redis SET
  * under `rbac:v{version}:g{generation}:user:{publicId}` with TTL `RBAC_CACHE_TTL`.
  */
-export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
+export class RedisPermissionCache implements PermissionCache, OnApplicationShutdown {
   private readonly logger = new Logger(RedisPermissionCache.name);
   private readonly client: RedisLike;
   private readonly ownsClient: boolean;
@@ -102,7 +102,8 @@ export class RedisPermissionCache implements PermissionCache, OnModuleDestroy {
     return { mode: 'redis' };
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Closes after the HTTP server, so requests still in flight during the drain keep their cache. */
+  async onApplicationShutdown(): Promise<void> {
     if (!this.ownsClient) return;
     try {
       await this.client.quit?.();

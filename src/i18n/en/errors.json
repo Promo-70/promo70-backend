@@ -239,5 +239,11 @@
   },
   "notifications": {
     "staffOnly": "Only business staff with an active role can register devices or view notifications."
+  },
+  "security": {
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "queryTooDeep": "The query nests {actual} levels; the maximum is {limit}.",
+    "queryTooManyFields": "The query selects {actual} fields; the maximum is {limit}.",
+    "queryTooManyAliases": "The query uses {actual} aliases; the maximum is {limit}."
   }
 }

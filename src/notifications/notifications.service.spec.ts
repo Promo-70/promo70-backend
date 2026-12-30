@@ -514,12 +514,12 @@ describe('NotificationService review fixes (PL-18)', () => {
     });
     await service.notify({ userIds: [1n], type: 'STOCK_ALERT' });
 
-    // Prisma's onModuleDestroy awaits the hook, then disconnects
+    // Prisma's onApplicationShutdown awaits the hook, then disconnects
     const disconnect = hook!().then(() => order.push('disconnect'));
     release();
     await disconnect;
     expect(order).toEqual(['sent', 'disconnect']);
-    // The module's own destroy hook shares the same (finished) drain
-    await expect(service.onModuleDestroy()).resolves.toBeUndefined();
+    // A second drain shares the same (finished) wait
+    await expect(service.drainForShutdown()).resolves.toBeUndefined();
   });
 });
