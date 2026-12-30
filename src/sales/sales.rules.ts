@@ -47,38 +47,61 @@ export interface LineAmounts {
   unitPriceVes: Prisma.Decimal;
   subtotalUsd: Prisma.Decimal;
   subtotalVes: Prisma.Decimal;
+  /** Tax percentage applied, e.g. 16 (0 = exempt) */
+  taxPct: Prisma.Decimal;
+  taxAmountUsd: Prisma.Decimal;
+  taxAmountVes: Prisma.Decimal;
+  /** subtotalUsd + taxAmountUsd */
+  totalUsd: Prisma.Decimal;
+  /** subtotalVes + taxAmountVes */
+  totalVes: Prisma.Decimal;
 }
 
 /**
  * Frozen amounts of a line. VES comes from USD with the quoted rate, 2 decimals, ROUND_HALF_UP, as in
  * GC-02: the unit price in VES is unit USD × rate; the subtotal in VES is subtotal USD × rate.
+ * The price is before tax (v2.8): the tax is subtotal USD × taxPct / 100, 2 decimals ROUND_HALF_UP,
+ * added on top, and its VES amount is tax USD × rate.
  */
 export function lineAmounts(
   unitUsd: Prisma.Decimal,
   qty: Prisma.Decimal,
   rate: Prisma.Decimal,
+  taxPct: Prisma.Decimal | string = '0',
 ): LineAmounts {
   const unitPriceUsd = money(unitUsd);
   const subtotalUsd = money(unitPriceUsd.mul(qty));
+  const subtotalVes = money(subtotalUsd.mul(rate));
+  const pct = new Prisma.Decimal(taxPct);
+  if (pct.lt(0)) throw new RangeError('taxPct must not be negative');
+  const taxAmountUsd = money(subtotalUsd.mul(pct).div(100));
+  const taxAmountVes = money(taxAmountUsd.mul(rate));
   return {
     unitPriceUsd,
     unitPriceVes: money(unitPriceUsd.mul(rate)),
     subtotalUsd,
-    subtotalVes: money(subtotalUsd.mul(rate)),
+    subtotalVes,
+    taxPct: pct,
+    taxAmountUsd,
+    taxAmountVes,
+    totalUsd: subtotalUsd.plus(taxAmountUsd),
+    totalVes: subtotalVes.plus(taxAmountVes),
   };
 }
 
-/** Totals of the quotation. No discounts or taxes yet: total = subtotal. */
+/** Totals of the quotation: subtotal plus taxes, in USD and VES. No discounts yet. */
 export function quoteTotals(lines: readonly LineAmounts[]) {
-  const subtotalUsd = lines.reduce(
-    (sum, l) => sum.plus(l.subtotalUsd),
-    new Prisma.Decimal(0),
-  );
-  const totalVes = lines.reduce(
-    (sum, l) => sum.plus(l.subtotalVes),
-    new Prisma.Decimal(0),
-  );
-  return { subtotalUsd, totalUsd: subtotalUsd, totalVes };
+  const sum = (pick: (l: LineAmounts) => Prisma.Decimal) =>
+    lines.reduce((total, l) => total.plus(pick(l)), new Prisma.Decimal(0));
+  const subtotalUsd = sum((l) => l.subtotalUsd);
+  const taxTotalUsd = sum((l) => l.taxAmountUsd);
+  return {
+    subtotalUsd,
+    taxTotalUsd,
+    taxTotalVes: sum((l) => l.taxAmountVes),
+    totalUsd: subtotalUsd.plus(taxTotalUsd),
+    totalVes: sum((l) => l.totalVes),
+  };
 }
 
 /** End of validity: now plus QUOTE_VALIDITY_DAYS days. */

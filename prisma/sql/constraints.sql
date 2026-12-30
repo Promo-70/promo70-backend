@@ -36,6 +36,7 @@ ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_precio_o_ajuste" CHECK ((fixed
 ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_min_qty" CHECK (min_qty > 0);
 ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_precio_no_negativo" CHECK (fixed_price_usd IS NULL OR fixed_price_usd >= 0);
 ALTER TABLE "PriceListRule" ADD CONSTRAINT "regla_ajuste_valido" CHECK (adjustment_pct IS NULL OR adjustment_pct > -100);
+ALTER TABLE "SaleLine" ADD CONSTRAINT "linea_impuesto_no_negativo" CHECK (tax_pct >= 0);
 ALTER TABLE "Invoice" ADD CONSTRAINT "nota_con_original" CHECK (type = 'FC' OR parent_id IS NOT NULL);
 ALTER TABLE "Payment" ADD CONSTRAINT "pago_estado" CHECK ((status <> 'VERIFIED' OR (verified_by IS NOT NULL AND verified_at IS NOT NULL)) AND (status <> 'REJECTED' OR rejection_reason IS NOT NULL));
 CREATE UNIQUE INDEX "sesion_caja_abierta_unica" ON "POSSession" ("pos_id") WHERE "status" IN ('OPEN', 'CLOSING_CONTROL');

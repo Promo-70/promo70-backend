@@ -18,6 +18,8 @@ export class FakeOrderStatusRepository implements OrderStatusRepository {
       deliveryAddress: null,
       authorizedReceiver: null,
       isCreditSale: false,
+      taxTotalUsd: '0.00',
+      taxTotalVes: '0.00',
       totalUsd: '10.00',
       totalVes: '400.00',
       exchangeRateVes: '40.000000',

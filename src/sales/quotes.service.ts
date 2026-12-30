@@ -64,6 +64,8 @@ export interface SaleDraft {
     | 'priceListId'
     | 'exchangeRateVes'
     | 'subtotalUsd'
+    | 'taxTotalUsd'
+    | 'taxTotalVes'
     | 'totalUsd'
     | 'totalVes'
     | 'lines'
@@ -248,7 +250,12 @@ export class QuotesService {
         return {
           line,
           price,
-          amounts: lineAmounts(price.usd, line.qty, rateValue),
+          amounts: lineAmounts(
+            price.usd,
+            line.qty,
+            rateValue,
+            price.tax?.pct ?? '0',
+          ),
         };
       }),
     );
@@ -261,6 +268,8 @@ export class QuotesService {
         priceListId: list?.id ?? null,
         exchangeRateVes: rateValue.toFixed(6),
         subtotalUsd: totals.subtotalUsd.toFixed(2),
+        taxTotalUsd: totals.taxTotalUsd.toFixed(2),
+        taxTotalVes: totals.taxTotalVes.toFixed(2),
         totalUsd: totals.totalUsd.toFixed(2),
         totalVes: totals.totalVes.toFixed(2),
         lines: priced.map(({ line, price, amounts }) => ({
@@ -271,6 +280,10 @@ export class QuotesService {
           unitPriceVes: amounts.unitPriceVes.toFixed(2),
           subtotalUsd: amounts.subtotalUsd.toFixed(2),
           subtotalVes: amounts.subtotalVes.toFixed(2),
+          taxId: price.tax?.id ?? null,
+          taxPct: amounts.taxPct.toFixed(2),
+          taxAmountUsd: amounts.taxAmountUsd.toFixed(2),
+          taxAmountVes: amounts.taxAmountVes.toFixed(2),
         })),
       },
       defaultPriceListId: defaultList?.id ?? null,

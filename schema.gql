@@ -1024,6 +1024,11 @@ type DraftLine {
   qty: Decimal!
   subtotalUsd: Decimal!
   subtotalVes: Decimal!
+  taxAmountUsd: Decimal!
+  taxAmountVes: Decimal!
+
+  """Tax percentage of the product, added on top of the price (0 = exempt)"""
+  taxPct: Decimal!
   unitPriceUsd: Decimal!
   unitPriceVes: Decimal!
 }
@@ -2128,6 +2133,10 @@ type OrderDraft {
   omittedProductIds: [BigInt!]!
   rate: DraftRate!
   subtotalUsd: Decimal!
+
+  """Sum of the lines' taxes, added to the subtotal"""
+  taxTotalUsd: Decimal!
+  taxTotalVes: Decimal!
   totalUsd: Decimal!
   totalVes: Decimal!
 }
@@ -2156,6 +2165,11 @@ type OrderStatusLine {
   qty: Decimal!
   subtotalUsd: Decimal!
   subtotalVes: Decimal!
+  taxAmountUsd: Decimal!
+  taxAmountVes: Decimal!
+
+  """Tax percentage of the product, added on top of the price (0 = exempt)"""
+  taxPct: Decimal!
   unitPriceUsd: Decimal!
   unitPriceVes: Decimal!
 }
@@ -2210,6 +2224,12 @@ type OrderStatusView {
 
   """RECEIVED, SENT, DELIVERED or CANCELLED"""
   status: String!
+
+  """Taxes included in totalUsd"""
+  taxTotalUsd: Decimal!
+
+  """Taxes included in totalVes"""
+  taxTotalVes: Decimal!
 
   """Status changes, oldest first"""
   timeline: [OrderStatusEvent!]!
@@ -5181,8 +5201,17 @@ type Sale {
   stockPickings(skip: Int, take: Int): [StockPicking!]!
   stockReservations(skip: Int, take: Int): [StockReservation!]!
   subtotalUsd: Decimal!
+
+  """v2.8: suma de SaleLine.tax_amount_usd"""
   taxTotalUsd: Decimal!
+
+  """v2.8: suma de SaleLine.tax_amount_ves"""
+  taxTotalVes: Decimal!
+
+  """subtotal_usd - discount_usd + tax_total_usd"""
   totalUsd: Decimal!
+
+  """Suma de subtotal_ves + tax_amount_ves de las líneas"""
   totalVes: Decimal!
   updatedAt: DateTime!
 
@@ -5214,6 +5243,19 @@ type SaleLine {
   stockReservations(skip: Int, take: Int): [StockReservation!]!
   subtotalUsd: Decimal!
   subtotalVes: Decimal!
+  tax: Tax
+
+  """v2.8: subtotal_usd × tax_pct / 100, 2 decimales ROUND_HALF_UP"""
+  taxAmountUsd: Decimal!
+
+  """v2.8: tax_amount_usd × tasa de la venta"""
+  taxAmountVes: Decimal!
+
+  """v2.8: impuesto del producto al cotizar; nulo = exento"""
+  taxId: BigInt
+
+  """v2.8: porcentaje congelado al cotizar"""
+  taxPct: Decimal!
 
   """Precio unitario USD congelado"""
   unitPriceUsd: Decimal!
@@ -5845,7 +5887,9 @@ type SystemParameter {
 }
 
 """
-Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)
+Impuesto del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5).
+v2.8: el precio de venta es sin impuesto; el porcentaje del impuesto activo del producto (Product.tax_id) se suma
+encima en cotizaciones y ventas y se congela en SaleLine. Sin impuesto o inactivo: exento.
 """
 type Tax {
   code: String!
@@ -5859,6 +5903,7 @@ type Tax {
 
   """UUIDv7"""
   publicId: String!
+  saleLines(skip: Int, take: Int): [SaleLine!]!
   updatedAt: DateTime!
 }
 

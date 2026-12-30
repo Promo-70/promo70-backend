@@ -175,6 +175,7 @@ export const GENERATED_FIELD_RULES: RuleMap = {
   "PaymentMethod.payments": [P.billing.payment.read],
   "PaymentMethod.posSessionLines": [P.pos.posSessionLine.read],
   "Tax.products": [P.catalog.product.read],
+  "Tax.saleLines": [P.sales.saleLine.read],
   "Tax.invoiceLines": [P.billing.invoiceLine.read],
   "Partner.users": [P.security.user.read],
   "Partner.clientCars": ["customers.profile.read"],

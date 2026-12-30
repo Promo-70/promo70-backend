@@ -22,6 +22,8 @@ export interface NewQuote {
   priceListId: bigint | null;
   exchangeRateVes: string;
   subtotalUsd: string;
+  taxTotalUsd: string;
+  taxTotalVes: string;
   totalUsd: string;
   totalVes: string;
   validUntil: Date;
@@ -33,6 +35,11 @@ export interface NewQuote {
     unitPriceVes: string;
     subtotalUsd: string;
     subtotalVes: string;
+    /** v2.8: the product's tax when quoted; null = exempt */
+    taxId: bigint | null;
+    taxPct: string;
+    taxAmountUsd: string;
+    taxAmountVes: string;
   }>;
 }
 

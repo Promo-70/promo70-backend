@@ -392,7 +392,11 @@ export class CounterOrdersService {
         qty: l.qty,
         unitPriceUsd: l.unitPriceUsd,
         subtotalUsd: l.subtotalUsd,
-        totalUsd: l.subtotalUsd,
+        taxId: l.taxId,
+        taxAmountUsd: l.taxAmountUsd,
+        totalUsd: new Prisma.Decimal(l.subtotalUsd)
+          .plus(l.taxAmountUsd)
+          .toFixed(2),
       })),
     });
     await this.audit.record(

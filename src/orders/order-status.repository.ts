@@ -17,6 +17,8 @@ export interface OrderStatusRow {
   deliveryAddress: string | null;
   authorizedReceiver: string | null;
   isCreditSale: boolean;
+  taxTotalUsd: string;
+  taxTotalVes: string;
   totalUsd: string;
   totalVes: string;
   exchangeRateVes: string;
@@ -37,6 +39,9 @@ export interface OrderStatusRow {
     unitPriceVes: string;
     subtotalUsd: string;
     subtotalVes: string;
+    taxPct: string;
+    taxAmountUsd: string;
+    taxAmountVes: string;
   }>;
   payments: Array<{
     publicId: string;

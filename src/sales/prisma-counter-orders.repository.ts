@@ -20,6 +20,8 @@ const WITH_LINES = {
       qty: true,
       unitPriceUsd: true,
       subtotalUsd: true,
+      taxId: true,
+      taxAmountUsd: true,
     },
     orderBy: { id: 'asc' },
   },
@@ -35,6 +37,8 @@ const toOrder = ({ saleLines, ...sale }: Row): CounterOrder => ({
     qty: l.qty.toString(),
     unitPriceUsd: l.unitPriceUsd.toString(),
     subtotalUsd: l.subtotalUsd.toString(),
+    taxId: l.taxId,
+    taxAmountUsd: l.taxAmountUsd.toString(),
   })),
 });
 

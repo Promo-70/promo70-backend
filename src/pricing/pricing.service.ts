@@ -7,6 +7,7 @@ import {
   PRICING_REPOSITORY,
   type PricedProduct,
   type PricingRepository,
+  type ProductTax,
 } from './pricing.repository.js';
 import {
   compatibleLists,
@@ -132,6 +133,8 @@ export class PricingService {
     usd: Prisma.Decimal;
     priceListId: bigint | null;
     priceListRuleId: bigint | null;
+    /** The product's active tax, added on top of `usd` (v2.8); null = exempt. */
+    tax: ProductTax | null;
   } | null> {
     const product = await this.repo.findProductById(productId);
     if (!product) return null;
@@ -150,6 +153,7 @@ export class PricingService {
       productId: product.id,
     });
     return {
+      tax: product.tax ?? null,
       usd: price,
       priceListId: list?.id ?? null,
       priceListRuleId: rule?.id ?? null,

@@ -46,13 +46,21 @@ export class PrismaPricingRepository implements PricingRepository {
   async findProductById(id: bigint): Promise<PricedProduct | null> {
     const row = await this.prisma.product.findFirst({
       where: { id, isActive: true },
-      select: { id: true, priceUsd: true, categoryId: true },
+      select: {
+        id: true,
+        priceUsd: true,
+        categoryId: true,
+        tax: { select: { id: true, percentage: true, isActive: true } },
+      },
     });
     return (
       row && {
         id: row.id,
         priceUsd: row.priceUsd.toString(),
         categoryId: row.categoryId,
+        tax: row.tax?.isActive
+          ? { id: row.tax.id, pct: row.tax.percentage.toString() }
+          : null,
       }
     );
   }

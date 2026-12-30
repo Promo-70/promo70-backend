@@ -9,7 +9,7 @@ import { FakeInventoryRepository } from '../inventory/testing/fake-inventory.rep
 import type { RateService } from '../pricing/rate.service.js';
 import { CounterOrdersService } from './counter-orders.service.js';
 import type { QuotesService } from './quotes.service.js';
-import { lineAmounts } from './sales.rules.js';
+import { lineAmounts, quoteTotals } from './sales.rules.js';
 import { FakeCounterOrdersRepository } from './testing/fake-counter-orders.repository.js';
 import { costingParameters } from '../inventory/testing/costing-parameters.js';
 
@@ -21,7 +21,7 @@ const code = (e: unknown) => (e as GraphQLError).extensions?.code;
 const details = (e: unknown) =>
   (e as GraphQLError).extensions?.details as Record<string, unknown>;
 
-function setup(credit?: CreditService) {
+function setup(credit?: CreditService, taxPct = '0') {
   const repo = new FakeCounterOrdersRepository();
   const stock = new FakeInventoryRepository();
   // Product 100: 3 units at the POS warehouse (location 1) and 5 at another warehouse (location 9).
@@ -87,12 +87,10 @@ function setup(credit?: CreditService) {
             new Prisma.Decimal(prices.get(l.productId)!),
             l.qty,
             rate,
+            taxPct,
           ),
         }));
-        const total = priced.reduce(
-          (s, p) => s.plus(p.a.subtotalUsd),
-          new Prisma.Decimal(0),
-        );
+        const totals = quoteTotals(priced.map((p) => p.a));
         return Promise.resolve({
           sale: {
             customerId,
@@ -100,9 +98,11 @@ function setup(credit?: CreditService) {
             rateId: 3n,
             priceListId: null,
             exchangeRateVes: rate.toFixed(6),
-            subtotalUsd: total.toFixed(2),
-            totalUsd: total.toFixed(2),
-            totalVes: total.mul(rate).toFixed(2),
+            subtotalUsd: totals.subtotalUsd.toFixed(2),
+            taxTotalUsd: totals.taxTotalUsd.toFixed(2),
+            taxTotalVes: totals.taxTotalVes.toFixed(2),
+            totalUsd: totals.totalUsd.toFixed(2),
+            totalVes: totals.totalVes.toFixed(2),
             lines: priced.map(({ l, a }) => ({
               productId: l.productId,
               priceListRuleId: null,
@@ -111,6 +111,10 @@ function setup(credit?: CreditService) {
               unitPriceVes: a.unitPriceVes.toFixed(2),
               subtotalUsd: a.subtotalUsd.toFixed(2),
               subtotalVes: a.subtotalVes.toFixed(2),
+              taxId: Number(taxPct) > 0 ? 7n : null,
+              taxPct: a.taxPct.toFixed(2),
+              taxAmountUsd: a.taxAmountUsd.toFixed(2),
+              taxAmountVes: a.taxAmountVes.toFixed(2),
             })),
           },
         });
@@ -331,6 +335,31 @@ describe('CounterOrdersService.confirm', () => {
           .catch((e) => e),
       ),
     ).toBe('CONFLICT');
+  });
+
+  it('adds the product tax on top: the till collects it and the FC receipt keeps it per line', async () => {
+    const s = setup(undefined, '16');
+    const order = await draft(s);
+    // 2 × 12.50 = 25.00, IVA 16 % = 4.00: the customer pays 29.00.
+    expect(
+      [order.subtotalUsd, order.taxTotalUsd, order.totalUsd].map(String),
+    ).toEqual(['25', '4', '29']);
+    await s.service.registerPayment(pay(1, 1n, '29.00'), CASHIER);
+    await s.service.confirm(ORDER, CASHIER);
+    expect(s.repo.invoiceRows).toEqual([
+      expect.objectContaining({
+        totalUsd: '29',
+        lines: [
+          expect.objectContaining({
+            productId: 100n,
+            subtotalUsd: '25.00',
+            taxId: 7n,
+            taxAmountUsd: '4.00',
+            totalUsd: '29.00',
+          }),
+        ],
+      }),
+    ]);
   });
 
   it('does not confirm when the payments differ from the total; stock untouched', async () => {

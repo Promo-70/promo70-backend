@@ -137,6 +137,9 @@ export class FakeCounterOrdersRepository implements CounterOrdersRepository {
       deliveredAt: null,
       deliveredBy: null,
       exchangeRateVes: new Prisma.Decimal(data.exchangeRateVes),
+      subtotalUsd: new Prisma.Decimal(data.subtotalUsd),
+      taxTotalUsd: new Prisma.Decimal(data.taxTotalUsd),
+      taxTotalVes: new Prisma.Decimal(data.taxTotalVes),
       totalUsd: new Prisma.Decimal(data.totalUsd),
       totalVes: new Prisma.Decimal(data.totalVes),
       lines: lines.map((l, i) => ({
@@ -145,6 +148,8 @@ export class FakeCounterOrdersRepository implements CounterOrdersRepository {
         qty: l.qty,
         unitPriceUsd: l.unitPriceUsd,
         subtotalUsd: l.subtotalUsd,
+        taxId: l.taxId,
+        taxAmountUsd: l.taxAmountUsd,
       })),
     } as unknown as CounterOrder;
     this.sales.push(sale);

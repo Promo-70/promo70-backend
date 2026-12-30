@@ -34,6 +34,10 @@ export interface DraftLine {
   unitPriceVes: string;
   subtotalUsd: string;
   subtotalVes: string;
+  /** Tax percentage of the product, added on top (0 = exempt). */
+  taxPct: string;
+  taxAmountUsd: string;
+  taxAmountVes: string;
 }
 
 export interface OrderDraft {
@@ -41,6 +45,8 @@ export interface OrderDraft {
   /** Products left out: inactive, missing or without an authorized price. */
   omittedProductIds: bigint[];
   subtotalUsd: string;
+  taxTotalUsd: string;
+  taxTotalVes: string;
   totalUsd: string;
   totalVes: string;
   rate: { value: string; effectiveDate: Date; registeredAt: Date };
@@ -144,7 +150,12 @@ export class OrderDraftService {
           product,
           line,
           available,
-          amounts: lineAmounts(price.usd, line.qty, rateValue),
+          amounts: lineAmounts(
+            price.usd,
+            line.qty,
+            rateValue,
+            price.tax?.pct ?? '0',
+          ),
         };
       }),
     );
@@ -162,11 +173,16 @@ export class OrderDraftService {
         unitPriceVes: amounts.unitPriceVes.toFixed(2),
         subtotalUsd: amounts.subtotalUsd.toFixed(2),
         subtotalVes: amounts.subtotalVes.toFixed(2),
+        taxPct: amounts.taxPct.toFixed(2),
+        taxAmountUsd: amounts.taxAmountUsd.toFixed(2),
+        taxAmountVes: amounts.taxAmountVes.toFixed(2),
       })),
       omittedProductIds: lines
         .filter((_l, i) => priced[i] == null)
         .map((l) => l.productId),
       subtotalUsd: totals.subtotalUsd.toFixed(2),
+      taxTotalUsd: totals.taxTotalUsd.toFixed(2),
+      taxTotalVes: totals.taxTotalVes.toFixed(2),
       totalUsd: totals.totalUsd.toFixed(2),
       totalVes: totals.totalVes.toFixed(2),
       rate: {
