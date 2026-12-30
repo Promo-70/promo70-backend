@@ -15,6 +15,8 @@
 //   - Sale.price_list_id y SaleLine.price_list_rule_id: trazabilidad del precio aplicado
 // Versión 2.7 · 28/12/2026: PriceListCustomerCategory, categorías de cliente para las que se permite cada lista
 //   (lista por defecto de la venta y cambio manual con sales.priceList.override)
+// Versión 2.8 · 28/12/2026: impuesto en la venta. El precio es sin impuesto y el impuesto del producto se suma encima;
+//   SaleLine congela tax_id, tax_pct y el monto en USD y VES; Sale.tax_total_ves
 // Versión 2.6 · 06/12/2026: se retiran RefreshTokenFamily y RefreshToken (v2.5); los refresh tokens irán en Redis
 // Las cláusulas NULLS NOT DISTINCT y los índices parciales no tienen sintaxis DBML; se indican en la nota del índice y están en modelo-postgresql.sql
 // Convenciones: sección 3.3 del Manual del Sistema
@@ -482,7 +484,9 @@ Table Tax {
   is_active bool [not null, default: true]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
-  note: 'Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)'
+  note: '''Impuesto del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5).
+v2.8: el precio de venta es sin impuesto; el porcentaje del impuesto activo del producto (Product.tax_id) se suma
+encima en cotizaciones y ventas y se congela en SaleLine. Sin impuesto o inactivo: exento.'''
 }
 
 // ==========================================
@@ -1238,9 +1242,10 @@ Table Sale {
   exchange_rate_ves decimal(18,6) [not null, note: 'Tasa BCV congelada al confirmar operación (RN-04)']
   subtotal_usd decimal(18,2) [not null]
   discount_usd decimal(18,2) [not null, default: 0.00]
-  tax_total_usd decimal(18,2) [not null, default: 0.00]
-  total_usd decimal(18,2) [not null]
-  total_ves decimal(18,2) [not null]
+  tax_total_usd decimal(18,2) [not null, default: 0.00, note: 'v2.8: suma de SaleLine.tax_amount_usd']
+  tax_total_ves decimal(18,2) [not null, default: 0.00, note: 'v2.8: suma de SaleLine.tax_amount_ves']
+  total_usd decimal(18,2) [not null, note: 'subtotal_usd - discount_usd + tax_total_usd']
+  total_ves decimal(18,2) [not null, note: 'Suma de subtotal_ves + tax_amount_ves de las líneas']
   balance_due_usd decimal(18,2) [not null, default: 0.00, note: 'Saldo pendiente en órdenes a crédito (RF-07.2)']
   valid_until timestamptz [note: 'Fecha límite si está en estado QUOTATION']
   credit_override_by bigint [ref: > User.id, null]
@@ -1274,7 +1279,15 @@ Table SaleLine {
   unit_price_ves decimal(18,2) [not null, note: 'Precio unitario VES congelado']
   subtotal_usd decimal(18,2) [not null]
   subtotal_ves decimal(18,2) [not null]
+  tax_id bigint [ref: > Tax.id, null, note: 'v2.8: impuesto del producto al cotizar; nulo = exento']
+  tax_pct decimal(5,2) [not null, default: 0, note: 'v2.8: porcentaje congelado al cotizar']
+  tax_amount_usd decimal(18,2) [not null, default: 0, note: 'v2.8: subtotal_usd × tax_pct / 100, 2 decimales ROUND_HALF_UP']
+  tax_amount_ves decimal(18,2) [not null, default: 0, note: 'v2.8: tax_amount_usd × tasa de la venta']
   created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `tax_pct >= 0` [name: 'linea_impuesto_no_negativo']
+  }
 }
 
 // ==========================================

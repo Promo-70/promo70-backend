@@ -77,6 +77,11 @@ describe('amounts and totals', () => {
       unitPriceVes: '1333.33',
       subtotalUsd: '32.40',
       subtotalVes: '4000.00',
+      taxPct: '0.00',
+      taxAmountUsd: '0.00',
+      taxAmountVes: '0.00',
+      totalUsd: '32.40',
+      totalVes: '4000.00',
     });
     const b = lineAmounts(D('0.335'), D('1.5'), D('2'));
     expect(b.unitPriceUsd.toFixed(2)).toBe('0.34');
@@ -93,6 +98,37 @@ describe('amounts and totals', () => {
       totals.totalUsd.toFixed(2),
       totals.totalVes.toFixed(2),
     ]).toEqual(['21.25', '21.25', '2125.00']);
+  });
+
+  it('adds the tax on top of the price, rounded ROUND_HALF_UP per line, in USD and VES', () => {
+    // 3 × 10.80 = 32.40; 16 % = 5.184 -> 5.18; VES 5.18 × 123.456789 = 639.506... -> 639.51
+    const a = lineAmounts(D('10.80'), D('3'), D('123.456789'), '16');
+    expect(
+      [a.taxPct, a.taxAmountUsd, a.taxAmountVes, a.totalUsd, a.totalVes].map(
+        (v) => v.toFixed(2),
+      ),
+    ).toEqual(['16.00', '5.18', '639.51', '37.58', '4639.51']);
+    // 0.03 × 16 % = 0.0048 -> 0.00: rounding never makes up a tax.
+    expect(
+      lineAmounts(D('0.03'), D('1'), D('1'), '16').taxAmountUsd.toFixed(2),
+    ).toBe('0.00');
+    expect(() => lineAmounts(D('1'), D('1'), D('1'), '-1')).toThrow(RangeError);
+  });
+
+  it('sums taxed and exempt lines: total = subtotal + taxes', () => {
+    const totals = quoteTotals([
+      lineAmounts(D('10'), D('2'), D('100'), '16'),
+      lineAmounts(D('1.25'), D('1'), D('100')),
+    ]);
+    expect(
+      [
+        totals.subtotalUsd,
+        totals.taxTotalUsd,
+        totals.taxTotalVes,
+        totals.totalUsd,
+        totals.totalVes,
+      ].map((v) => v.toFixed(2)),
+    ).toEqual(['21.25', '3.20', '320.00', '24.45', '2445.00']);
   });
 });
 

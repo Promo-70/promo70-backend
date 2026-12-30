@@ -31,7 +31,7 @@ Venta presencial en caja: el vendedor arma la orden, el cajero cobra con uno o v
 2. Cada línea toma unidades libres solo de las ubicaciones vendibles del **almacén del POS** (sin custodia ni dañados), en orden de producto y con los quants bloqueados. Si una no alcanza: `CONFLICT` en `lines.<i>.qty` con `productId`; nada cambia (RF-06).
 3. Una sola salida `OUTGOING_SALE` (`OUT-<número>`), con movimientos hacia la ubicación de clientes del almacén y el costo `Product.cost_usd`. El índice `picking_salida_unica` es la última defensa.
 4. La orden pasa a `CONFIRMED` con `confirmed_at`, y como el cliente se la lleva, `fulfillment_status = DELIVERED` con `delivered_at` y `delivered_by`.
-5. Se emite el Invoice `FC-000001` (secuencia `invoice_document_number_seq`), con fecha del día en Caracas, la tasa y los totales de la orden y una línea por línea de venta. Los `PaymentPartial` de la orden quedan ligados al comprobante.
+5. Se emite el Invoice `FC-000001` (secuencia `invoice_document_number_seq`), con fecha del día en Caracas, la tasa y los totales de la orden y una línea por línea de venta. Cada línea del comprobante lleva el `tax_id` y el `tax_amount_usd` congelados en la venta, y `total_usd = subtotal_usd + tax_amount_usd`. Los `PaymentPartial` de la orden quedan ligados al comprobante.
 6. Auditoría `CONFIRM` sobre `Sale`.
 
 Confirmar de nuevo devuelve la orden sin otra salida ni otro comprobante. Si algo falla a mitad, no se descuenta stock ni se emite comprobante.
@@ -57,4 +57,5 @@ Confirmar de nuevo devuelve la orden sin otra salida ni otro comprobante. Si alg
 - Vuelto: hoy no se aceptan pagos por encima del total; el cajero registra el monto exacto.
 - Quitar un pago mal registrado de un borrador: no hay operación todavía.
 - El costo de la salida usa `Product.cost_usd`; no consume capas FIFO.
-- Impuestos y descuentos: total = subtotal.
+- Impuestos: el total de la orden ya trae el impuesto de cada producto, sumado encima del precio (ver `docs/impuestos.md`). El cajero cobra ese total.
+- Descuentos: todavía no se aplican.

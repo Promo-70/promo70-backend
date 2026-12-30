@@ -511,7 +511,7 @@ export class PaymentMethod {
   updatedAt!: Date;
 }
 
-@ObjectType("Tax", { description: "Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)" })
+@ObjectType("Tax", { description: "Impuesto del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5).\nv2.8: el precio de venta es sin impuesto; el porcentaje del impuesto activo del producto (Product.tax_id) se suma\nencima en cotizaciones y ventas y se congela en SaleLine. Sin impuesto o inactivo: exento." })
 export class Tax {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;
@@ -1947,13 +1947,16 @@ export class Sale {
   @Field(() => DecimalScalar, { name: "discountUsd" })
   discountUsd!: string;
 
-  @Field(() => DecimalScalar, { name: "taxTotalUsd" })
+  @Field(() => DecimalScalar, { name: "taxTotalUsd", description: "v2.8: suma de SaleLine.tax_amount_usd" })
   taxTotalUsd!: string;
 
-  @Field(() => DecimalScalar, { name: "totalUsd" })
+  @Field(() => DecimalScalar, { name: "taxTotalVes", description: "v2.8: suma de SaleLine.tax_amount_ves" })
+  taxTotalVes!: string;
+
+  @Field(() => DecimalScalar, { name: "totalUsd", description: "subtotal_usd - discount_usd + tax_total_usd" })
   totalUsd!: string;
 
-  @Field(() => DecimalScalar, { name: "totalVes" })
+  @Field(() => DecimalScalar, { name: "totalVes", description: "Suma de subtotal_ves + tax_amount_ves de las líneas" })
   totalVes!: string;
 
   @Field(() => DecimalScalar, { name: "balanceDueUsd", description: "Saldo pendiente en órdenes a crédito (RF-07.2)" })
@@ -2048,6 +2051,18 @@ export class SaleLine {
 
   @Field(() => DecimalScalar, { name: "subtotalVes" })
   subtotalVes!: string;
+
+  @Field(() => BigIntScalar, { name: "taxId", nullable: true, description: "v2.8: impuesto del producto al cotizar; nulo = exento" })
+  taxId?: bigint | null;
+
+  @Field(() => DecimalScalar, { name: "taxPct", description: "v2.8: porcentaje congelado al cotizar" })
+  taxPct!: string;
+
+  @Field(() => DecimalScalar, { name: "taxAmountUsd", description: "v2.8: subtotal_usd × tax_pct / 100, 2 decimales ROUND_HALF_UP" })
+  taxAmountUsd!: string;
+
+  @Field(() => DecimalScalar, { name: "taxAmountVes", description: "v2.8: tax_amount_usd × tasa de la venta" })
+  taxAmountVes!: string;
 
   @Field(() => GraphQLISODateTime, { name: "createdAt" })
   createdAt!: Date;

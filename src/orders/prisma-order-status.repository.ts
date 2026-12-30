@@ -16,6 +16,8 @@ const SELECT = {
   deliveryAddress: true,
   authorizedReceiver: true,
   isCreditSale: true,
+  taxTotalUsd: true,
+  taxTotalVes: true,
   totalUsd: true,
   totalVes: true,
   exchangeRateVes: true,
@@ -36,6 +38,9 @@ const SELECT = {
       unitPriceVes: true,
       subtotalUsd: true,
       subtotalVes: true,
+      taxPct: true,
+      taxAmountUsd: true,
+      taxAmountVes: true,
       product: { select: { internalSku: true, name: true } },
     },
   },
@@ -101,6 +106,8 @@ function where(filter: OrderStatusFilter): Prisma.SaleWhereInput {
 function toRow({ saleLines, paymentPartials, ...sale }: Selected): OrderStatusRow {
   return {
     ...sale,
+    taxTotalUsd: sale.taxTotalUsd.toString(),
+    taxTotalVes: sale.taxTotalVes.toString(),
     totalUsd: sale.totalUsd.toString(),
     totalVes: sale.totalVes.toString(),
     exchangeRateVes: sale.exchangeRateVes.toString(),
@@ -114,6 +121,9 @@ function toRow({ saleLines, paymentPartials, ...sale }: Selected): OrderStatusRo
       unitPriceVes: line.unitPriceVes.toString(),
       subtotalUsd: line.subtotalUsd.toString(),
       subtotalVes: line.subtotalVes.toString(),
+      taxPct: line.taxPct.toString(),
+      taxAmountUsd: line.taxAmountUsd.toString(),
+      taxAmountVes: line.taxAmountVes.toString(),
     })),
     payments: paymentPartials.map(({ payment }) => ({
       ...payment,

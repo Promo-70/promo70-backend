@@ -38,6 +38,9 @@ describe('OrderStatusService', () => {
           unitPriceVes: '200.00',
           subtotalUsd: '10.00',
           subtotalVes: '400.00',
+          taxPct: '0.00',
+          taxAmountUsd: '0.00',
+          taxAmountVes: '0.00',
         },
       ],
     });

@@ -2,7 +2,7 @@
 // Do not edit by hand: change the DBML and run pnpm db:generate
 import { Args, Int, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { CrudService } from '../../crud.service.js';
-import { SaleLine, Sale, Product, PromotionLine, PriceListRule, StockReservation, StockMove, WarrantyClaim } from '../models.js';
+import { SaleLine, Sale, Product, PromotionLine, PriceListRule, Tax, StockReservation, StockMove, WarrantyClaim } from '../models.js';
 
 // Relation fields only: queries and mutations live in a hand-written module.
 @Resolver(() => SaleLine)
@@ -27,6 +27,11 @@ export class SaleLineResolver {
   @ResolveField("priceListRule", () => PriceListRule, { nullable: true })
   priceListRule(@Parent() parent: SaleLine) {
     return parent.priceListRuleId == null ? null : this.crud.findById("priceListRule", parent.priceListRuleId);
+  }
+
+  @ResolveField("tax", () => Tax, { nullable: true })
+  tax(@Parent() parent: SaleLine) {
+    return parent.taxId == null ? null : this.crud.findById("tax", parent.taxId);
   }
 
   @ResolveField("stockReservations", () => [StockReservation])

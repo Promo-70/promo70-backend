@@ -232,6 +232,49 @@ describe('QuotesService.request', () => {
     expect(audit.record).toHaveBeenCalledTimes(1);
   });
 
+  it('adds the product tax on top and freezes it per line', async () => {
+    const { service, repo, customer, pricing } = setup();
+    const price = vi.mocked(pricing.priceWithList);
+    const untaxed = price.getMockImplementation()!;
+    // Product 100 pays IVA 16 %; product 101 is exempt.
+    price.mockImplementation(async (list, productId, qty) => {
+      const priced = await untaxed(list, productId, qty);
+      return (
+        priced && {
+          ...priced,
+          tax: productId === 100n ? { id: 9n, pct: '16.00' } : null,
+        }
+      );
+    });
+    const quote = await service.request(
+      { publicId: ID1, lines: LINES },
+      customer,
+    );
+    // 32.40 × 16 % = 5.184 -> 5.18; VES 5.18 × 123.456789 = 639.51
+    expect(quote).toMatchObject({
+      subtotalUsd: '36.15',
+      taxTotalUsd: '5.18',
+      taxTotalVes: '639.51',
+      totalUsd: new Prisma.Decimal('41.33'),
+      totalVes: new Prisma.Decimal('5102.47'),
+    });
+    const saved = (repo.sales[0] as unknown as { saved: NewQuote['lines'] })
+      .saved;
+    expect(saved[0]).toMatchObject({
+      subtotalUsd: '32.40',
+      taxId: 9n,
+      taxPct: '16.00',
+      taxAmountUsd: '5.18',
+      taxAmountVes: '639.51',
+    });
+    expect(saved[1]).toMatchObject({
+      taxId: null,
+      taxPct: '0.00',
+      taxAmountUsd: '0.00',
+      taxAmountVes: '0.00',
+    });
+  });
+
   it('returns the same quotation for the same publicId, and refuses it with other lines', async () => {
     const { service, repo, customer } = setup();
     const first = await service.request(

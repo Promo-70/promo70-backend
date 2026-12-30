@@ -4,7 +4,7 @@ import { Args, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nes
 import { CrudService } from '../../crud.service.js';
 import { BigIntScalar } from '../../scalars.js';
 import { TaxCreateInput, TaxUpdateInput, TaxWhereInput } from '../inputs.js';
-import { Tax, Product, InvoiceLine } from '../models.js';
+import { Tax, Product, SaleLine, InvoiceLine } from '../models.js';
 
 // Protected by src/rbac/rules.ts (and src/rbac/generated/rules.ts).
 @Resolver(() => Tax)
@@ -55,6 +55,15 @@ export class TaxResolver {
     @Args('take', { type: () => Int, nullable: true }) take?: number,
   ) {
     return this.crud.findMany("product", { where: { taxId: parent.id }, skip, take });
+  }
+
+  @ResolveField("saleLines", () => [SaleLine])
+  saleLines(
+    @Parent() parent: Tax,
+    @Args('skip', { type: () => Int, nullable: true }) skip?: number,
+    @Args('take', { type: () => Int, nullable: true }) take?: number,
+  ) {
+    return this.crud.findMany("saleLine", { where: { taxId: parent.id }, skip, take });
   }
 
   @ResolveField("invoiceLines", () => [InvoiceLine])

@@ -65,6 +65,8 @@ function setup() {
               usd: new Prisma.Decimal(usd),
               priceListId: null,
               priceListRuleId: null,
+              // Product 101 pays IVA 16 %; the others are exempt.
+              tax: productId === 101n ? { id: 7n, pct: '16.00' } : null,
             }
           : null,
       );
@@ -123,19 +125,28 @@ describe('OrderDraftService.draft', () => {
         unitPriceVes: '1256.25',
         subtotalUsd: '25.00',
         subtotalVes: '2512.50',
+        taxPct: '0.00',
+        taxAmountUsd: '0.00',
+        taxAmountVes: '0.00',
       },
       expect.objectContaining({
         productId: 101n,
         availableQty: '0',
         inStock: false,
         unitPriceVes: '301.50',
+        taxPct: '16.00',
+        taxAmountUsd: '0.48',
+        taxAmountVes: '48.24',
       }),
     ]);
     expect(draft).toMatchObject({
       omittedProductIds: [],
       subtotalUsd: '28.00',
-      totalUsd: '28.00',
-      totalVes: '2814.00',
+      // The tax is added on top of the price: 3.00 × 16 % = 0.48.
+      taxTotalUsd: '0.48',
+      taxTotalVes: '48.24',
+      totalUsd: '28.48',
+      totalVes: '2862.24',
       rate: {
         value: '100.5',
         effectiveDate: EFFECTIVE,

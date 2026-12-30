@@ -147,6 +147,15 @@ export class DraftLine {
 
   @Field(() => DecimalScalar)
   subtotalVes!: string;
+
+  @Field(() => DecimalScalar, { description: 'Tax percentage of the product, added on top of the price (0 = exempt)' })
+  taxPct!: string;
+
+  @Field(() => DecimalScalar)
+  taxAmountUsd!: string;
+
+  @Field(() => DecimalScalar)
+  taxAmountVes!: string;
 }
 
 @ObjectType()
@@ -180,6 +189,12 @@ export class OrderDraft {
 
   @Field(() => DecimalScalar)
   subtotalUsd!: string;
+
+  @Field(() => DecimalScalar, { description: 'Sum of the lines\' taxes, added to the subtotal' })
+  taxTotalUsd!: string;
+
+  @Field(() => DecimalScalar)
+  taxTotalVes!: string;
 
   @Field(() => DecimalScalar)
   totalUsd!: string;
@@ -252,6 +267,15 @@ export class OrderStatusLine {
 
   @Field(() => DecimalScalar)
   subtotalVes!: string;
+
+  @Field(() => DecimalScalar, { description: 'Tax percentage of the product, added on top of the price (0 = exempt)' })
+  taxPct!: string;
+
+  @Field(() => DecimalScalar)
+  taxAmountUsd!: string;
+
+  @Field(() => DecimalScalar)
+  taxAmountVes!: string;
 }
 
 @ObjectType({ description: 'A payment reported for the order' })
@@ -303,6 +327,12 @@ export class OrderStatusView {
 
   @Field()
   isCreditSale!: boolean;
+
+  @Field(() => DecimalScalar, { description: 'Taxes included in totalUsd' })
+  taxTotalUsd!: string;
+
+  @Field(() => DecimalScalar, { description: 'Taxes included in totalVes' })
+  taxTotalVes!: string;
 
   @Field(() => DecimalScalar)
   totalUsd!: string;

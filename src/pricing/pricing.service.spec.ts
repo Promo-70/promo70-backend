@@ -250,4 +250,19 @@ describe('PricingService compatible lists and the list of a sale', () => {
     expect(err.extensions?.code).toBe('VAL-001');
     expect(err.extensions?.details).toMatchObject({ field: 'priceListId' });
   });
+
+  it("passes on the product's active tax with the price, which stays before tax", async () => {
+    const { service, repo } = setup();
+    const exempt = await service.priceWithList(null, 7n, new Prisma.Decimal(1));
+    expect(exempt!.tax).toBeNull();
+    repo.products.set('p-7', {
+      id: 7n,
+      priceUsd: '100.00',
+      categoryId: 30n,
+      tax: { id: 2n, pct: '16.00' },
+    });
+    const taxed = await service.priceWithList(null, 7n, new Prisma.Decimal(1));
+    expect(taxed!.usd.toFixed(2)).toBe('100.00');
+    expect(taxed!.tax).toEqual({ id: 2n, pct: '16.00' });
+  });
 });

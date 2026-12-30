@@ -6,6 +6,14 @@ export interface PricedProduct {
   id: bigint;
   priceUsd: string;
   categoryId: bigint;
+  /** Active tax of the product (Product.tax_id), added on top of the price (v2.8); null = exempt. */
+  tax?: ProductTax | null;
+}
+
+export interface ProductTax {
+  id: bigint;
+  /** Percentage, e.g. "16.00" */
+  pct: string;
 }
 
 /** The partner's assigned list, its category's default list and the lists allowed for its category. */

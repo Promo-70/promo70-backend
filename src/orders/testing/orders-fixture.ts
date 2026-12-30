@@ -115,6 +115,8 @@ export function setup() {
             priceListId: null,
             exchangeRateVes: rate.toFixed(6),
             subtotalUsd: total.toFixed(2),
+            taxTotalUsd: '0.00',
+            taxTotalVes: '0.00',
             totalUsd: total.toFixed(2),
             totalVes: total.mul(rate).toFixed(2),
             lines: priced.map(({ l, a }) => ({
@@ -125,6 +127,10 @@ export function setup() {
               unitPriceVes: a.unitPriceVes.toFixed(2),
               subtotalUsd: a.subtotalUsd.toFixed(2),
               subtotalVes: a.subtotalVes.toFixed(2),
+              taxId: null,
+              taxPct: '0.00',
+              taxAmountUsd: '0.00',
+              taxAmountVes: '0.00',
             })),
           },
         });

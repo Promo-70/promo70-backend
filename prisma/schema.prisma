@@ -574,7 +574,9 @@ model PaymentMethod {
   posSessionLines   POSSessionLine[] @relation("POSSessionLine_payment_method_id")
 }
 
-/// Impuestos informativos del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5)
+/// Impuesto del comprobante interno; el negocio emite su factura fiscal aparte (RF-05.5).
+/// v2.8: el precio de venta es sin impuesto; el porcentaje del impuesto activo del producto (Product.tax_id) se suma
+/// encima en cotizaciones y ventas y se congela en SaleLine. Sin impuesto o inactivo: exento.
 model Tax {
   id           BigInt        @id @default(autoincrement())
   /// UUIDv7
@@ -586,6 +588,7 @@ model Tax {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
   products     Product[]     @relation("Product_tax_id")
+  saleLines    SaleLine[]    @relation("SaleLine_tax_id")
   invoiceLines InvoiceLine[] @relation("InvoiceLine_tax_id")
 }
 
@@ -1533,8 +1536,13 @@ model Sale {
   exchangeRateVes      Decimal            @map("exchange_rate_ves") @db.Decimal(18, 6)
   subtotalUsd          Decimal            @map("subtotal_usd") @db.Decimal(18, 2)
   discountUsd          Decimal            @default(0) @map("discount_usd") @db.Decimal(18, 2)
+  /// v2.8: suma de SaleLine.tax_amount_usd
   taxTotalUsd          Decimal            @default(0) @map("tax_total_usd") @db.Decimal(18, 2)
+  /// v2.8: suma de SaleLine.tax_amount_ves
+  taxTotalVes          Decimal            @default(0) @map("tax_total_ves") @db.Decimal(18, 2)
+  /// subtotal_usd - discount_usd + tax_total_usd
   totalUsd             Decimal            @map("total_usd") @db.Decimal(18, 2)
+  /// Suma de subtotal_ves + tax_amount_ves de las líneas
   totalVes             Decimal            @map("total_ves") @db.Decimal(18, 2)
   /// Saldo pendiente en órdenes a crédito (RF-07.2)
   balanceDueUsd        Decimal            @default(0) @map("balance_due_usd") @db.Decimal(18, 2)
@@ -1598,11 +1606,20 @@ model SaleLine {
   unitPriceVes      Decimal            @map("unit_price_ves") @db.Decimal(18, 2)
   subtotalUsd       Decimal            @map("subtotal_usd") @db.Decimal(18, 2)
   subtotalVes       Decimal            @map("subtotal_ves") @db.Decimal(18, 2)
+  /// v2.8: impuesto del producto al cotizar; nulo = exento
+  taxId             BigInt?            @map("tax_id")
+  /// v2.8: porcentaje congelado al cotizar
+  taxPct            Decimal            @default(0) @map("tax_pct") @db.Decimal(5, 2)
+  /// v2.8: subtotal_usd × tax_pct / 100, 2 decimales ROUND_HALF_UP
+  taxAmountUsd      Decimal            @default(0) @map("tax_amount_usd") @db.Decimal(18, 2)
+  /// v2.8: tax_amount_usd × tasa de la venta
+  taxAmountVes      Decimal            @default(0) @map("tax_amount_ves") @db.Decimal(18, 2)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   sale              Sale               @relation("SaleLine_sale_id", fields: [saleId], references: [id])
   product           Product            @relation("SaleLine_product_id", fields: [productId], references: [id])
   promotionLine     PromotionLine?     @relation("SaleLine_promotion_line_id", fields: [promotionLineId], references: [id])
   priceListRule     PriceListRule?     @relation("SaleLine_price_list_rule_id", fields: [priceListRuleId], references: [id])
+  tax               Tax?               @relation("SaleLine_tax_id", fields: [taxId], references: [id])
   stockReservations StockReservation[] @relation("StockReservation_sale_line_id")
   stockMoves        StockMove[]        @relation("StockMove_sale_line_id")
   warrantyClaims    WarrantyClaim[]    @relation("WarrantyClaim_sale_line_id")

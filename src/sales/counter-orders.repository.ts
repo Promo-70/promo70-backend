@@ -16,6 +16,9 @@ export interface CounterLineRow {
   qty: string;
   unitPriceUsd: string;
   subtotalUsd: string;
+  /** v2.8: tax frozen on the line; null = exempt */
+  taxId: bigint | null;
+  taxAmountUsd: string;
 }
 
 export type CounterOrder = Sale & { lines: CounterLineRow[] };
@@ -75,6 +78,9 @@ export interface NewInvoice {
     qty: string;
     unitPriceUsd: string;
     subtotalUsd: string;
+    taxId: bigint | null;
+    taxAmountUsd: string;
+    /** subtotalUsd + taxAmountUsd */
     totalUsd: string;
   }>;
 }

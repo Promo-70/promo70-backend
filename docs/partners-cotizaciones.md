@@ -52,6 +52,7 @@ Todo usuario tiene su ficha de partner. Un trigger de base de datos (`User_ensur
 
 ## Pendiente con negocio
 
-- Impuestos y descuentos: hoy total = subtotal.
+- Impuestos (v2.8): el precio es sin impuesto. Si el producto tiene un `Tax` activo, la línea suma `subtotal_usd × porcentaje / 100` (2 decimales, ROUND_HALF_UP) y congela `tax_id`, `tax_pct`, `tax_amount_usd` y `tax_amount_ves` (= impuesto USD × tasa). La venta guarda `tax_total_usd`, `tax_total_ves` y `total = subtotal + impuestos`. Sin impuesto o con el impuesto inactivo, la línea es exenta. Ver `docs/impuestos.md`.
+- Descuentos: todavía no se aplican.
 - Valor final de `QUOTE_VALIDITY_DAYS`.
 - El CRUD genérico de `Sale` y `SaleLine` sigue existiendo hasta GC-03/GC-05; permite crear ventas sin estas reglas a quien tenga `sales.sale.create`.
