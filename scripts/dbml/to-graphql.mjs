@@ -15,7 +15,7 @@ const HIDDEN_TABLES = new Set(['UserSecurity', 'UserToken']);
 // They keep their GraphQL type and relation fields here; only the generic CRUD and its inputs are left out.
 const MODULE_OWNED = new Set([
   'ProductCategory', 'Product', 'ProductAlternateCode', 'ProductEquivalence', 'ProductCompatibility', // src/catalog
-  'PriceList', 'PriceListRule', // src/price-lists
+  'PriceList', 'PriceListRule', 'PriceListCustomerCategory', // src/price-lists
   'Rate', // src/pricing (validated and audited)
   'Purchase', 'PurchaseLine', // src/purchasing (orders only through issuePurchaseOrder)
   'AssistantQuery', // src/assistant (rows written only by askAssistant)
@@ -99,6 +99,7 @@ const TABLE_MODULE_OVERRIDES = {
   Partner: 'partners',
   PriceList: 'pricing',
   PriceListRule: 'pricing',
+  PriceListCustomerCategory: 'pricing',
   POS: 'pos',
   POSSession: 'pos',
   POSSessionLine: 'pos',

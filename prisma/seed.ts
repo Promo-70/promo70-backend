@@ -715,6 +715,11 @@ const EXTRA_PERMISSIONS: readonly PermissionSeedEntry[] = [
     description: 'Registrar pagos en caja de ventas de mostrador',
   },
   {
+    code: 'sales.priceList.override',
+    module: 'sales',
+    description: 'Elegir en cotizaciones y ventas de mostrador otra lista de precios compatible con el cliente',
+  },
+  {
     code: 'orders.order.read',
     module: 'orders',
     description: 'Ver todos los pedidos en línea y sus pagos reportados',

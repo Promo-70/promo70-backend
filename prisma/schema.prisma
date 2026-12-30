@@ -1398,35 +1398,38 @@ model PurchaseLine {
 }
 
 /// v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
-/// 1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+/// 1. Lista (v2.7): la que se eligió en la venta (sales.priceList.override, solo entre las compatibles con el cliente) o, por defecto:
+/// Partner.price_list_id; si no, la lista de su customer_category; si no, la primera por código de las permitidas para su
+/// categoría (PriceListCustomerCategory). Solo listas activas y vigentes. Si no hay ninguna, Product.price_usd.
 /// 2. Regla del producto con el mayor min_qty <= cantidad.
 /// 3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
 /// 4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
 /// El precio resultante se congela en SaleLine.unit_price_usd.
 model PriceList {
-  id                   BigInt            @id @default(autoincrement())
+  id                          BigInt                      @id @default(autoincrement())
   /// UUIDv7
-  publicId             String            @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  publicId                    String                      @unique @default(uuid(7)) @map("public_id") @db.Uuid
   /// Ej: PUBLICO, TALLER, FLOTA, MAYORISTA
-  code                 String            @unique @db.VarChar(30)
-  name                 String            @db.VarChar(150)
-  description          String?
+  code                        String                      @unique @db.VarChar(30)
+  name                        String                      @db.VarChar(150)
+  description                 String?
   /// Ajuste general sobre Product.price_usd: -10 = 10 % de descuento, 15 = 15 % de recargo
-  defaultAdjustmentPct Decimal           @default(0) @map("default_adjustment_pct") @db.Decimal(6, 2)
+  defaultAdjustmentPct        Decimal                     @default(0) @map("default_adjustment_pct") @db.Decimal(6, 2)
   /// Si se indica, es la lista por defecto de esa categoría de cliente (una lista por categoría)
-  customerCategory     CustomerCategory? @unique @map("customer_category")
+  customerCategory            CustomerCategory?           @unique @map("customer_category")
   /// Inicio de vigencia; nulo = desde siempre
-  validFrom            DateTime?         @map("valid_from") @db.Timestamptz(6)
+  validFrom                   DateTime?                   @map("valid_from") @db.Timestamptz(6)
   /// Fin de vigencia; nulo = sin vencimiento
-  validTo              DateTime?         @map("valid_to") @db.Timestamptz(6)
-  isActive             Boolean           @default(true) @map("is_active")
-  createdBy            BigInt            @map("created_by")
-  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUser        User              @relation("PriceList_created_by", fields: [createdBy], references: [id])
-  partners             Partner[]         @relation("Partner_price_list_id")
-  priceListRules       PriceListRule[]   @relation("PriceListRule_price_list_id")
-  sales                Sale[]            @relation("Sale_price_list_id")
+  validTo                     DateTime?                   @map("valid_to") @db.Timestamptz(6)
+  isActive                    Boolean                     @default(true) @map("is_active")
+  createdBy                   BigInt                      @map("created_by")
+  createdAt                   DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUser               User                        @relation("PriceList_created_by", fields: [createdBy], references: [id])
+  partners                    Partner[]                   @relation("Partner_price_list_id")
+  priceListCustomerCategories PriceListCustomerCategory[] @relation("PriceListCustomerCategory_price_list_id")
+  priceListRules              PriceListRule[]             @relation("PriceListRule_price_list_id")
+  sales                       Sale[]                      @relation("Sale_price_list_id")
 }
 
 /// v2.4: excepción de una lista. Exactamente un destino (producto o categoría) y exactamente un precio (fijo o %)
@@ -1457,6 +1460,22 @@ model PriceListRule {
 
   @@index([productId], map: "regla_por_producto")
   @@index([productCategoryId], map: "regla_por_categoria")
+}
+
+/// v2.7: categorías de cliente para las que se permite la lista. Las compatibles con un cliente son su lista asignada
+/// (Partner.price_list_id), la lista por defecto de su categoría (PriceList.customer_category) y las permitidas para su categoría.
+model PriceListCustomerCategory {
+  id               BigInt           @id @default(autoincrement())
+  /// UUIDv7
+  publicId         String           @unique @default(uuid(7)) @map("public_id") @db.Uuid
+  /// Ref con delete: cascade al final de la tabla
+  priceListId      BigInt           @map("price_list_id")
+  customerCategory CustomerCategory @map("customer_category")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  priceList        PriceList        @relation("PriceListCustomerCategory_price_list_id", fields: [priceListId], references: [id], onDelete: Cascade)
+
+  @@unique([priceListId, customerCategory], map: "lista_categoria_unica")
+  @@index([customerCategory], map: "lista_por_categoria_cliente")
 }
 
 model Promotion {

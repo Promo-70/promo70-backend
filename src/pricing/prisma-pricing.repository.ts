@@ -48,7 +48,13 @@ export class PrismaPricingRepository implements PricingRepository {
       where: { id, isActive: true },
       select: { id: true, priceUsd: true, categoryId: true },
     });
-    return row && { id: row.id, priceUsd: row.priceUsd.toString(), categoryId: row.categoryId };
+    return (
+      row && {
+        id: row.id,
+        priceUsd: row.priceUsd.toString(),
+        categoryId: row.categoryId,
+      }
+    );
   }
 
   async findCustomerLists(userId: bigint): Promise<CustomerLists | null> {
@@ -65,15 +71,28 @@ export class PrismaPricingRepository implements PricingRepository {
       select: { customerCategory: true, priceList: { select: LIST } },
     });
     if (!partner) return null;
-    const byCategory = partner.customerCategory
-      ? await this.prisma.priceList.findUnique({
-          where: { customerCategory: partner.customerCategory },
-          select: LIST,
-        })
-      : null;
+    const category = partner.customerCategory;
+    const [byCategory, allowed] = category
+      ? await Promise.all([
+          this.prisma.priceList.findUnique({
+            where: { customerCategory: category },
+            select: LIST,
+          }),
+          this.prisma.priceList.findMany({
+            where: {
+              priceListCustomerCategories: {
+                some: { customerCategory: category },
+              },
+            },
+            select: LIST,
+            orderBy: [{ code: 'asc' }, { id: 'asc' }],
+          }),
+        ])
+      : [null, []];
     return {
       assigned: toList(partner.priceList),
       byCategory: toList(byCategory),
+      allowed: allowed.map((row) => toList(row)!),
     };
   }
 

@@ -1,15 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { notFoundError } from '../common/errors.js';
+import { validationError } from '../common/validation-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { RateService } from './rate.service.js';
 import {
   PRICING_REPOSITORY,
-  type CustomerLists,
   type PricedProduct,
   type PricingRepository,
 } from './pricing.repository.js';
 import {
-  inForce,
+  compatibleLists,
   type ListRecord,
   listPrice,
   listPriceDetail,
@@ -77,21 +77,70 @@ export class PricingService {
   }
 
   /**
-   * USD price of a product for a customer (partner) and quantity, with the list and rule applied, for
-   * quotations (GC-04). Null when the product does not exist or is inactive.
+   * USD price of a product for a customer (partner) and quantity, with the customer's default list
+   * (GC-02). Null when the product does not exist or is inactive.
    */
   async priceForCustomer(
     partnerId: bigint,
     productId: bigint,
     qty: Prisma.Decimal,
     now = new Date(),
-  ): Promise<{ usd: Prisma.Decimal; priceListId: bigint | null; priceListRuleId: bigint | null } | null> {
+  ) {
+    const { list } = await this.customerPriceList(partnerId, now);
+    return this.priceWithList(list, productId, qty);
+  }
+
+  /**
+   * The lists a customer may be priced with, active and in force, default first: their assigned list,
+   * their category's default list, then the lists allowed for their category by code. Empty when
+   * the partner does not exist or no list applies (base prices).
+   */
+  async compatibleLists(
+    partnerId: bigint,
+    now = new Date(),
+  ): Promise<ListRecord[]> {
+    return compatibleLists(await this.repo.findPartnerLists(partnerId), now);
+  }
+
+  /**
+   * The list a sale for this customer is priced with. Without `requested`, the default one (null =
+   * base prices). With it, that list, which must be compatible with the customer (VAL-001 INVALID on
+   * priceListId otherwise); the caller checks the permission to choose it.
+   */
+  async customerPriceList(
+    partnerId: bigint,
+    now = new Date(),
+    requested?: bigint | null,
+  ): Promise<{ list: ListRecord | null; defaultList: ListRecord | null }> {
+    const lists = await this.compatibleLists(partnerId, now);
+    const defaultList = lists[0] ?? null;
+    if (requested == null) return { list: defaultList, defaultList };
+    const list = lists.find((l) => l.id === requested);
+    if (!list) throw validationError('priceListId', 'INVALID');
+    return { list, defaultList };
+  }
+
+  /**
+   * USD price of a product and quantity with a given list (null = base price), and the rule it
+   * applied, for quotations and orders. Null when the product does not exist or is inactive.
+   */
+  async priceWithList(
+    list: ListRecord | null,
+    productId: bigint,
+    qty: Prisma.Decimal,
+  ): Promise<{
+    usd: Prisma.Decimal;
+    priceListId: bigint | null;
+    priceListRuleId: bigint | null;
+  } | null> {
     const product = await this.repo.findProductById(productId);
     if (!product) return null;
-    const lists = await this.repo.findPartnerLists(partnerId);
-    const list = pickList(lists, now);
-    const categoryIds = list ? await this.repo.findCategoryPath(product.categoryId) : [];
-    const rules = list ? await this.repo.findRules(list.id, product.id, categoryIds) : [];
+    const categoryIds = list
+      ? await this.repo.findCategoryPath(product.categoryId)
+      : [];
+    const rules = list
+      ? await this.repo.findRules(list.id, product.id, categoryIds)
+      : [];
     const { price, rule } = listPriceDetail({
       basePrice: product.priceUsd,
       list,
@@ -100,15 +149,21 @@ export class PricingService {
       qty,
       productId: product.id,
     });
-    return { usd: price, priceListId: list?.id ?? null, priceListRuleId: rule?.id ?? null };
+    return {
+      usd: price,
+      priceListId: list?.id ?? null,
+      priceListRuleId: rule?.id ?? null,
+    };
   }
 
-  /** The partner's own list, or else the list of its customer category; each only when active and in force. */
+  /** The default list of the customer linked to a user (see compatibleLists). */
   private async customerList(
     userId: bigint,
     now: Date,
   ): Promise<ListRecord | null> {
-    return pickList(await this.repo.findCustomerLists(userId), now);
+    return (
+      compatibleLists(await this.repo.findCustomerLists(userId), now)[0] ?? null
+    );
   }
 
   private async rateAt(at?: Date): Promise<QuoteRate | null> {
@@ -120,11 +175,4 @@ export class PricingService {
       }
     );
   }
-}
-
-/** The partner's own list, or else the list of its customer category; each only when active and in force. */
-function pickList(lists: CustomerLists | null, now: Date): ListRecord | null {
-  if (!lists) return null;
-  if (inForce(lists.assigned, now)) return lists.assigned;
-  return inForce(lists.byCategory, now) ? lists.byCategory : null;
 }

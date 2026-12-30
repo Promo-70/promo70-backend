@@ -764,6 +764,11 @@ input CreateCounterOrderInput {
   """OPEN POS session; the stock leaves its POS warehouse"""
   posSessionId: BigInt
 
+  """
+  A price list compatible with the customer (customerPriceLists) instead of their default one. Needs sales.priceList.override (FORBIDDEN otherwise); a list that is not compatible answers VAL-001 on priceListId. Empty = the customer's default list
+  """
+  priceListId: BigInt
+
   """UUIDv7 made by the client; the same value returns the same order"""
   publicId: String
 }
@@ -952,6 +957,13 @@ type CustomerCreditStatus {
   currentBalanceUsd: Decimal!
   partnerPublicId: String!
   paymentTerm: CreditPaymentTermSummary
+}
+
+"""A price list a sale for the customer can use"""
+type CustomerPriceListOption {
+  """The list the customer's sales use when none is chosen"""
+  isDefault: Boolean!
+  priceList: PriceList!
 }
 
 """
@@ -1568,7 +1580,7 @@ type Mutation {
   createControlQuery(data: ControlQueryCreateInput!): ControlQuery!
 
   """
-  Builds a counter order draft on an open POS session, priced with the customer list and the official rate. Idempotent by publicId
+  Builds a counter order draft on an open POS session, priced with the customer's default list (or priceListId, sales.priceList.override) and the official rate. Idempotent by publicId
   """
   createCounterOrder(input: CreateCounterOrderInput!): Sale!
   createCurrency(data: CurrencyCreateInput!): Currency!
@@ -2738,13 +2750,20 @@ input PosSessionFilter {
 
 """
 v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:
-1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.
+1. Lista (v2.7): la que se eligió en la venta (sales.priceList.override, solo entre las compatibles con el cliente) o, por defecto:
+   Partner.price_list_id; si no, la lista de su customer_category; si no, la primera por código de las permitidas para su
+   categoría (PriceListCustomerCategory). Solo listas activas y vigentes. Si no hay ninguna, Product.price_usd.
 2. Regla del producto con el mayor min_qty <= cantidad.
 3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.
 4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.
 El precio resultante se congela en SaleLine.unit_price_usd.
 """
 type PriceList {
+  """
+  Customer categories the list is allowed for (besides customerCategory, always allowed for its own)
+  """
+  allowedCustomerCategories: [CustomerCategory!]!
+
   """Ej: PUBLICO, TALLER, FLOTA, MAYORISTA"""
   code: String!
   createdAt: DateTime!
@@ -2765,6 +2784,7 @@ type PriceList {
   isActive: Boolean!
   name: String!
   partners(skip: Int, take: Int): [Partner!]!
+  priceListCustomerCategories(skip: Int, take: Int): [PriceListCustomerCategory!]!
   priceListRules(skip: Int, take: Int): [PriceListRule!]!
 
   """UUIDv7"""
@@ -2780,6 +2800,11 @@ type PriceList {
 }
 
 input PriceListCreateInput {
+  """
+  Customer categories the list is allowed for: it can be chosen on their sales (sales.priceList.override) and becomes their default when they have no assigned or category list. The customerCategory list is always allowed for that category. On update, the list sent replaces the previous one; null or [] clears it
+  """
+  allowedCustomerCategories: [CustomerCategory!]
+
   """
   Unique, up to 30 characters: letters, digits, _ or -. Stored uppercased, e.g. TALLER
   """
@@ -2807,6 +2832,23 @@ input PriceListCreateInput {
 
   """End of validity, after validFrom; empty = no end"""
   validTo: DateTime
+}
+
+"""
+v2.7: categorías de cliente para las que se permite la lista. Las compatibles con un cliente son su lista asignada
+(Partner.price_list_id), la lista por defecto de su categoría (PriceList.customer_category) y las permitidas para su categoría.
+"""
+type PriceListCustomerCategory {
+  createdAt: DateTime!
+  customerCategory: CustomerCategory!
+  id: BigInt!
+  priceList: PriceList!
+
+  """Ref con delete: cascade al final de la tabla"""
+  priceListId: BigInt!
+
+  """UUIDv7"""
+  publicId: String!
 }
 
 input PriceListFilter {
@@ -2893,6 +2935,11 @@ input PriceListRuleUpdateInput {
 
 """Only the fields sent change; null clears an optional field"""
 input PriceListUpdateInput {
+  """
+  Customer categories the list is allowed for: it can be chosen on their sales (sales.priceList.override) and becomes their default when they have no assigned or category list. The customerCategory list is always allowed for that category. On update, the list sent replaces the previous one; null or [] clears it
+  """
+  allowedCustomerCategories: [CustomerCategory!]
+
   """
   Unique, up to 30 characters: letters, digits, _ or -. Stored uppercased, e.g. TALLER
   """
@@ -3901,6 +3948,11 @@ type Query {
 
   """Public. Rate in force now; null until one is registered"""
   currentRate: CurrentRate
+
+  """
+  Price lists a sale for this customer can use (priceListId of requestQuote and createCounterOrder): active and in force, default first (the customer's assigned list, their category's list, then the lists allowed for their category by code). Empty: base prices
+  """
+  customerPriceLists(customerId: BigInt!): [CustomerPriceListOption!]!
 
   """
   Consolidated profile of a customer by publicId (staff with customers.profile.read, or the customer themselves, SC-04)
@@ -4979,6 +5031,11 @@ input RequestQuoteInput {
 
   """1 to 100 lines, each product once"""
   lines: [QuoteLineInput!]
+
+  """
+  A price list compatible with the customer (customerPriceLists) instead of their default one. Needs sales.priceList.override (FORBIDDEN otherwise); a list that is not compatible answers VAL-001 on priceListId. Empty = the customer's default list
+  """
+  priceListId: BigInt
 
   """UUIDv7 made by the client; the same value returns the same quotation"""
   publicId: String

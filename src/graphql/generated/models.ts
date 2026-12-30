@@ -1744,7 +1744,7 @@ export class PurchaseLine {
   createdAt!: Date;
 }
 
-@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\n1. Lista: Partner.price_list_id; si es nula, la lista activa y vigente de su customer_category; si no hay, Product.price_usd.\n2. Regla del producto con el mayor min_qty <= cantidad.\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\nEl precio resultante se congela en SaleLine.unit_price_usd." })
+@ObjectType("PriceList", { description: "v2.4: lista de precios en USD (moneda base, RN-05). Precio de un producto para un cliente y una cantidad:\n1. Lista (v2.7): la que se eligió en la venta (sales.priceList.override, solo entre las compatibles con el cliente) o, por defecto:\n   Partner.price_list_id; si no, la lista de su customer_category; si no, la primera por código de las permitidas para su\n   categoría (PriceListCustomerCategory). Solo listas activas y vigentes. Si no hay ninguna, Product.price_usd.\n2. Regla del producto con el mayor min_qty <= cantidad.\n3. Si no hay, regla de la categoría del producto más cercana en el árbol (la propia, luego sus padres) con el mayor min_qty <= cantidad.\n4. Si no hay, Product.price_usd ajustado por default_adjustment_pct.\nEl precio resultante se congela en SaleLine.unit_price_usd." })
 export class PriceList {
   @Field(() => BigIntScalar, { name: "id" })
   id!: bigint;
@@ -1820,6 +1820,24 @@ export class PriceListRule {
 
   @Field(() => GraphQLISODateTime, { name: "updatedAt" })
   updatedAt!: Date;
+}
+
+@ObjectType("PriceListCustomerCategory", { description: "v2.7: categorías de cliente para las que se permite la lista. Las compatibles con un cliente son su lista asignada\n(Partner.price_list_id), la lista por defecto de su categoría (PriceList.customer_category) y las permitidas para su categoría." })
+export class PriceListCustomerCategory {
+  @Field(() => BigIntScalar, { name: "id" })
+  id!: bigint;
+
+  @Field(() => String, { name: "publicId", description: "UUIDv7" })
+  publicId!: string;
+
+  @Field(() => BigIntScalar, { name: "priceListId", description: "Ref con delete: cascade al final de la tabla" })
+  priceListId!: bigint;
+
+  @Field(() => CustomerCategory, { name: "customerCategory" })
+  customerCategory!: CustomerCategory;
+
+  @Field(() => GraphQLISODateTime, { name: "createdAt" })
+  createdAt!: Date;
 }
 
 @ObjectType("Promotion")

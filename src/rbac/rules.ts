@@ -168,6 +168,9 @@ export const MANUAL_RULES: RuleMap = {
   'Query.salesOrderPayments': ['sales.order.read'],
   'Query.salesOrderInvoices': ['sales.order.read'],
   'Mutation.createCounterOrder': ['sales.order.create'],
+  // Lists a sale for a customer can use; choosing one (priceListId) needs the same permission,
+  // checked in the services of requestQuote and createCounterOrder
+  'Query.customerPriceLists': ['sales.priceList.override'],
   'Mutation.registerOrderPayment': ['sales.payment.create'],
   'Mutation.confirmCounterOrder': ['sales.order.confirm'],
   // Annulment of a confirmed sale (GC-10): supervisor only (RN-22)

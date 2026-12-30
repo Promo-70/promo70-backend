@@ -1,4 +1,5 @@
-import { Field, GraphQLISODateTime, InputType } from '@nestjs/graphql';
+import { Field, GraphQLISODateTime, InputType, ObjectType } from '@nestjs/graphql';
+import { PriceList } from '../graphql/generated/models.js';
 import { CustomerCategory } from '../graphql/generated/enums.js';
 import { BigIntScalar, DecimalScalar } from '../graphql/scalars.js';
 
@@ -33,10 +34,26 @@ export class PriceListCreateInput {
 
   @Field(() => Boolean, { nullable: true, description: 'Default true' })
   isActive?: boolean | null;
+
+  @Field(() => [CustomerCategory], {
+    nullable: true,
+    description:
+      'Customer categories the list is allowed for: it can be chosen on their sales (sales.priceList.override) and becomes their default when they have no assigned or category list. The customerCategory list is always allowed for that category. On update, the list sent replaces the previous one; null or [] clears it',
+  })
+  allowedCustomerCategories?: CustomerCategory[] | null;
 }
 
 @InputType({ description: 'Only the fields sent change; null clears an optional field' })
 export class PriceListUpdateInput extends PriceListCreateInput {}
+
+@ObjectType({ description: 'A price list a sale for the customer can use' })
+export class CustomerPriceListOption {
+  @Field(() => PriceList)
+  priceList!: PriceList;
+
+  @Field(() => Boolean, { description: "The list the customer's sales use when none is chosen" })
+  isDefault!: boolean;
+}
 
 @InputType()
 export class PriceListFilter {

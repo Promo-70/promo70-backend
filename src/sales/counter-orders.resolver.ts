@@ -7,6 +7,7 @@ import { Invoice, Payment, Sale } from '../graphql/generated/models.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { hasAnyPermission } from '../rbac/wildcards.js';
 import { CounterOrdersService } from './counter-orders.service.js';
+import { PRICE_LIST_OVERRIDE } from './quotes.service.js';
 import {
   CreateCounterOrderInput,
   RegisterOrderPaymentInput,
@@ -76,15 +77,27 @@ export class CounterOrdersResolver {
 
   @Mutation(() => Sale, {
     description:
-      'Builds a counter order draft on an open POS session, priced with the customer list and the official rate. Idempotent by publicId',
+      "Builds a counter order draft on an open POS session, priced with the customer's default list (or priceListId, sales.priceList.override) and the official rate. Idempotent by publicId",
   })
-  createCounterOrder(
+  async createCounterOrder(
     @Args('input', { type: () => CreateCounterOrderInput })
     input: CreateCounterOrderInput,
     @CurrentUser() user: AuthUser,
     @Context() ctx: GqlContext,
   ) {
-    return this.service.create(input, auditActor(user, ctx));
+    let canChoosePriceList = false;
+    if (input.priceListId != null) {
+      const granted = await this.rbac.getPermissionsForContext(
+        ctx as object,
+        user,
+      );
+      canChoosePriceList = hasAnyPermission(granted, [PRICE_LIST_OVERRIDE]);
+    }
+    return this.service.create(
+      input,
+      auditActor(user, ctx),
+      canChoosePriceList,
+    );
   }
 
   @Mutation(() => Payment, {

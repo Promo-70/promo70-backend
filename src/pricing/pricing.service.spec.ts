@@ -170,3 +170,84 @@ describe('PricingService.quote', () => {
     });
   });
 });
+
+describe('PricingService compatible lists and the list of a sale', () => {
+  const NOW = new Date('2026-12-20T12:00:00Z');
+
+  it('orders the compatible lists: assigned, category default, then allowed; skips repeats and lists not in force', async () => {
+    const { repo, service } = setup();
+    repo.customers.set(5n, {
+      assigned: list(1n),
+      byCategory: list(2n),
+      allowed: [
+        list(3n),
+        list(1n),
+        list(4n, { isActive: false }),
+        list(5n, { validTo: new Date('2026-12-01T00:00:00Z') }),
+        list(6n),
+      ],
+    });
+    const lists = await service.compatibleLists(5n, NOW);
+    expect(lists.map((l) => l.id)).toEqual([1n, 2n, 3n, 6n]);
+  });
+
+  it('defaults to the first allowed list when the customer has no assigned or category list', async () => {
+    const { repo, service } = setup();
+    repo.customers.set(5n, {
+      assigned: list(1n, { isActive: false }),
+      byCategory: null,
+      allowed: [list(3n), list(6n)],
+    });
+    const { list: chosen, defaultList } = await service.customerPriceList(
+      5n,
+      NOW,
+    );
+    expect(chosen?.id).toBe(3n);
+    expect(defaultList?.id).toBe(3n);
+  });
+
+  it('uses base prices when no list is compatible', async () => {
+    const { repo, service } = setup();
+    repo.customers.set(5n, { assigned: null, byCategory: null, allowed: [] });
+    expect(await service.customerPriceList(5n, NOW)).toEqual({
+      list: null,
+      defaultList: null,
+    });
+    const price = await service.priceForCustomer(
+      5n,
+      7n,
+      new Prisma.Decimal(1),
+      NOW,
+    );
+    expect(price).toMatchObject({ priceListId: null, priceListRuleId: null });
+    expect(price!.usd.toFixed(2)).toBe('100.00');
+  });
+
+  it('takes a requested compatible list and refuses any other one', async () => {
+    const { repo, service } = setup();
+    repo.customers.set(5n, {
+      assigned: list(1n),
+      byCategory: null,
+      allowed: [list(3n, { defaultAdjustmentPct: '-20' })],
+    });
+    const { list: chosen, defaultList } = await service.customerPriceList(
+      5n,
+      NOW,
+      3n,
+    );
+    expect([chosen?.id, defaultList?.id]).toEqual([3n, 1n]);
+    const price = await service.priceWithList(
+      chosen,
+      7n,
+      new Prisma.Decimal(1),
+    );
+    expect(price!.usd.toFixed(2)).toBe('80.00');
+    expect(price!.priceListId).toBe(3n);
+
+    const err = (await service
+      .customerPriceList(5n, NOW, 9n)
+      .catch((e: unknown) => e)) as GraphQLError;
+    expect(err.extensions?.code).toBe('VAL-001');
+    expect(err.extensions?.details).toMatchObject({ field: 'priceListId' });
+  });
+});

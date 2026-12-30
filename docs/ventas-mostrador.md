@@ -7,7 +7,7 @@ Venta presencial en caja: el vendedor arma la orden, el cajero cobra con uno o v
 `createCounterOrder(input: { publicId, customerId, posSessionId, lines })` (`sales.order.create`):
 
 - La sesión de caja (`POSSession`) debe estar `OPEN`; si no, `CONFLICT` (`errors.sales.sessionClosed`).
-- Precios con la lista del cliente (GC-02) y la tasa oficial vigente, congelados en las líneas en USD y VES. El cliente nunca envía precios ni tasa.
+- Precios con la lista por defecto del cliente (GC-02), u otra compatible elegida con `priceListId` y `sales.priceList.override` (`docs/listas-precios.md`), y la tasa oficial vigente, congelados en las líneas en USD y VES. El cliente nunca envía precios ni tasa.
 - La orden es una `Sale` `QUOTATION`, canal `COUNTER`, con `pos_session_id` y sin `valid_until`. El `pos_session_id` es lo que la distingue de una cotización: no aparece en `quotes`/`myQuotes` ni se puede convertir como cotización.
 - Idempotente por `publicId` (mismo cliente, sesión y líneas).
 - No reserva existencias.

@@ -35,7 +35,11 @@ import {
   type CounterPayment,
   type PosSessionRow,
 } from './counter-orders.repository.js';
-import { QuotesService } from './quotes.service.js';
+import {
+  priceListForbidden,
+  QuotesService,
+  withListOverride,
+} from './quotes.service.js';
 import {
   caracasDay,
   counterPaymentFields,
@@ -53,6 +57,8 @@ export interface CounterOrderInput {
   customerId?: bigint | null;
   posSessionId?: bigint | null;
   lines?: QuoteLineInput[] | null;
+  /** A list compatible with the customer instead of their default one (sales.priceList.override). */
+  priceListId?: bigint | null;
 }
 
 export interface ConfirmCounterOrderOptions {
@@ -116,8 +122,15 @@ export class CounterOrdersService {
     return this.repo.invoices((await this.find(publicId)).id);
   }
 
-  /** A draft on an open session, idempotent by publicId (same customer, session and lines). */
-  async create(input: CounterOrderInput, actor: AuditActor): Promise<Sale> {
+  /**
+   * A draft on an open session, idempotent by publicId (same customer, session, lines and chosen list).
+   * `canChoosePriceList` (sales.priceList.override, from the resolver) allows `priceListId`.
+   */
+  async create(
+    input: CounterOrderInput,
+    actor: AuditActor,
+    canChoosePriceList = false,
+  ): Promise<Sale> {
     if (!input.publicId) throw validationError('publicId', 'REQUIRED');
     if (input.customerId == null)
       throw validationError('customerId', 'REQUIRED');
@@ -126,8 +139,17 @@ export class CounterOrdersService {
     const publicId = input.publicId;
     const customerId = input.customerId;
     const lines = quoteLines(input.lines);
+    const requestedList = input.priceListId ?? null;
+    if (requestedList != null && !canChoosePriceList)
+      throw priceListForbidden();
     const session = await this.openSession(input.posSessionId);
-    const { sale } = await this.quotes.draft(customerId, lines);
+    const draft = await this.quotes.draft(
+      customerId,
+      lines,
+      new Date(),
+      requestedList,
+    );
+    const { sale } = draft;
 
     return this.transactions.run((tx) =>
       idempotent(publicId, {
@@ -136,6 +158,7 @@ export class CounterOrdersService {
           existing.posSessionId === session.id &&
           existing.customerId === customerId &&
           existing.lines.length === lines.length &&
+          (requestedList == null || existing.priceListId === requestedList) &&
           lines.every((l) =>
             existing.lines.some(
               (e) => e.productId === l.productId && l.qty.equals(e.qty),
@@ -155,14 +178,18 @@ export class CounterOrdersService {
               action: 'CREATE',
               entityName: 'Sale',
               entityPublicId: order.publicId,
-              newValues: {
-                orderNumber: order.orderNumber,
-                channel: 'COUNTER',
-                posSessionId: session.id.toString(),
-                totalUsd: sale.totalUsd,
-                totalVes: sale.totalVes,
-                exchangeRateVes: sale.exchangeRateVes,
-              },
+              newValues: withListOverride(
+                {
+                  orderNumber: order.orderNumber,
+                  channel: 'COUNTER',
+                  posSessionId: session.id.toString(),
+                  priceListId: sale.priceListId,
+                  totalUsd: sale.totalUsd,
+                  totalVes: sale.totalVes,
+                  exchangeRateVes: sale.exchangeRateVes,
+                },
+                draft,
+              ),
             },
             tx,
           );
